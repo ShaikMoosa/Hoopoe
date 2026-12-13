@@ -289,6 +289,29 @@ export function App() {
         />
       </>
     ) : null;
+  } else if (tab.kind === "view") {
+    const saved = store.views.find((v) => v.name === tab.target);
+    body = saved ? (
+      <>
+        <Header
+          title={saved.name}
+          context={team}
+          onNewIssue={() => setComposer({ open: true, fullscreen: false })}
+        />
+        <IssueList
+          team={team}
+          view="all"
+          onView={() => {}}
+          onDisplay={() => setDisplayOpen((v) => !v)}
+          displayOpen={displayOpen}
+          onOpenIssue={openIssue}
+          viewKey={`view:${saved.name}`}
+          savedView={saved}
+          hideTabs
+          onDisplayChange={(next) => setDisplay(`view:${saved.name}`, next)}
+        />
+      </>
+    ) : null;
   } else {
     body = (
       <>
@@ -333,7 +356,20 @@ export function App() {
             }
           />
         ) : tab.kind === "views" ? (
-          <ViewsScreen />
+          <ViewsScreen
+            tab={snap.ui.viewsTab ?? "issues"}
+            onTab={(next) => setUi({ viewsTab: next })}
+            onOpenView={(v) =>
+              openTab({
+                id: `view:${v.name}`,
+                kind: "view",
+                team,
+                target: v.name,
+                view: null,
+                title: v.name,
+              })
+            }
+          />
         ) : tab.kind === "inbox" ? (
           <InboxScreen onOpenIssue={openIssue} />
         ) : (

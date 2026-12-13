@@ -1,9 +1,9 @@
 import { useMemo } from "react";
 import { displayFor, useApp } from "../store";
-import { childProgress, groupIssues, issuesForView } from "../selectors";
+import { childProgress, groupIssues, issuesForSavedView, issuesForView } from "../selectors";
 import { Board } from "./Board";
 import { DisplayOptionsPopover } from "./DisplayOptions";
-import type { DisplayOptions, Issue } from "../backend/types";
+import type { DisplayOptions, Issue, SavedView } from "../backend/types";
 import {
   Avatar,
   IconChevronDown,
@@ -205,6 +205,7 @@ export function IssueList({
   options: optionsProp,
   hideTabs,
   onDisplayChange,
+  savedView,
 }: {
   team: string;
   view: string | null;
@@ -217,12 +218,16 @@ export function IssueList({
   options?: DisplayOptions;
   hideTabs?: boolean;
   onDisplayChange: (options: DisplayOptions) => void;
+  /** A saved view's filters, applied on top of the tab's own scope. */
+  savedView?: SavedView;
 }) {
   const snap = useApp((s) => s.snap)!;
   const { store } = snap;
   const key = viewKey ?? `issues:${team}:${view ?? "all"}`;
   const options = optionsProp ?? displayFor(snap, key);
-  const scoped = issuesForView(store.issues, view, team);
+  const scoped = savedView
+    ? issuesForSavedView(store.issues, savedView, store.me)
+    : issuesForView(store.issues, view, team);
   const issues = project ? scoped.filter((i) => i.project === project) : scoped;
   const groups = groupIssues(issues, { all: store.issues, options, team });
   const teamKey = store.teams.find((t) => t.name === team)?.key ?? "ISS";
