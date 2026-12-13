@@ -1,6 +1,12 @@
 import { useMemo, useState } from "react";
 import { displayFor, useApp } from "../store";
-import { childProgress, groupIssues, issuesForSavedView, issuesForView } from "../selectors";
+import {
+  childProgress,
+  groupIssues,
+  issuesForSavedView,
+  issuesForView,
+  visibleIssues,
+} from "../selectors";
 import { Board } from "./Board";
 import { GroupIcon } from "./GroupIcon";
 import { DisplayOptionsPopover } from "./DisplayOptions";
@@ -24,10 +30,17 @@ import {
   IconTarget,
 } from "./Icons";
 
-const VIEW_TABS = [
+const TEAM_TABS = [
   { id: "active", label: "Active" },
   { id: "backlog", label: "Backlog" },
   { id: "all", label: "All issues" },
+];
+
+const WORKSPACE_TABS = [
+  { id: "assigned", label: "Assigned" },
+  { id: "created", label: "Created" },
+  { id: "subscribed", label: "Subscribed" },
+  { id: "activity", label: "Activity" },
 ];
 
 export function ViewTabs({
@@ -35,25 +48,38 @@ export function ViewTabs({
   onView,
   onDisplay,
   displayOpen,
+  workspace,
+  onGear,
+  savedName,
 }: {
   view: string | null;
   onView: (v: string) => void;
   onDisplay: () => void;
   displayOpen: boolean;
+  /** The workspace issues screen has its own tabs. */
+  workspace?: boolean;
+  onGear?: () => void;
+  /** A saved view shows its own name instead of the screen's tabs. */
+  savedName?: string;
 }) {
+  const tabs = workspace ? WORKSPACE_TABS : TEAM_TABS;
   return (
     <div className="viewtabs">
       <div className="viewtabs-left">
-        {VIEW_TABS.map((t) => (
-          <button
-            key={t.id}
-            className={`viewtab${view === t.id ? " on" : ""}`}
-            onClick={() => onView(t.id)}
-          >
-            {t.label}
-          </button>
-        ))}
-        <button className="viewtab-gear" title="View settings">
+        {savedName ? (
+          <span className="viewtab on">{savedName}</span>
+        ) : (
+          tabs.map((t) => (
+            <button
+              key={t.id}
+              className={`viewtab${view === t.id ? " on" : ""}`}
+              onClick={() => onView(t.id)}
+            >
+              {t.label}
+            </button>
+          ))
+        )}
+        <button className="viewtab-gear" title="View settings" onClick={onGear}>
           <IconSliders size={16} color="#8a8f98" />
         </button>
       </div>
@@ -92,7 +118,6 @@ function Row({
   issue,
   depth,
   ancestor,
-  teamKey,
   onOpen,
   options,
   canFold,
@@ -102,7 +127,6 @@ function Row({
   issue: Issue;
   depth: number;
   ancestor: boolean;
-  teamKey: string;
   onOpen: (issue: Issue) => void;
   options: DisplayOptions;
   canFold: boolean;
@@ -111,6 +135,8 @@ function Row({
 }) {
   const snap = useApp((s) => s.snap)!;
   const { store } = snap;
+  // A workspace list spans teams, so each row carries its own key.
+  const issueKey = `${store.teams.find((t) => t.name === issue.team)?.key ?? "ISS"}-${issue.number}`;
   const progress = useMemo(
     () => (options.showSubIssues ? childProgress(issue, store.issues) : { done: 0, total: 0 }),
     [issue, store.issues, options.showSubIssues],
@@ -167,7 +193,7 @@ function Row({
           <PriorityIcon priority={issue.priority} />
         </span>
       ) : null}
-      {show("ID") ? <span className="row-id">{teamKey}-{issue.number}</span> : null}
+      {show("ID") ? <span className="row-id">{issueKey}</span> : null}
       {show("Status") ? (
         <span className="row-status">
           <StatusIcon status={issue.status} />
@@ -266,6 +292,9 @@ export function IssueList({
   savedView,
   onNewInColumn,
   onNewInGroup,
+  onGear,
+  onViewRenamed,
+  onViewDeleted,
 }: {
   team: string;
   view: string | null;
@@ -284,19 +313,28 @@ export function IssueList({
   onNewInColumn?: (group: string, value: string) => void;
   /** Opens the composer with a group strip's value already set. */
   onNewInGroup?: (group: string, value: string) => void;
+  /** Opens the view's settings. */
+  onGear?: () => void;
+  /** Keeps the open tab pointing at a view after it is renamed. */
+  onViewRenamed?: (name: string) => void;
+  /** Closes the tab when its view is deleted. */
+  onViewDeleted?: () => void;
 }) {
   const snap = useApp((s) => s.snap)!;
+  const run = useApp((s) => s.run);
   const { store } = snap;
   const key = viewKey ?? `issues:${team}:${view ?? "all"}`;
   const options = optionsProp ?? displayFor(snap, key);
+  const shown = visibleIssues(store);
   const scoped = savedView
-    ? issuesForSavedView(store.issues, savedView, store.me)
-    : issuesForView(store.issues, view, team);
+    ? issuesForSavedView(shown, savedView, store.me)
+    : issuesForView(shown, view, team, store.me);
   const issues = project ? scoped.filter((i) => i.project === project) : scoped;
-  const groups = groupIssues(issues, { all: store.issues, options, team });
-  const teamKey = store.teams.find((t) => t.name === team)?.key ?? "ISS";
+  const groups = groupIssues(issues, { all: shown, options, team });
   // Parents fold their run away; the fold lasts while the list is open.
   const [folded, setFolded] = useState<number[]>([]);
+  const [gearOpen, setGearOpen] = useState(false);
+  const [viewName, setViewName] = useState(savedView?.name ?? "");
   const toggleFold = (n: number) =>
     setFolded((current) => (current.includes(n) ? current.filter((x) => x !== n) : [...current, n]));
   const hiddenUnderFold = (rows: { issue: Issue }[], index: number) => {
@@ -313,7 +351,72 @@ export function IssueList({
     <>
       {hideTabs ? null : (
         <div className="viewtabs-wrap">
-          <ViewTabs view={view} onView={onView} onDisplay={onDisplay} displayOpen={displayOpen} />
+          <ViewTabs
+            view={view}
+            onView={onView}
+            onDisplay={onDisplay}
+            displayOpen={displayOpen}
+            workspace={!team}
+            savedName={savedView?.name}
+            onGear={() => {
+              setViewName(savedView?.name ?? "");
+              setGearOpen((v) => !v);
+              onGear?.();
+            }}
+          />
+          {gearOpen ? (
+            <div className="view-settings">
+              <button
+                className="view-settings-item"
+                onClick={() => {
+                  setGearOpen(false);
+                  onDisplay();
+                }}
+              >
+                Display options
+              </button>
+              {savedView ? (
+                <>
+                  <input
+                    className="view-settings-name"
+                    value={viewName}
+                    placeholder="View name"
+                    onChange={(e) => setViewName(e.target.value)}
+                  />
+                  <button
+                    className="view-settings-item"
+                    disabled={!viewName.trim() || viewName.trim() === savedView.name}
+                    onClick={() => {
+                      const next = viewName.trim();
+                      void run({
+                        type: "RenameView",
+                        name: savedView.name,
+                        new_name: next,
+                      }).then(() => onViewRenamed?.(next));
+                      setGearOpen(false);
+                    }}
+                  >
+                    Rename view
+                  </button>
+                  <button
+                    className="view-settings-item is-danger"
+                    onClick={() => {
+                      void run({ type: "DeleteView", name: savedView.name }).then(() =>
+                        onViewDeleted?.(),
+                      );
+                      setGearOpen(false);
+                    }}
+                  >
+                    Delete view
+                  </button>
+                </>
+              ) : (
+                <span className="view-settings-note">
+                  Save this view from the Views screen to rename or delete it.
+                </span>
+              )}
+            </div>
+          ) : null}
           <DisplayOptionsPopover
             open={displayOpen}
             viewKey={key}
@@ -384,8 +487,7 @@ export function IssueList({
                             issue={row.issue}
                             depth={row.depth}
                             ancestor={row.ancestor}
-                            teamKey={teamKey}
-                            onOpen={onOpenIssue}
+                                onOpen={onOpenIssue}
                             options={options}
                             canFold={sub.rows.some((r) => r.issue.parent === row.issue.number)}
                             folded={folded.includes(row.issue.number)}
@@ -403,7 +505,6 @@ export function IssueList({
                         issue={row.issue}
                         depth={row.depth}
                         ancestor={row.ancestor}
-                        teamKey={teamKey}
                         onOpen={onOpenIssue}
                         options={options}
                         canFold={group.rows.some((r) => r.issue.parent === row.issue.number)}

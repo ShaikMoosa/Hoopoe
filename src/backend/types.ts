@@ -245,7 +245,16 @@ export type Command =
   | { type: "AddProjectUpdate"; project: string; body: string; via: string | null }
   | { type: "AddProjectResource"; project: string; label: string; url: string }
   | { type: "RemoveProjectResource"; project: string; label: string }
-  | { type: "CreateProject"; name: string; key: string; team: string }
+  | {
+      type: "CreateProject";
+      name: string;
+      key: string;
+      team: string;
+      description: string;
+      lead: string | null;
+      start: number | null;
+      target: number | null;
+    }
   | { type: "DeleteProject"; name: string }
   | {
       type: "AddLabel";
@@ -269,6 +278,7 @@ export type Command =
   | { type: "DeleteLabel"; name: string }
   | { type: "CreateView"; name: string; view: SavedView }
   | { type: "DeleteView"; name: string }
+  | { type: "RenameView"; name: string; new_name: string }
   | { type: "CreateCycle"; name: string; start: number; end: number }
   | { type: "DeleteCycle"; name: string }
   | { type: "MarkNotificationsRead" }

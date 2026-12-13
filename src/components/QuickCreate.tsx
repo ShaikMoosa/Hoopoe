@@ -14,6 +14,12 @@ const SWATCHES: [number, number, number][] = [
   [148, 163, 182],
 ];
 
+/** "2026-12-13" -> the day number the store keeps. */
+function dayNumber(iso: string): number {
+  const [y, m, d] = iso.split("-").map(Number);
+  return Math.round(Date.UTC(y, m - 1, d) / 86400000);
+}
+
 export function QuickCreate({
   kind,
   team,
@@ -24,16 +30,25 @@ export function QuickCreate({
   onClose: () => void;
 }) {
   const run = useApp((s) => s.run);
+  const store = useApp((s) => s.snap)?.store;
   const inputRef = useRef<HTMLInputElement>(null);
   const [name, setName] = useState("");
   const [key, setKey] = useState("");
   const [rgb, setRgb] = useState<[number, number, number]>(SWATCHES[5]);
+  const [description, setDescription] = useState("");
+  const [lead, setLead] = useState("");
+  const [start, setStart] = useState("");
+  const [target, setTarget] = useState("");
 
   useEffect(() => {
     if (!kind) return;
     setName("");
     setKey("");
     setRgb(SWATCHES[5]);
+    setDescription("");
+    setLead("");
+    setStart("");
+    setTarget("");
     inputRef.current?.focus();
   }, [kind]);
 
@@ -52,7 +67,16 @@ export function QuickCreate({
         group: null,
       }).then(onClose);
     } else {
-      void run({ type: "CreateProject", name: name.trim(), key: key.trim(), team }).then(onClose);
+      void run({
+        type: "CreateProject",
+        name: name.trim(),
+        key: key.trim(),
+        team,
+        description,
+        lead: lead || null,
+        start: start ? dayNumber(start) : null,
+        target: target ? dayNumber(target) : null,
+      }).then(onClose);
     }
   };
 
@@ -105,21 +129,42 @@ export function QuickCreate({
             ))}
           </div>
         ) : (
-          <input
-            className="cp-key"
-            value={key}
-            placeholder="Key"
-            onChange={(e) => setKey(e.target.value.toUpperCase())}
-            onKeyDown={(e) => {
-              if (e.key === "Enter") {
-                e.preventDefault();
-                submit();
-              } else if (e.key === "Escape") {
-                e.preventDefault();
-                onClose();
-              }
-            }}
-          />
+          <div className="cp-fields">
+            <input
+              className="cp-key"
+              value={key}
+              placeholder="Key"
+              onChange={(e) => setKey(e.target.value.toUpperCase())}
+            />
+            <input
+              className="cp-field"
+              value={description}
+              placeholder="Description"
+              onChange={(e) => setDescription(e.target.value)}
+            />
+            <select className="cp-field" value={lead} onChange={(e) => setLead(e.target.value)}>
+              <option value="">No lead</option>
+              {(store?.members ?? []).map((m) => (
+                <option key={m.name} value={m.name}>
+                  {m.name}
+                </option>
+              ))}
+            </select>
+            <input
+              className="cp-field"
+              type="date"
+              value={start}
+              aria-label="Start date"
+              onChange={(e) => setStart(e.target.value)}
+            />
+            <input
+              className="cp-field"
+              type="date"
+              value={target}
+              aria-label="Target date"
+              onChange={(e) => setTarget(e.target.value)}
+            />
+          </div>
         )}
 
         <div className="cp-footer">

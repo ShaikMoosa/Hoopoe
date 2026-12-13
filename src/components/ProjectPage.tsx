@@ -1,8 +1,8 @@
-import { useEffect, useMemo, useState } from "react";
+import { Fragment, useEffect, useMemo, useState } from "react";
 import { useApp, displayFor } from "../store";
 import { childProgress, PRIORITY_LABEL } from "../selectors";
 import "../styles/project.css";
-import type { Issue, Project, ProjectStatus, Status } from "../backend/types";
+import type { Issue, Priority, Project, ProjectStatus, Status } from "../backend/types";
 import {
   Avatar,
   IconArrowRight,
@@ -36,6 +36,20 @@ const PROJECT_STATUS_ICON: Record<ProjectStatus, Status> = {
 };
 
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+const MONTH_NAMES = [
+  "January",
+  "February",
+  "March",
+  "April",
+  "May",
+  "June",
+  "July",
+  "August",
+  "September",
+  "October",
+  "November",
+  "December",
+];
 
 function formatDay(day: number): string {
   const d = new Date(day * 86400000);
@@ -72,6 +86,11 @@ function RailCard({
   );
 }
 
+function dayNumber(iso: string): number {
+  const [y, m, d] = iso.split("-").map(Number);
+  return Math.round(Date.UTC(y, m - 1, d) / 86400000);
+}
+
 function PropRow({ label, children }: { label: string; children: React.ReactNode }) {
   return (
     <div className="pprop">
@@ -81,6 +100,18 @@ function PropRow({ label, children }: { label: string; children: React.ReactNode
   );
 }
 
+const PROJECT_STATUSES: ProjectStatus[] = [
+  "Backlog",
+  "Planned",
+  "InProgress",
+  "Completed",
+  "Canceled",
+];
+
+const PRIORITIES: Priority[] = ["None", "Urgent", "High", "Medium", "Low"];
+
+type RailField = "status" | "priority" | "lead" | "dates";
+
 export function ProjectRail({
   project,
   onSeeAll,
@@ -89,8 +120,114 @@ export function ProjectRail({
   onSeeAll: () => void;
 }) {
   const snap = useApp((s) => s.snap)!;
+  const run = useApp((s) => s.run);
   const { store } = snap;
   const [by, setBy] = useState<"assignees" | "labels">("assignees");
+  const [menu, setMenu] = useState<RailField | null>(null);
+
+  const patch = (next: Record<string, unknown>) =>
+    void run({ type: "UpdateProject", name: project.name, patch: next });
+
+  const row = (field: RailField, label: string, children: React.ReactNode) => (
+    <div className="pprop-wrap" key={field}>
+      <button className="pprop is-button" onClick={() => setMenu(menu === field ? null : field)}>
+        <span className="pprop-label">{label}</span>
+        <span className="pprop-value">{children}</span>
+      </button>
+      {menu === field ? (
+        <div className="prail-menu">
+          {field === "status"
+            ? PROJECT_STATUSES.map((st) => (
+                <button
+                  key={st}
+                  className={st === project.status ? "prail-option on" : "prail-option"}
+                  onClick={() => {
+                    patch({ status: st });
+                    setMenu(null);
+                  }}
+                >
+                  <StatusIcon status={PROJECT_STATUS_ICON[st]} size={14} />
+                  {st}
+                </button>
+              ))
+            : null}
+          {field === "priority"
+            ? PRIORITIES.map((pr) => (
+                <button
+                  key={pr}
+                  className={pr === project.priority ? "prail-option on" : "prail-option"}
+                  onClick={() => {
+                    patch({ priority: pr });
+                    setMenu(null);
+                  }}
+                >
+                  <PriorityIcon priority={pr} size={14} />
+                  {pr === "None" ? "No priority" : pr}
+                </button>
+              ))
+            : null}
+          {field === "lead" ? (
+            <>
+              <button
+                className={project.lead ? "prail-option" : "prail-option on"}
+                onClick={() => {
+                  patch({ lead: null });
+                  setMenu(null);
+                }}
+              >
+                No lead
+              </button>
+              {store.members.map((m) => (
+                <button
+                  key={m.name}
+                  className={m.name === project.lead ? "prail-option on" : "prail-option"}
+                  onClick={() => {
+                    patch({ lead: m.name });
+                    setMenu(null);
+                  }}
+                >
+                  <Avatar initials={m.initials} rgb={m.rgb} size={14} />
+                  {m.name}
+                </button>
+              ))}
+            </>
+          ) : null}
+          {field === "dates" ? (
+            <div className="prail-dates">
+              <label>
+                Start
+                <input
+                  type="date"
+                  value={
+                    project.start === null
+                      ? ""
+                      : new Date(project.start * 86400000).toISOString().slice(0, 10)
+                  }
+                  onChange={(e) =>
+                    patch({ start: e.target.value ? dayNumber(e.target.value) : null })
+                  }
+                />
+              </label>
+              <label>
+                Target
+                <input
+                  type="date"
+                  value={
+                    project.target === null
+                      ? ""
+                      : new Date(project.target * 86400000).toISOString().slice(0, 10)
+                  }
+                  onChange={(e) =>
+                    patch({ target: e.target.value ? dayNumber(e.target.value) : null })
+                  }
+                />
+              </label>
+            </div>
+          ) : null}
+        </div>
+      ) : null}
+    </div>
+  );
   const issues = store.issues.filter((i) => i.project === project.name);
   const done = issues.filter((i) => i.status === "Done").length;
   const lead = store.members.find((m) => m.name === project.lead);
@@ -116,18 +253,30 @@ export function ProjectRail({
   return (
     <aside className="project-rail">
       <RailCard title="Properties" action={<IconPlus size={13} color="#8a8f98" />}>
-        <PropRow label="Status">
-          <StatusIcon status={PROJECT_STATUS_ICON[project.status]} size={14} />
-          {project.status}
-        </PropRow>
-        <PropRow label="Priority">
-          <PriorityIcon priority={project.priority} size={14} />
-          {project.priority}
-        </PropRow>
-        <PropRow label="Lead">
-          {lead ? <Avatar initials={lead.initials} rgb={lead.rgb} size={14} /> : <IconPerson size={14} color="#6b6b6b" />}
-          <span className={lead ? "" : "dim"}>{lead ? lead.name : "Add lead"}</span>
-        </PropRow>
+        {row(
+          "status",
+          "Status",
+          <>
+            <StatusIcon status={PROJECT_STATUS_ICON[project.status]} size={14} />
+            {project.status}
+          </>,
+        )}
+        {row(
+          "priority",
+          "Priority",
+          <>
+            <PriorityIcon priority={project.priority} size={14} />
+            {project.priority === "None" ? "No priority" : project.priority}
+          </>,
+        )}
+        {row(
+          "lead",
+          "Lead",
+          <>
+            {lead ? <Avatar initials={lead.initials} rgb={lead.rgb} size={14} /> : <IconPerson size={14} color="#6b6b6b" />}
+            <span className={lead ? "" : "dim"}>{lead ? lead.name : "Add lead"}</span>
+          </>,
+        )}
         <PropRow label="Members">
           {members.length ? (
             <span className="chip-avatars">
@@ -142,17 +291,24 @@ export function ProjectRail({
             {members.length ? `${members.length}` : "Add members"}
           </span>
         </PropRow>
-        <PropRow label="Dates">
-          <IconCalendar size={14} color="#8a8f98" />
-          <span className={project.start === null ? "dim" : ""}>{fmt(project.start)}</span>
-          <IconArrowRight size={12} color="#6b6b6b" />
-          <IconCalendar size={14} color="#8a8f98" />
-          <span className={project.target === null ? "dim" : ""}>{fmt(project.target)}</span>
-        </PropRow>
+        {row(
+          "dates",
+          "Dates",
+          <>
+            <IconCalendar size={14} color="#8a8f98" />
+            <span className={project.start === null ? "dim" : ""}>{fmt(project.start)}</span>
+            <IconArrowRight size={12} color="#6b6b6b" />
+            <IconCalendar size={14} color="#8a8f98" />
+            <span className={project.target === null ? "dim" : ""}>{fmt(project.target)}</span>
+          </>,
+        )}
         <PropRow label="Labels">
           <IconTag size={14} color="#6b6b6b" />
           <span className="dim">No labels</span>
         </PropRow>
+        <button className="prail-archive" onClick={() => patch({ archived: !project.archived })}>
+          {project.archived ? "Restore project" : "Archive project"}
+        </button>
       </RailCard>
 
       <RailCard title="Milestones" action={<IconPlus size={13} color="#8a8f98" />}>
@@ -488,12 +644,48 @@ function Overview({ project }: { project: Project }) {
   );
 }
 
-function Activity({ project }: { project: Project }) {
+type Entry = {
+  key: string;
+  author: string;
+  body: string;
+  day: number;
+  via: string | null;
+  kind: "update" | "comment";
+  issue: number | null;
+};
+
+/** Splits a body into text and the issue keys it names, so they can be chips. */
+function withIssueChips(
+  body: string,
+  keyOf: (n: number) => string,
+  onOpen: (n: number) => void,
+): React.ReactNode {
+  const parts = body.split(/(\b[A-Z][A-Z0-9]*-\d+\b)/g);
+  return parts.map((part, i) => {
+    const m = /^([A-Z][A-Z0-9]*)-(\d+)$/.exec(part);
+    if (!m) return <Fragment key={i}>{part}</Fragment>;
+    const number = Number(m[2]);
+    return (
+      <button className="activity-chip" key={i} onClick={() => onOpen(number)}>
+        {keyOf(number)}
+      </button>
+    );
+  });
+}
+
+function Activity({
+  project,
+  onOpenIssue,
+}: {
+  project: Project;
+  onOpenIssue: (issue: Issue) => void;
+}) {
   const snap = useApp((s) => s.snap)!;
   const run = useApp((s) => s.run);
   const [body, setBody] = useState("");
   const [tab, setTab] = useState<"comment" | "update">("comment");
-  const me = snap.store.members.find((m) => m.name === snap.store.me);
+  const { store } = snap;
+  const teamKey = store.teams.find((t) => t.name === project.team)?.key ?? "ISS";
 
   const send = () => {
     const text = body.trim();
@@ -502,16 +694,54 @@ function Activity({ project }: { project: Project }) {
     void run({ type: "AddProjectUpdate", project: project.name, body: text, via: null });
   };
 
+  const entries: Entry[] = [
+    ...project.updates.map((u, i) => ({
+      key: `update:${i}`,
+      author: u.author,
+      body: u.body,
+      day: u.day,
+      via: u.via,
+      kind: "update" as const,
+      issue: null,
+    })),
+    ...store.issues
+      .filter((i) => i.project === project.name)
+      .flatMap((issue) =>
+        issue.comments.map((c, n) => ({
+          key: `comment:${issue.number}:${n}`,
+          author: c.author,
+          body: c.body,
+          day: c.day,
+          via: null,
+          kind: "comment" as const,
+          issue: issue.number,
+        })),
+      ),
+  ].sort((a, b) => b.day - a.day);
+
+  const months = new Map<string, Entry[]>();
+  for (const entry of entries) {
+    const d = new Date(entry.day * 86400000);
+    const name = `${MONTH_NAMES[d.getUTCMonth()]} ${d.getUTCFullYear()}`;
+    months.set(name, [...(months.get(name) ?? []), entry]);
+  }
+
+  const open = (n: number) => {
+    const issue = store.issues.find((i) => i.number === n);
+    if (issue) onOpenIssue(issue);
+  };
+  const keyOf = (n: number) => `${teamKey}-${n}`;
+
   return (
     <div className="project-activity">
       <div className="composer">
         <div className="composer-tabs">
-          <span className={tab === "comment" ? "on" : ""} onClick={() => setTab("comment")}>
+          <button className={tab === "comment" ? "on" : ""} onClick={() => setTab("comment")}>
             Comment
-          </span>
-          <span className={tab === "update" ? "on" : ""} onClick={() => setTab("update")}>
+          </button>
+          <button className={tab === "update" ? "on" : ""} onClick={() => setTab("update")}>
             Update
-          </span>
+          </button>
         </div>
         <textarea
           value={body}
@@ -526,24 +756,40 @@ function Activity({ project }: { project: Project }) {
         </div>
       </div>
 
-      <h3 className="month">November</h3>
-      <div className="timeline">
-        {project.updates.map((u, i) => (
-          <article className="timeline-card" key={i}>
-            <header>
-              {me ? <Avatar initials={me.initials} rgb={me.rgb} size={18} /> : null}
-              <b>{u.author}</b>
-              {u.via ? <span className="via">via {u.via}</span> : null}
-              <span className="when">22d ago</span>
-            </header>
-            <p>{u.body}</p>
-          </article>
-        ))}
-        <p className="created-line">
-          <IconCube size={13} color="#8a8f98" />
-          <b>{snap.store.me}</b> created the project · Nov 21
-        </p>
-      </div>
+      {[...months.entries()].map(([name, list]) => (
+        <Fragment key={name}>
+          <h3 className="month">{name}</h3>
+          <div className="timeline">
+            {list.map((entry) => {
+              const author = store.members.find((m) => m.name === entry.author);
+              return (
+                <article className="timeline-card" key={entry.key}>
+                  <header>
+                    {author ? <Avatar initials={author.initials} rgb={author.rgb} size={18} /> : null}
+                    <b>{entry.author}</b>
+                    <span className="what">
+                      {entry.kind === "update" ? "posted an update" : "commented"}
+                    </span>
+                    {entry.issue !== null ? (
+                      <button className="activity-chip" onClick={() => open(entry.issue!)}>
+                        {keyOf(entry.issue)}
+                      </button>
+                    ) : null}
+                    {entry.via ? <span className="via">via {entry.via}</span> : null}
+                    <span className="when">{formatDay(entry.day)}</span>
+                  </header>
+                  <p>{withIssueChips(entry.body, keyOf, open)}</p>
+                </article>
+              );
+            })}
+          </div>
+        </Fragment>
+      ))}
+      {entries.length === 0 ? <p className="created-line">No activity yet</p> : null}
+      <p className="created-line">
+        <IconCube size={13} color="#8a8f98" />
+        <b>{store.me}</b> created the project
+      </p>
     </div>
   );
 }
@@ -653,7 +899,7 @@ export function ProjectPage({
         {view === "overview" ? (
           <Overview project={project} />
         ) : view === "activity" ? (
-          <Activity project={project} />
+          <Activity project={project} onOpenIssue={onOpenIssue} />
         ) : (
           <IssueList
             team={project.team}

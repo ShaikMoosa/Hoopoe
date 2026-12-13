@@ -621,13 +621,32 @@ export function CommandMenu(props: {
         <div className="cm-chip-row">
           {choosing ? (
             <span className="cm-chip">
-              {choosing.number !== null
-                ? `Issue ${snap?.store.teams.find((t) => t.name === snap?.store.issues.find((i) => i.number === choosing.number)?.team)?.key ?? "ISS"}-${choosing.number}`
-                : ""}
+              {`Issue ${snap?.store.teams.find((t) => t.name === snap?.store.issues.find((i) => i.number === choosing.number)?.team)?.key ?? "ISS"}-${choosing.number}`}
+              <button
+                className="cm-chip-clear"
+                title="Back to search"
+                onClick={() => setChoosing(null)}
+              >
+                ×
+              </button>
             </span>
-          ) : query ? (
-            <span className="cm-chip">{contextLabel}</span>
-          ) : null}
+          ) : (
+            <span className="cm-chip">
+              {contextLabel}
+              {query ? (
+                <button
+                  className="cm-chip-clear"
+                  title="Clear the search"
+                  onClick={() => {
+                    setQuery("");
+                    inputRef.current?.focus();
+                  }}
+                >
+                  ×
+                </button>
+              ) : null}
+            </span>
+          )}
         </div>
 
         <div className="cm-search">

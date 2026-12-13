@@ -389,6 +389,12 @@ export function groupIssues(issues: Issue[], ctx: GroupContext): Group[] {
   return groups;
 }
 
+/** Issues whose project is archived stay out of every list. */
+export function visibleIssues(store: Store): Issue[] {
+  const hidden = new Set(store.projects.filter((p) => p.archived).map((p) => p.name));
+  return hidden.size === 0 ? store.issues : store.issues.filter((i) => !hidden.has(i.project));
+}
+
 /** The issues a saved view shows: its status and label filters, its project
  *  and, when it is mine, only what is assigned to the current person. */
 export function issuesForSavedView(all: Issue[], view: SavedView, me: string): Issue[] {
@@ -414,13 +420,33 @@ export function describeView(view: SavedView): string {
 }
 
 /** The issues a view tab shows before grouping. */
-export function issuesForView(all: Issue[], view: string | null, team: string | null): Issue[] {
+export function issuesForView(
+  all: Issue[],
+  view: string | null,
+  team: string | null,
+  me?: string,
+): Issue[] {
   const mine = team ? all.filter((i) => i.team === team) : all;
   switch (view) {
     case "active":
       return mine.filter((i) => i.status === "Todo" || i.status === "InProgress" || i.status === "InReview");
     case "backlog":
       return mine.filter((i) => i.status === "Backlog");
+    // The workspace issues screen's own tabs.
+    case "assigned":
+      return mine.filter((i) => me !== undefined && i.assignee === me);
+    case "created":
+      return mine.filter((i) => me !== undefined && i.creator === me);
+    case "subscribed":
+      return mine.filter((i) => me !== undefined && i.subscribers.includes(me));
+    case "activity":
+      return mine
+        .filter((i) => i.comments.length > 0)
+        .sort((a, b) => {
+          const la = Math.max(...a.comments.map((c) => c.day));
+          const lb = Math.max(...b.comments.map((c) => c.day));
+          return lb - la || b.number - a.number;
+        });
     default:
       return mine;
   }

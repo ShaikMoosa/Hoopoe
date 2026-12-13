@@ -11,6 +11,7 @@ import { IssueComposer } from "./components/Composer";
 import { copyText } from "./clipboard";
 import { QuickCreate } from "./components/QuickCreate";
 import { SETTINGS_PAGES, SettingsScreen } from "./components/Settings";
+import { ProjectPicker } from "./components/ProjectPicker";
 import { Keyboard, isTyping } from "./keyboard";
 import { branchName, handleOf, issueKey, issueUrl } from "./selectors";
 import type { Issue, Priority, Snapshot, Status, Tab } from "./backend/types";
@@ -52,6 +53,7 @@ export function App() {
     } | null,
   });
   const [quickCreate, setQuickCreate] = useState<"label" | "project" | null>(null);
+  const [pickerOpen, setPickerOpen] = useState(false);
   const keyboard = useRef(new Keyboard());
 
   useEffect(() => {
@@ -107,7 +109,8 @@ export function App() {
         const tab = activeTab(state.snap);
         if (!tab || tab.kind !== "issues") return;
         const index = Number(key) - 1;
-        const next = ["active", "backlog", "all"][index];
+        // The workspace issues screen has its own tabs.
+        const next = (tab.team ? ["active", "backlog", "all"] : ["assigned", "created", "subscribed", "activity"])[index];
         if (!next) return;
         const tabs = state.snap!.ui.tabs.map((t, i) =>
           i === state.snap!.ui.active
@@ -122,6 +125,8 @@ export function App() {
         return setDisplayOpen((v) => !v);
       case "toggle-right-sidebar":
         return state.setUi({ railOpen: !state.snap?.ui.railOpen });
+      case "open-project":
+        return setPickerOpen(true);
       case "go-workspace-settings":
         return state.openInNewTab({
           id: "settings:overview",
@@ -329,7 +334,31 @@ export function App() {
       </>
     ) : null;
   } else if (tab.kind === "view") {
+    // A tab can outlive its view; fall back to the issues list rather than
+    // drawing an empty page.
     const saved = store.views.find((v) => v.name === tab.target);
+    if (!saved) {
+      body = (
+        <>
+          <Header
+            title="Issues"
+            context={team}
+            onNewIssue={() => setComposer({ open: true, fullscreen: false, preset: null })}
+          />
+          <IssueList
+            team={team}
+            view={view}
+            onView={setView}
+            onDisplay={() => setDisplayOpen((v) => !v)}
+            displayOpen={displayOpen}
+            onOpenIssue={openIssue}
+            onNewInColumn={newInColumn}
+            onNewInGroup={newInColumn}
+            onDisplayChange={(next) => setDisplay(`issues:${team}:${view}`, next)}
+          />
+        </>
+      );
+    } else
     body = saved ? (
       <>
         <Header
@@ -346,7 +375,13 @@ export function App() {
           onOpenIssue={openIssue}
           viewKey={`view:${saved.name}`}
           savedView={saved}
-          hideTabs
+          onViewDeleted={() => closeTab(tab.id)}
+          onViewRenamed={(name) => {
+            const tabs = snap.ui.tabs.map((t, i) =>
+              i === snap.ui.active ? { ...t, id: `view:${name}`, target: name, title: name } : t,
+            );
+            setUi({ tabs });
+          }}
           onDisplayChange={(next) => setDisplay(`view:${saved.name}`, next)}
         />
       </>
@@ -366,12 +401,12 @@ export function App() {
                     ? "Inbox"
                     : tab.title
           }
-          context={tab.kind === "inbox" ? null : team}
+          context={tab.kind === "inbox" || tab.team === null ? null : team}
           onNewIssue={() => setComposer({ open: true, fullscreen: false, preset: null })}
         />
         {tab.kind === "issues" ? (
           <IssueList
-            team={team}
+            team={tab.team ?? ""}
             view={view}
             onView={setView}
             onDisplay={() => setDisplayOpen((v) => !v)}
@@ -424,10 +459,16 @@ export function App() {
     tab.kind === "issue"
       ? `Issue ${tab.title.split(" ")[0]}`
       : tab.kind === "project"
-        ? `Project ${tab.target}`
+        ? `Project · ${tab.target}`
         : tab.kind === "inbox"
           ? "Inbox"
-          : "Team overview";
+          : tab.kind === "issues"
+            ? tab.team
+              ? `Team · ${tab.team}`
+              : "Workspace issues"
+            : tab.kind === "views"
+              ? "Views"
+              : "Team overview";
 
   if (tab.kind === "settings") {
     const pageId = tab.target ?? "overview";
@@ -484,7 +525,7 @@ export function App() {
 
   return (
     <>
-      <Shell>{body}</Shell>
+      <Shell onHelp={() => setShortcutsOpen(true)}>{body}</Shell>
       <CommandMenu
         open={commandOpen}
         onClose={() => setCommandOpen(false)}
@@ -550,6 +591,20 @@ export function App() {
       />
       <ShortcutsDrawer open={shortcutsOpen} onClose={() => setShortcutsOpen(false)} />
       <QuickCreate kind={quickCreate} team={team} onClose={() => setQuickCreate(null)} />
+      <ProjectPicker
+        open={pickerOpen}
+        onClose={() => setPickerOpen(false)}
+        onPick={(p) =>
+          openTab({
+            id: `project:${p.name}`,
+            kind: "project",
+            team: p.team,
+            target: p.name,
+            view: "overview",
+            title: p.name,
+          })
+        }
+      />
       <IssueComposer
         open={composer.open}
         fullscreen={composer.fullscreen}

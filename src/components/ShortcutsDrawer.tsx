@@ -1,135 +1,39 @@
-import { Fragment, useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type { JSX } from "react";
 import { inTauri } from "../backend";
+import { IMPLEMENTED, SHORTCUTS } from "../keyboard";
 import { IconClose, IconSearch } from "./Icons";
 import "../styles/shortcuts-drawer.css";
 
-interface Shortcut {
+interface Row {
+  id: string;
   label: string;
-  keys: readonly string[];
-  /** Chords draw the word "then" between their two key chips. */
-  chord?: boolean;
+  first: string[];
+  second: string[] | null;
+  available: boolean;
 }
 
-interface Section {
-  title: string;
-  items: readonly Shortcut[];
+const SECTION_ORDER = ["General", "Navigation", "Issues"] as const;
+
+/** The drawer's rows come from the keyboard registry, so it can only ever
+ *  advertise keys the app itself knows, and marks the ones it does not
+ *  answer yet. */
+function rows(): { title: string; items: Row[] }[] {
+  return SECTION_ORDER.map((title) => ({
+    title,
+    items: SHORTCUTS.filter((s) => s.section === title).map((s) => {
+      const parts = s.keys.split(" then ");
+      const caps = (text: string) => text.trim().split(/\s+/);
+      return {
+        id: s.id,
+        label: s.label,
+        first: caps(parts[0]),
+        second: parts.length > 1 ? caps(parts[1]) : null,
+        available: IMPLEMENTED.has(s.id),
+      };
+    }),
+  }));
 }
-
-const keys = (label: string, ...chips: string[]): Shortcut => ({ label, keys: chips });
-
-const chord = (label: string, first: string, second: string): Shortcut => ({
-  label,
-  keys: [first, second],
-  chord: true,
-});
-
-/**
- * Transcribed from reference/24-shortcuts-cheatsheet.png through
- * reference/27-shortcuts-4.png, in the order the drawer shows them.
- */
-const SECTIONS: readonly Section[] = [
-  {
-    title: "General",
-    items: [
-      keys("Open command menu", "Ctrl", "K"),
-      keys("Save or submit", "Ctrl", "Enter"),
-      keys("Send comment", "Enter"),
-      keys("Back", "Esc"),
-      keys("Open search", "/"),
-      keys("Open help menu", "?"),
-      keys("View keyboard shortcuts", "Ctrl", "/"),
-      chord("Switch workspace", "O", "W"),
-      keys("Log out", "Alt", "⇧", "Q"),
-    ],
-  },
-  {
-    title: "Navigation",
-    items: [
-      keys("Toggle left sidebar", "["),
-      keys("Toggle right sidebar", "]"),
-      chord("Open issue", "O", "I"),
-      keys("Open parent issue", "Ctrl", "⇧", "↑"),
-      keys("Go to team", "Ctrl", "⇧", "1-9"),
-      keys("Go to rail item", "1-9"),
-      keys("Go to view tab", "Alt", "1-9"),
-      keys("Go to split view tab", "Alt", "⇧", "1-9"),
-      chord("Go to inbox", "G", "I"),
-      chord("Go to Agent", "G", "J"),
-      chord("Go to issues", "G", "M"),
-      chord("Go to triage", "G", "T"),
-      chord("Go to drafts", "G", "D"),
-      chord("Go to active issues", "G", "A"),
-      chord("Go to backlog", "G", "B"),
-      chord("Open team archive", "G", "X"),
-      chord("Go to all issues", "G", "E"),
-      chord("Go to cycles", "G", "C"),
-      chord("Go to Automations", "G", "L"),
-      chord("Go to current cycle", "G", "V"),
-      chord("Go to upcoming cycle", "G", "W"),
-      chord("Go to projects", "G", "P"),
-      chord("Go to reviews", "G", "R"),
-      chord("Go to preferences", "G", "S"),
-      chord("Go to workspace settings", "G", "K"),
-      chord("Open a favorite", "O", "F"),
-      chord("Open a project", "O", "P"),
-      chord("Open a cycle", "O", "C"),
-      chord("Open a user", "O", "U"),
-      chord("Open a team", "O", "T"),
-      chord("Open view", "O", "V"),
-      chord("Open a document", "O", "D"),
-      chord("Go to initiatives", "G", "N"),
-      chord("Go to dashboards", "G", "-"),
-      chord("Open initiative", "O", "N"),
-      chord("Go to customers", "G", "Q"),
-      chord("Open a customer", "O", "Q"),
-      keys("Open link from last toast", "Ctrl", "Alt", "O"),
-      keys("Dismiss all toasts", "Ctrl", "Alt", "X"),
-      keys("Show display options", "⇧", "V"),
-    ],
-  },
-  {
-    title: "Issues",
-    items: [
-      keys("New issue", "C"),
-      keys("New issue from template", "Alt", "C"),
-      keys("New issue in full screen view", "V"),
-      keys("Assign issue to user", "A"),
-      keys("Assign to me", "I"),
-      keys("Apply template to issue", "Ctrl", "Alt", "⇧", "T"),
-      keys("Change labels", "L"),
-      keys("Change issue status", "S"),
-      keys("Change priority", "P"),
-      keys("Change estimate", "⇧", "E"),
-      keys("Set due date", "⇧", "D"),
-      keys("Remove due date", "Ctrl", "⇧", "D"),
-      keys("Rename", "⇧", "R"),
-      keys("Focus issue description input", "Ctrl", "⇧", "I"),
-      keys("Mark as favorite", "Alt", "F"),
-      keys("Remind about issue", "⇧", "H"),
-      keys("Move to another team", "Ctrl", "⇧", "M"),
-      keys("Delete issue", "Ctrl", "Delete"),
-      keys("Restore issue", "#"),
-      keys("Subscribe to issue", "⇧", "S"),
-      keys("Manage issue subscribers", "Ctrl", "⇧", "S"),
-      chord("Mark as blocked", "M", "B"),
-      chord("Mark as blocking", "M", "X"),
-      chord("Reference related issue", "M", "R"),
-      chord("Mark as duplicate of another issue", "M", "M"),
-      keys("Link any URL to issue...", "Ctrl", "Alt", "L"),
-      keys("Copy issue id", "Ctrl", "."),
-      keys("Copy git branch name", "Ctrl", "⇧", "."),
-      keys("Copy issue URL", "Ctrl", "⇧", ","),
-      keys("Copy issue title", "Ctrl", "⇧", "'"),
-      keys("Copy everything as Markdown", "Ctrl", "Alt", "C"),
-      keys("Copy as prompt", "Ctrl", "Alt", "P"),
-      keys("Create sub-issue", "Ctrl", "⇧", "O"),
-      keys("Add to cycle", "⇧", "C"),
-      keys("Add to project", "⇧", "P"),
-      keys("Add to project milestone", "⇧", "M"),
-    ],
-  },
-];
 
 export function ShortcutsDrawer(props: {
   open: boolean;
@@ -158,11 +62,14 @@ export function ShortcutsDrawer(props: {
 
   const sections = useMemo(() => {
     const needle = query.trim().toLowerCase();
-    if (!needle) return SECTIONS;
-    return SECTIONS.map((section) => ({
-      ...section,
-      items: section.items.filter((item) => item.label.toLowerCase().includes(needle)),
-    })).filter((section) => section.items.length > 0);
+    return rows()
+      .map((section) => ({
+        ...section,
+        items: needle
+          ? section.items.filter((item) => item.label.toLowerCase().includes(needle))
+          : section.items,
+      }))
+      .filter((section) => section.items.length > 0);
   }, [query]);
 
   if (!open) return null;
@@ -204,15 +111,27 @@ export function ShortcutsDrawer(props: {
             <section className="sd-section" key={section.title}>
               <h3 className="sd-heading">{section.title}</h3>
               {section.items.map((item) => (
-                <div className="sd-row" key={item.label}>
+                <div
+                  className={item.available ? "sd-row" : "sd-row is-off"}
+                  key={item.id}
+                  title={item.available ? undefined : "Hoopoe does not answer this shortcut yet"}
+                >
                   <span className="sd-label">{item.label}</span>
                   <span className="sd-keys">
-                    {item.keys.map((key, i) => (
-                      <Fragment key={i}>
-                        {i > 0 && item.chord ? <span className="sd-then">then</span> : null}
-                        <kbd className="sd-key">{key}</kbd>
-                      </Fragment>
+                    {item.first.map((key, i) => (
+                      <kbd className="sd-key" key={`a${i}`}>
+                        {key}
+                      </kbd>
                     ))}
+                    {item.second ? <span className="sd-then">then</span> : null}
+                    {item.second
+                      ? item.second.map((key, i) => (
+                          <kbd className="sd-key" key={`b${i}`}>
+                            {key}
+                          </kbd>
+                        ))
+                      : null}
+                    {item.available ? null : <span className="sd-off">not yet</span>}
                   </span>
                 </div>
               ))}

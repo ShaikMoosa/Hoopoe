@@ -110,7 +110,8 @@ export function Board({
   const snap = useApp((s) => s.snap)!;
   const { store } = snap;
   const [menuFor, setMenuFor] = useState<string | null>(null);
-  const teamKey = store.teams.find((t) => t.name === team)?.key ?? "ISS";
+  const keyOf = (issue: Issue) =>
+    `${store.teams.find((t) => t.name === issue.team)?.key ?? "ISS"}-${issue.number}`;
   const grouped = groupIssues(issues, { all: store.issues, options, team });
   const byStatus = options.group === "Status" || options.group === "No grouping";
   const groups = byStatus
@@ -236,7 +237,7 @@ export function Board({
                       <BoardCard
                         key={issue.number}
                         issue={issue}
-                        teamKey={teamKey}
+                        teamKey={keyOf(issue)}
                         options={options}
                         onOpen={onOpenIssue}
                       />
@@ -259,7 +260,7 @@ export function Board({
             <BoardCard
               key={issue.number}
               issue={issue}
-              teamKey={teamKey}
+              teamKey={keyOf(issue)}
               options={options}
               onOpen={onOpenIssue}
             />

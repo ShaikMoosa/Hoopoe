@@ -531,3 +531,125 @@
   color: #c9c9c9;
   font-weight: 500;
 }
+
+.activity-chip {
+  display: inline-flex;
+  align-items: center;
+  height: 18px;
+  padding: 0 6px;
+  margin: 0 2px;
+  border-radius: 5px;
+  border: 1px solid #2a2a2c;
+  background: #1c1c1e;
+  color: #c9c9c9;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.activity-chip:hover {
+  border-color: #3a3a3c;
+  color: #ffffff;
+}
+
+.timeline-card header .what {
+  color: var(--text-secondary);
+}
+
+.composer-tabs button {
+  border: 0;
+  background: transparent;
+  padding: 0;
+  font: inherit;
+  color: inherit;
+}
+
+.pprop-wrap {
+  position: relative;
+}
+
+.pprop.is-button {
+  width: 100%;
+  border: 0;
+  background: transparent;
+  text-align: left;
+}
+
+.pprop.is-button:hover {
+  background: #1c1c1c;
+}
+
+.prail-menu {
+  position: absolute;
+  top: 100%;
+  left: 0;
+  z-index: 30;
+  min-width: 190px;
+  padding: 4px;
+  border-radius: 8px;
+  border: 1px solid #2a2a2c;
+  background: #212121;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.5);
+  display: flex;
+  flex-direction: column;
+}
+
+.prail-option {
+  height: 28px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+  color: #e6e6e6;
+  font-size: 13px;
+  text-align: left;
+}
+
+.prail-option:hover {
+  background: #262628;
+}
+
+.prail-option.on {
+  color: #ffffff;
+}
+
+.prail-dates {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 6px 8px;
+  font-size: 12px;
+  color: #9a9a9a;
+}
+
+.prail-dates input {
+  display: block;
+  margin-top: 2px;
+  height: 26px;
+  padding: 0 6px;
+  border-radius: 6px;
+  border: 1px solid #2a2a2c;
+  background: #1c1c1e;
+  color: #e6e6e6;
+  font: inherit;
+  font-size: 12px;
+}
+
+.prail-archive {
+  margin-top: 6px;
+  height: 26px;
+  padding: 0 8px;
+  border-radius: 6px;
+  border: 1px solid #232323;
+  background: transparent;
+  color: #9a9a9a;
+  font-size: 12px;
+  text-align: left;
+}
+
+.prail-archive:hover {
+  color: #eb5757;
+  border-color: #3a2020;
+}

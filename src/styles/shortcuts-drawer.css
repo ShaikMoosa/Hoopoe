@@ -233,3 +233,14 @@
   line-height: 1;
   color: #a4a4a6;
 }
+
+.sd-row.is-off .sd-label,
+.sd-row.is-off .sd-key {
+  color: #5c5c5c;
+}
+
+.sd-off {
+  margin-left: 6px;
+  font-size: 10px;
+  color: #5c5c5c;
+}

@@ -428,6 +428,14 @@ pub enum Command {
         name: String,
         key: String,
         team: String,
+        #[serde(default)]
+        description: String,
+        #[serde(default)]
+        lead: Option<String>,
+        #[serde(default)]
+        start: Option<i64>,
+        #[serde(default)]
+        target: Option<i64>,
     },
     DeleteProject {
         name: String,
@@ -459,6 +467,10 @@ pub enum Command {
     },
     DeleteView {
         name: String,
+    },
+    RenameView {
+        name: String,
+        new_name: String,
     },
     CreateCycle {
         name: String,
@@ -628,10 +640,28 @@ pub fn apply(state: &AppState, command: Command) {
                 p.resources.retain(|r| r.label != label);
             }
         }
-        Command::CreateProject { name, key, team } => {
+        Command::CreateProject {
+            name,
+            key,
+            team,
+            description,
+            lead,
+            start,
+            target,
+        } => {
             if store.add_project(&name, &key, (124, 108, 255)) {
                 if let Some(p) = store.projects.iter_mut().find(|p| p.name == name.trim()) {
                     p.team = team;
+                    p.description = description;
+                    if lead.is_some() {
+                        p.lead = lead;
+                    }
+                    if start.is_some() {
+                        p.start = start;
+                    }
+                    if target.is_some() {
+                        p.target = target;
+                    }
                 }
             }
         }
@@ -675,6 +705,14 @@ pub fn apply(state: &AppState, command: Command) {
         }
         Command::DeleteView { name } => {
             store.remove_view(&name);
+        }
+        Command::RenameView { name, new_name } => {
+            let new_name = new_name.trim().to_string();
+            if !new_name.is_empty() && !store.views.iter().any(|v| v.name == new_name) {
+                if let Some(v) = store.views.iter_mut().find(|v| v.name == name) {
+                    v.name = new_name;
+                }
+            }
         }
         Command::CreateCycle { name, start, end } => {
             store.add_cycle(&name, start, end);
