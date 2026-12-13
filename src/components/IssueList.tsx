@@ -18,6 +18,7 @@ import { isOverlayOpen, isTyping } from "../keyboard";
 import type { DisplayOptions, Issue, Priority, SavedView, Status } from "../backend/types";
 import {
   Avatar,
+  IconBlocked,
   IconChevronDown,
   IconChevronRight,
   IconDisplay,
@@ -214,6 +215,14 @@ function Row({
   const creator = store.members.find((m) => m.name === issue.creator);
   const prs = issue.links.filter((l) => l.kind === "PullRequest");
   const links = issue.links.filter((l) => l.kind !== "PullRequest");
+  // A row says when something stands in the way, unless it is already done.
+  const blockedBy = issue.relations
+    .filter((r) => r.kind === "BlockedBy")
+    .map((r) => store.issues.find((i) => i.number === r.other))
+    .filter(
+      (i): i is Issue =>
+        i !== undefined && !i.deleted && i.status !== "Done" && i.status !== "Canceled",
+    );
   const show = (name: string) => options.properties.includes(name);
   const today = Math.floor(Date.now() / 86400000);
 
@@ -270,6 +279,18 @@ function Row({
       ) : null}
       <span className="row-title">{issue.title}</span>
       <span className="row-right">
+        {blockedBy.length > 0 ? (
+          <span
+            className="chip blocked"
+            title={`Blocked by ${blockedBy
+              .map((i) => `${store.teams.find((t) => t.name === i.team)?.key ?? "ISS"}-${i.number}`)
+              .join(", ")}`}
+          >
+            <ChipIcon>
+              <IconBlocked size={12} color="#e5484d" />
+            </ChipIcon>
+          </span>
+        ) : null}
         {progress.total > 0 ? (
           <span className="chip progress">
             <ChipIcon>

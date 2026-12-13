@@ -2,7 +2,8 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useApp } from "../store";
 import "../styles/composer.css";
 import type { Priority, Status } from "../backend/types";
-import { Avatar, IconPerson, IconPlus, PriorityIcon, StatusIcon } from "./Icons";
+import { Avatar, IconClose, IconPerson, IconPlus, PriorityIcon, StatusIcon } from "./Icons";
+import { issueKey } from "../selectors";
 
 const STATUSES: Status[] = ["Backlog", "Todo", "InProgress", "InReview", "Done", "Canceled"];
 const STATUS_LABEL: Record<Status, string> = {
@@ -44,6 +45,8 @@ export function IssueComposer({
     assignee?: string | null;
     project?: string;
     labels?: string[];
+    /** The issue this one is filed under. */
+    parent?: number | null;
   } | null;
   onClose: () => void;
 }) {
@@ -57,6 +60,7 @@ export function IssueComposer({
   const [assignee, setAssignee] = useState<string | null>(null);
   const [labels, setLabels] = useState<string[]>([]);
   const [projectName, setProjectName] = useState<string>(project ?? "");
+  const [parent, setParent] = useState<number | null>(null);
   const [menu, setMenu] = useState<Field | null>(null);
 
   const store = snap?.store;
@@ -75,6 +79,7 @@ export function IssueComposer({
     setAssignee(preset?.assignee ?? null);
     setLabels(preset?.labels ?? []);
     setProjectName(preset?.project ?? project ?? projects[0]?.name ?? "");
+    setParent(preset?.parent ?? null);
     setMenu(null);
     titleRef.current?.focus();
   }, [open, project, projects, preset]);
@@ -92,7 +97,7 @@ export function IssueComposer({
       status,
       priority,
       labels,
-      parent: null,
+      parent,
       assignee,
     }).then(onClose);
   };
@@ -116,6 +121,8 @@ export function IssueComposer({
   }, [open]);
 
   if (!open || !store) return null;
+  const parentIssue =
+    parent !== null ? store.issues.find((i) => i.number === parent) : undefined;
   const toggleLabel = (name: string) =>
     setLabels((current) =>
       current.includes(name) ? current.filter((l) => l !== name) : [...current, name],
@@ -129,6 +136,20 @@ export function IssueComposer({
         aria-label="New issue"
         onMouseDown={(e) => e.stopPropagation()}
       >
+        {parentIssue ? (
+          <div className="cp-parent">
+            <span className="cp-parent-label">Sub-issue of</span>
+            <span className="cp-parent-key">{issueKey(parentIssue, store.teams)}</span>
+            <span className="cp-parent-title">{parentIssue.title}</span>
+            <button
+              className="cp-parent-clear"
+              title="File it on its own"
+              onClick={() => setParent(null)}
+            >
+              <IconClose size={11} color="#8a8f98" />
+            </button>
+          </div>
+        ) : null}
         <input
           ref={titleRef}
           className="cp-title"

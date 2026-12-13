@@ -13,7 +13,6 @@ import {
   IconCube,
   IconDisplay,
   IconFilter,
-  IconTarget,
   IconMore,
   IconPerson,
   IconPlus,
@@ -124,6 +123,11 @@ export function ProjectRail({
   const { store } = snap;
   const [by, setBy] = useState<"assignees" | "labels">("assignees");
   const [menu, setMenu] = useState<RailField | null>(null);
+  const [msForm, setMsForm] = useState<{ name: string; target: string } | null>(null);
+  const [msEdit, setMsEdit] = useState<string | null>(null);
+  /** The target being typed; committed on Enter or blur, so the row does not
+   *  jump to its new place under the pointer while it is being edited. */
+  const [msDraft, setMsDraft] = useState("");
 
   const patch = (next: Record<string, unknown>) =>
     void run({ type: "UpdateProject", name: project.name, patch: next });
@@ -234,7 +238,13 @@ export function ProjectRail({
   const members = project.members
     .map((n) => store.members.find((m) => m.name === n))
     .filter((m): m is NonNullable<typeof m> => Boolean(m));
-  const milestones = store.milestones.filter((m) => m.project === project.name);
+  // A milestone's target orders the list, undated ones after the rest.
+  const milestones = store.milestones
+    .filter((m) => m.project === project.name)
+    .sort(
+      (a, b) =>
+        (a.target ?? Number.MAX_SAFE_INTEGER) - (b.target ?? Number.MAX_SAFE_INTEGER),
+    );
 
   const breakdown = useMemo(() => {
     const counts = new Map<string, number>();
@@ -247,6 +257,32 @@ export function ProjectRail({
 
   const fmt = (day: number | null) =>
     day === null ? "—" : new Date(day * 86400000).toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" });
+  const iso = (day: number | null) =>
+    day === null ? "" : new Date(day * 86400000).toISOString().slice(0, 10);
+  const milestoneProgress = (name: string) => {
+    const inIt = issues.filter((i) => i.milestone === name);
+    return { done: inIt.filter((i) => i.status === "Done").length, total: inIt.length };
+  };
+  const createMilestone = () => {
+    if (!msForm) return;
+    const name = msForm.name.trim();
+    if (!name) return;
+    // The core refuses a second milestone with the same name; keep the form
+    // open rather than closing it as if it had worked.
+    if (store.milestones.some((m) => m.project === project.name && m.name === name)) return;
+    const target = msForm.target ? dayNumber(msForm.target) : null;
+    setMsForm(null);
+    void run({ type: "CreateMilestone", project: project.name, name, target });
+  };
+  const commitMsTarget = (name: string, value: string) => {
+    setMsEdit(null);
+    void run({
+      type: "UpdateMilestone",
+      project: project.name,
+      name,
+      target: value ? dayNumber(value) : null,
+    });
+  };
 
   if (!snap.ui.railOpen) return null;
 
@@ -311,18 +347,140 @@ export function ProjectRail({
         </button>
       </RailCard>
 
-      <RailCard title="Milestones" action={<IconPlus size={13} color="#8a8f98" />}>
+      <RailCard
+        title="Milestones"
+        action={
+          <button
+            className="rail-add"
+            title="New milestone"
+            onClick={() => {
+              setMsEdit(null);
+              setMsForm({ name: "", target: "" });
+            }}
+          >
+            <IconPlus size={13} color="#8a8f98" />
+          </button>
+        }
+      >
+        {msForm ? (
+          <div className="ms-form">
+            <input
+              className="ms-input"
+              aria-label="Milestone name"
+              autoFocus
+              placeholder="Milestone name"
+              value={msForm.name}
+              onChange={(e) => setMsForm({ ...msForm, name: e.target.value })}
+              onKeyDown={(e) => {
+                if (e.key === "Enter") {
+                  e.preventDefault();
+                  createMilestone();
+                } else if (e.key === "Escape") {
+                  e.preventDefault();
+                  setMsForm(null);
+                }
+              }}
+            />
+            <input
+              className="ms-input"
+              aria-label="Milestone target date"
+              type="date"
+              value={msForm.target}
+              onChange={(e) => setMsForm({ ...msForm, target: e.target.value })}
+              onKeyDown={(e) => {
+                if (e.key === "Enter") {
+                  e.preventDefault();
+                  createMilestone();
+                } else if (e.key === "Escape") {
+                  e.preventDefault();
+                  setMsForm(null);
+                }
+              }}
+            />
+            <div className="ms-form-foot">
+              <button className="ms-cancel" onClick={() => setMsForm(null)}>
+                Cancel
+              </button>
+              <button
+                className="ms-create"
+                disabled={!msForm.name.trim()}
+                onClick={createMilestone}
+              >
+                Create
+              </button>
+            </div>
+          </div>
+        ) : null}
         {milestones.length ? (
           <div className="progress-list">
-            {milestones.map((m) => (
-              <div className="progress-row" key={m.name}>
-                <IconTarget size={14} color="#8a8f98" />
-                <span>{m.name}</span>
-                <span className="count">{fmt(m.target)}</span>
-              </div>
-            ))}
+            {milestones.map((m) => {
+              const progress = milestoneProgress(m.name);
+              return (
+                <div className="ms-item" key={m.name}>
+                  <div className="progress-row ms-row">
+                    <ProgressRing done={progress.done} total={progress.total} />
+                    <span className="ms-name">{m.name}</span>
+                    <span className="ms-count">
+                      {progress.done}/{progress.total}
+                    </span>
+                    <button
+                      className="count ms-date"
+                      title="Change the target date"
+                      onClick={() => {
+                        if (msEdit === m.name) {
+                          setMsEdit(null);
+                        } else {
+                          setMsDraft(iso(m.target));
+                          setMsEdit(m.name);
+                        }
+                      }}
+                    >
+                      {fmt(m.target)}
+                    </button>
+                  </div>
+                  {msEdit === m.name ? (
+                    <div className="ms-edit">
+                      <input
+                        className="ms-input"
+                        aria-label={`Target date for ${m.name}`}
+                        type="date"
+                        autoFocus
+                        value={msDraft}
+                        onChange={(e) => setMsDraft(e.target.value)}
+                        onBlur={() => {
+                          if (msEdit === m.name) commitMsTarget(m.name, msDraft);
+                        }}
+                        onKeyDown={(e) => {
+                          if (e.key === "Enter") {
+                            e.preventDefault();
+                            commitMsTarget(m.name, msDraft);
+                          } else if (e.key === "Escape") {
+                            e.preventDefault();
+                            setMsEdit(null);
+                          }
+                        }}
+                      />
+                      <button
+                        className="ms-delete"
+                        title="Delete this milestone"
+                        onClick={() => {
+                          setMsEdit(null);
+                          void run({
+                            type: "DeleteMilestone",
+                            project: project.name,
+                            name: m.name,
+                          });
+                        }}
+                      >
+                        Delete
+                      </button>
+                    </div>
+                  ) : null}
+                </div>
+              );
+            })}
           </div>
-        ) : (
+        ) : msForm ? null : (
           <p className="rail-note">
             Add milestones to organize work within your project and break it into more granular
             stages.

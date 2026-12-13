@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import type { JSX } from "react";
-import { defaultDisplay, displayFor, useApp } from "../store";
+import { displayFor, useApp, viewKind } from "../store";
 import type { DisplayOptions } from "../backend/types";
 import "../styles/display-options.css";
 
@@ -236,6 +236,8 @@ export function DisplayOptionsPopover({
   onChange: (options: DisplayOptions) => void;
 }): JSX.Element | null {
   const snap = useApp((s) => s.snap);
+  const resetDisplay = useApp((s) => s.resetDisplay);
+  const setDisplayDefault = useApp((s) => s.setDisplayDefault);
   const options = displayFor(snap, viewKey);
   const [openMenu, setOpenMenu] = useState<string | null>(null);
   const rootRef = useRef<HTMLDivElement>(null);
@@ -439,24 +441,28 @@ export function DisplayOptionsPopover({
         ))}
       </div>
 
-      {board ? (
-        <div className="dop-footer">
-          <button
-            type="button"
-            className="dop-footer-reset"
-            onClick={() => onChange(defaultDisplay())}
-          >
-            Reset
-          </button>
-          <button
-            type="button"
-            className="dop-footer-default"
-            onClick={() => onChange({ ...options })}
-          >
-            Set default for everyone
-          </button>
-        </div>
-      ) : null}
+      <div className="dop-footer">
+        <button
+          type="button"
+          className="dop-footer-reset"
+          title="Return this view to the default options"
+          onClick={() => resetDisplay(viewKey)}
+        >
+          Reset
+        </button>
+        <button
+          type="button"
+          className="dop-footer-default"
+          title="Every view of this kind starts from these options"
+          onClick={() => {
+            // Folds and hidden columns belong to one view, not to everyone.
+            const { collapsed: _collapsed, hidden: _hidden, ...shared } = options;
+            setDisplayDefault(viewKind(viewKey), shared);
+          }}
+        >
+          Set default for everyone
+        </button>
+      </div>
     </div>
   );
 }

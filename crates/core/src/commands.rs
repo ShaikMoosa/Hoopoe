@@ -28,6 +28,9 @@ pub struct UiState {
     pub sidebar_hidden: Vec<String>,
     #[serde(default)]
     pub display: BTreeMap<String, DisplayOptions>,
+    /// Display options every view of a kind starts from, until it saves its own.
+    #[serde(default, rename = "displayDefaults")]
+    pub display_defaults: BTreeMap<String, DisplayOptions>,
 }
 
 fn views_tab() -> String {
@@ -66,6 +69,7 @@ impl UiState {
             folded_sub_issues: Vec::new(),
             sidebar_hidden: Vec::new(),
             display: BTreeMap::new(),
+            display_defaults: BTreeMap::new(),
         }
     }
 }
@@ -333,6 +337,8 @@ pub struct UiPatch {
     pub sidebar_hidden: Option<Vec<String>>,
     #[serde(default)]
     pub display: Option<BTreeMap<String, DisplayOptions>>,
+    #[serde(default, rename = "displayDefaults")]
+    pub display_defaults: Option<BTreeMap<String, DisplayOptions>>,
 }
 
 /// What the window can ask for. A command the core does not know fails to
@@ -382,6 +388,40 @@ pub enum Command {
         key: String,
         #[serde(default)]
         rgb: Option<(u8, u8, u8)>,
+    },
+    AddRelation {
+        number: u32,
+        kind: model::RelationKind,
+        other: u32,
+    },
+    RemoveRelation {
+        number: u32,
+        kind: model::RelationKind,
+        other: u32,
+    },
+    AddIssueLink {
+        number: u32,
+        link: model::IssueLink,
+    },
+    RemoveIssueLink {
+        number: u32,
+        label: String,
+    },
+    CreateMilestone {
+        project: String,
+        name: String,
+        #[serde(default)]
+        target: Option<i64>,
+    },
+    UpdateMilestone {
+        project: String,
+        name: String,
+        #[serde(default)]
+        target: Option<i64>,
+    },
+    DeleteMilestone {
+        project: String,
+        name: String,
     },
     AddComment {
         number: u32,
@@ -868,6 +908,167 @@ pub fn apply(store: &mut Store, ui: &mut UiState, command: Command) {
                 });
             }
         }
+        Command::AddRelation {
+            number,
+            kind,
+            other,
+        } => {
+            if number == other {
+                return;
+            }
+            let (Some(i), Some(j)) = (store.issue_index(number), store.issue_index(other)) else {
+                return;
+            };
+            if !store.issues[i]
+                .relations
+                .iter()
+                .any(|r| r.kind == kind && r.other == other)
+            {
+                store.issues[i]
+                    .relations
+                    .push(model::IssueRelation { kind, other });
+            }
+            // The other issue says it back, so both pages tell the same story.
+            let reverse = match kind {
+                model::RelationKind::Blocks => Some(model::RelationKind::BlockedBy),
+                model::RelationKind::BlockedBy => Some(model::RelationKind::Blocks),
+                model::RelationKind::Related => Some(model::RelationKind::Related),
+                model::RelationKind::DuplicateOf => None,
+            };
+            if let Some(rev) = reverse {
+                if !store.issues[j]
+                    .relations
+                    .iter()
+                    .any(|r| r.kind == rev && r.other == number)
+                {
+                    store.issues[j].relations.push(model::IssueRelation {
+                        kind: rev,
+                        other: number,
+                    });
+                }
+            }
+            // A duplicate is closed as one, through the same path as any
+            // other status change, so it is on the activity line too.
+            if kind == model::RelationKind::DuplicateOf
+                && store.issues[i].status != model::Status::Duplicate
+            {
+                apply_patch_to(
+                    store,
+                    number,
+                    IssuePatch {
+                        status: Some(model::Status::Duplicate),
+                        ..IssuePatch::default()
+                    },
+                    &me,
+                    today,
+                );
+            }
+        }
+        Command::RemoveRelation {
+            number,
+            kind,
+            other,
+        } => {
+            if let Some(i) = store.issue_index(number) {
+                store.issues[i]
+                    .relations
+                    .retain(|r| !(r.kind == kind && r.other == other));
+            }
+            let reverse = match kind {
+                model::RelationKind::Blocks => Some(model::RelationKind::BlockedBy),
+                model::RelationKind::BlockedBy => Some(model::RelationKind::Blocks),
+                model::RelationKind::Related => Some(model::RelationKind::Related),
+                model::RelationKind::DuplicateOf => None,
+            };
+            if let (Some(rev), Some(j)) = (reverse, store.issue_index(other)) {
+                store.issues[j]
+                    .relations
+                    .retain(|r| !(r.kind == rev && r.other == number));
+            }
+        }
+        Command::AddIssueLink { number, link } => {
+            if let Some(i) = store.issue_index(number) {
+                let label = link.label.trim().to_string();
+                if !label.is_empty() && !store.issues[i].links.iter().any(|l| l.label == label) {
+                    store.issues[i].links.push(model::IssueLink {
+                        label,
+                        url: link.url.trim().to_string(),
+                        kind: link.kind,
+                        state: link.state,
+                    });
+                    // A merged pull request closes its issue, unless the issue
+                    // was already finished another way.
+                    let merged = link.kind == model::LinkKind::PullRequest
+                        && link.state == Some(model::LinkState::Merged);
+                    let status = store.issues[i].status;
+                    let finished = matches!(
+                        status,
+                        model::Status::Done | model::Status::Canceled | model::Status::Duplicate
+                    );
+                    if merged && !finished {
+                        apply_patch_to(
+                            store,
+                            number,
+                            IssuePatch {
+                                status: Some(model::Status::Done),
+                                ..IssuePatch::default()
+                            },
+                            &me,
+                            today,
+                        );
+                    }
+                }
+            }
+        }
+        Command::RemoveIssueLink { number, label } => {
+            if let Some(i) = store.issue_index(number) {
+                store.issues[i].links.retain(|l| l.label != label);
+            }
+        }
+        Command::CreateMilestone {
+            project,
+            name,
+            target,
+        } => {
+            let name = name.trim().to_string();
+            let free = !name.is_empty()
+                && store.project(&project).is_some()
+                && !store
+                    .milestones
+                    .iter()
+                    .any(|m| m.project == project && m.name == name);
+            if free {
+                store.milestones.push(model::Milestone {
+                    name,
+                    project,
+                    target,
+                });
+            }
+        }
+        Command::UpdateMilestone {
+            project,
+            name,
+            target,
+        } => {
+            if let Some(m) = store
+                .milestones
+                .iter_mut()
+                .find(|m| m.project == project && m.name == name)
+            {
+                m.target = target;
+            }
+        }
+        Command::DeleteMilestone { project, name } => {
+            store
+                .milestones
+                .retain(|m| !(m.project == project && m.name == name));
+            // An issue cannot name a milestone that is gone.
+            for issue in store.issues.iter_mut() {
+                if issue.project == project && issue.milestone.as_deref() == Some(name.as_str()) {
+                    issue.milestone = None;
+                }
+            }
+        }
         Command::AddComment {
             number,
             body,
@@ -1083,6 +1284,9 @@ pub fn apply(store: &mut Store, ui: &mut UiState, command: Command) {
             }
             if let Some(display) = patch.display {
                 ui.display = display;
+            }
+            if let Some(defaults) = patch.display_defaults {
+                ui.display_defaults = defaults;
             }
         }
     }

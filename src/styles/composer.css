@@ -194,3 +194,42 @@
   font-size: 13px;
   outline: 0;
 }
+
+.cp-parent {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 24px;
+  color: #8a8f98;
+  font-size: 12.5px;
+}
+
+.cp-parent-label {
+  color: #6b6b6b;
+}
+
+.cp-parent-key {
+  font-variant-numeric: tabular-nums;
+}
+
+.cp-parent-title {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.cp-parent-clear {
+  width: 18px;
+  height: 18px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+}
+
+.cp-parent-clear:hover {
+  background: #2a2a2c;
+}
