@@ -115,6 +115,23 @@ export function fixtureBackend() {
           break;
         }
 
+        case "AddProjectResource": {
+          const project = store.projects.find((p) => p.name === command.project);
+          const label = command.label.trim();
+          if (project && label && !project.resources.some((r) => r.label === label)) {
+            project.resources.push({ label, url: command.url.trim() });
+          }
+          break;
+        }
+
+        case "RemoveProjectResource": {
+          const project = store.projects.find((p) => p.name === command.project);
+          if (project) {
+            project.resources = project.resources.filter((r) => r.label !== command.label);
+          }
+          break;
+        }
+
         case "MarkNotificationsRead":
           for (const n of store.notifications) n.read = true;
           store.inbox_seen = Math.floor(Date.now() / 86400000);

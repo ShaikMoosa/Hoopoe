@@ -229,6 +229,8 @@ export type Command =
   | { type: "SetIssueFavourite"; number: number; favourite: boolean }
   | { type: "UpdateProject"; name: string; patch: Partial<Project> }
   | { type: "AddProjectUpdate"; project: string; body: string; via: string | null }
+  | { type: "AddProjectResource"; project: string; label: string; url: string }
+  | { type: "RemoveProjectResource"; project: string; label: string }
   | { type: "CreateProject"; name: string; key: string; team: string }
   | { type: "DeleteProject"; name: string }
   | { type: "AddLabel"; name: string; rgb: Rgb }

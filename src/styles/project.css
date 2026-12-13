@@ -220,6 +220,166 @@
   color: #8a8f98;
 }
 
+.section-add {
+  width: 20px;
+  height: 20px;
+  margin-left: 2px;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.section-add:hover {
+  background: #262628;
+}
+
+.chip-avatars {
+  display: flex;
+}
+
+.chip-avatars > * + * {
+  margin-left: -4px;
+}
+
+.resource-form {
+  display: flex;
+  gap: 8px;
+  margin-bottom: 14px;
+}
+
+.resource-form input {
+  height: 30px;
+  padding: 0 10px;
+  border-radius: 6px;
+  border: 1px solid #2a2a2c;
+  background: #1c1c1e;
+  color: #e6e6e6;
+  font-size: 13px;
+  outline: 0;
+}
+
+.resource-form input:first-child {
+  width: 220px;
+}
+
+.resource-form input:nth-child(2) {
+  flex: 1;
+}
+
+.resource {
+  position: relative;
+  padding-right: 18px;
+}
+
+.resource-remove {
+  position: absolute;
+  right: -2px;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 18px;
+  height: 18px;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  opacity: 0;
+}
+
+.resource:hover .resource-remove {
+  opacity: 1;
+}
+
+.resource-remove:hover {
+  background: #262628;
+}
+
+.project-updates {
+  margin-top: 0;
+}
+
+.update-card {
+  border: 1px solid #1f1f1f;
+  border-radius: 8px;
+  background: var(--bg-raised);
+  padding: 12px 14px;
+  margin-bottom: 12px;
+}
+
+.update-card header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 8px;
+  font-size: 13px;
+  color: #e6e6e6;
+}
+
+.update-card .when {
+  margin-left: auto;
+  font-size: 12px;
+  color: #8a8f98;
+}
+
+.update-card p {
+  margin: 0;
+  font-size: 14px;
+  line-height: 22px;
+  color: #e6e6e6;
+  white-space: pre-wrap;
+}
+
+.update-composer {
+  border: 1px solid #1f1f1f;
+  border-radius: 8px;
+  background: var(--bg-raised);
+  padding: 10px 12px;
+  margin-bottom: 34px;
+}
+
+.update-composer textarea {
+  width: 100%;
+  min-height: 70px;
+  resize: vertical;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  color: #e6e6e6;
+  font: inherit;
+  font-size: 14px;
+}
+
+.update-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.project-body {
+  cursor: text;
+}
+
+.project-body.empty {
+  color: #6b6b6b;
+}
+
+.project-body-input {
+  width: 100%;
+  min-height: 120px;
+  border: 0;
+  outline: 0;
+  resize: vertical;
+  background: transparent;
+  color: #e6e6e6;
+  font: inherit;
+  font-size: 15px;
+  line-height: 24px;
+}
+
 .resources {
   display: flex;
   gap: 24px;

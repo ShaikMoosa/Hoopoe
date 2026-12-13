@@ -354,6 +354,16 @@ pub enum Command {
         #[serde(default)]
         via: Option<String>,
     },
+    AddProjectResource {
+        project: String,
+        label: String,
+        #[serde(default)]
+        url: String,
+    },
+    RemoveProjectResource {
+        project: String,
+        label: String,
+    },
     CreateProject {
         name: String,
         key: String,
@@ -512,6 +522,26 @@ pub fn apply(state: &AppState, command: Command) {
                     day: today,
                     via,
                 });
+            }
+        }
+        Command::AddProjectResource {
+            project,
+            label,
+            url,
+        } => {
+            if let Some(p) = store.projects.iter_mut().find(|p| p.name == project) {
+                let label = label.trim().to_string();
+                if !label.is_empty() && !p.resources.iter().any(|r| r.label == label) {
+                    p.resources.push(model::ProjectResource {
+                        label,
+                        url: url.trim().to_string(),
+                    });
+                }
+            }
+        }
+        Command::RemoveProjectResource { project, label } => {
+            if let Some(p) = store.projects.iter_mut().find(|p| p.name == project) {
+                p.resources.retain(|r| r.label != label);
             }
         }
         Command::CreateProject { name, key, team } => {
