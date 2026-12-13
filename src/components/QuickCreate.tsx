@@ -44,7 +44,13 @@ export function QuickCreate({
   const submit = () => {
     if (!canSubmit) return;
     if (kind === "label") {
-      void run({ type: "AddLabel", name: name.trim(), rgb }).then(onClose);
+      void run({
+        type: "AddLabel",
+        name: name.trim(),
+        rgb,
+        description: "",
+        group: null,
+      }).then(onClose);
     } else {
       void run({ type: "CreateProject", name: name.trim(), key: key.trim(), team }).then(onClose);
     }

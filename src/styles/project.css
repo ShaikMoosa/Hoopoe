@@ -124,7 +124,8 @@
   margin-bottom: 10px;
 }
 
-.segmented span {
+.segmented span,
+.segmented button {
   flex: 1;
   display: flex;
   align-items: center;
@@ -134,9 +135,16 @@
   color: #8a8f98;
 }
 
-.segmented span.on {
+.segmented span.on,
+.segmented button.on {
   background: #232323;
   color: #e6e6e6;
+}
+
+.segmented button {
+  border: 0;
+  background: transparent;
+  padding: 0;
 }
 
 .progress-row {

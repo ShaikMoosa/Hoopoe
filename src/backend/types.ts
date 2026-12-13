@@ -24,6 +24,9 @@ export interface Member {
 export interface Label {
   name: string;
   rgb: Rgb;
+  description: string;
+  group: string | null;
+  created: number;
 }
 
 export interface Comment {
@@ -66,6 +69,8 @@ export interface Issue {
   links: IssueLink[];
   subscribers: string[];
   relations: IssueRelation[];
+  /** The day the issue entered its current status. */
+  status_since: number;
 }
 
 export type ProjectStatus = "Backlog" | "Planned" | "InProgress" | "Completed" | "Canceled";
@@ -152,6 +157,7 @@ export interface Store {
   cycles: Cycle[];
   milestones: Milestone[];
   notifications: Notification[];
+  label_groups: string[];
   next_number: number;
   inbox_seen: number;
   favourites: number[];
@@ -241,7 +247,25 @@ export type Command =
   | { type: "RemoveProjectResource"; project: string; label: string }
   | { type: "CreateProject"; name: string; key: string; team: string }
   | { type: "DeleteProject"; name: string }
-  | { type: "AddLabel"; name: string; rgb: Rgb }
+  | {
+      type: "AddLabel";
+      name: string;
+      rgb: Rgb;
+      description: string;
+      group: string | null;
+    }
+  | {
+      type: "UpdateLabel";
+      name: string;
+      patch: {
+        name?: string;
+        description?: string;
+        group?: string | null;
+        rgb?: Rgb;
+      };
+    }
+  | { type: "AddLabelGroup"; name: string }
+  | { type: "RemoveLabelGroup"; name: string }
   | { type: "DeleteLabel"; name: string }
   | { type: "CreateView"; name: string; view: SavedView }
   | { type: "DeleteView"; name: string }

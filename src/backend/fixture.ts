@@ -8,6 +8,14 @@ import type { Command, Issue, Snapshot } from "./types";
  */
 export function fixtureBackend() {
   let state = structuredClone(seed) as unknown as Snapshot;
+  // A seed written before these fields existed still has to open.
+  state.store.label_groups = state.store.label_groups ?? [];
+  for (const l of state.store.labels) {
+    l.description = l.description ?? "";
+    l.group = l.group ?? null;
+    l.created = l.created ?? 0;
+  }
+  for (const i of state.store.issues) i.status_since = i.status_since ?? i.updated;
 
   const clone = () => structuredClone(state) as Snapshot;
 
@@ -53,6 +61,7 @@ export function fixtureBackend() {
             links: [],
             subscribers: [store.me],
             relations: [],
+            status_since: Math.floor(Date.now() / 86400000),
           };
           store.issues.unshift(issue);
           break;
@@ -135,6 +144,55 @@ export function fixtureBackend() {
         case "SetNotificationRead": {
           const n = store.notifications.find((x) => x.id === command.id);
           if (n) n.read = true;
+          break;
+        }
+
+        case "AddLabel": {
+          const name = command.name.trim();
+          if (name && !store.labels.some((l) => l.name === name)) {
+            store.labels.push({
+              name,
+              rgb: command.rgb,
+              description: command.description,
+              group: command.group,
+              created: Math.floor(Date.now() / 86400000),
+            });
+          }
+          break;
+        }
+
+        case "UpdateLabel": {
+          const label = store.labels.find((l) => l.name === command.name);
+          if (label) {
+            if (command.patch.description !== undefined) label.description = command.patch.description;
+            if (command.patch.group !== undefined) label.group = command.patch.group;
+            if (command.patch.rgb) label.rgb = command.patch.rgb;
+            if (command.patch.name) {
+              const next = command.patch.name.trim();
+              for (const i of store.issues) {
+                i.labels = i.labels.map((n) => (n === command.name ? next : n));
+              }
+              label.name = next;
+            }
+          }
+          break;
+        }
+
+        case "AddLabelGroup": {
+          const name = command.name.trim();
+          if (name && !store.label_groups.includes(name)) store.label_groups.push(name);
+          break;
+        }
+
+        case "RemoveLabelGroup": {
+          store.label_groups = store.label_groups.filter((g) => g !== command.name);
+          for (const l of store.labels) if (l.group === command.name) l.group = null;
+          break;
+        }
+
+        case "DeleteLabel": {
+          store.labels = store.labels.filter((l) => l.name !== command.name);
+          for (const i of store.issues) i.labels = i.labels.filter((n) => n !== command.name);
           break;
         }
 

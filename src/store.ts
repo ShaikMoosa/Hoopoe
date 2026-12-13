@@ -4,6 +4,9 @@ import type { Command, DisplayOptions, Snapshot, Tab, UiState } from "./backend/
 
 interface AppState {
   snap: Snapshot | null;
+  /** The tabs visited in order, so back and forward can walk them. */
+  history: Tab[];
+  historyIndex: number;
   ready: boolean;
   error: string | null;
   load: () => Promise<void>;
@@ -13,18 +16,32 @@ interface AppState {
   openInNewTab: (tab: Tab) => void;
   closeTab: (id: string) => void;
   activateTab: (index: number) => void;
+  visit: (tab: Tab) => void;
+  show: (entry: Tab, index: number) => void;
+  goBack: () => void;
+  goForward: () => void;
   setDisplay: (key: string, options: DisplayOptions) => void;
 }
 
 export const useApp = create<AppState>((set, get) => ({
   snap: null,
+  history: [],
+  historyIndex: -1,
   ready: false,
   error: null,
 
   async load() {
     try {
       const b = await backend();
-      set({ snap: await b.snapshot(), ready: true, error: null });
+      const snap = await b.snapshot();
+      const tab = snap.ui.tabs[snap.ui.active] ?? null;
+      set({
+        snap,
+        ready: true,
+        error: null,
+        history: tab ? [tab] : [],
+        historyIndex: tab ? 0 : -1,
+      });
     } catch (e) {
       set({ error: String(e), ready: true });
     }
@@ -46,12 +63,21 @@ export const useApp = create<AppState>((set, get) => ({
     void get().run({ type: "SetUi", patch });
   },
 
+  /** Remembers a visited tab, cutting anything that was ahead of it. */
+  visit(tab: Tab) {
+    const { history, historyIndex } = get();
+    if (history[historyIndex]?.id === tab.id) return;
+    const next = [...history.slice(0, historyIndex + 1), tab];
+    set({ history: next, historyIndex: next.length - 1 });
+  },
+
   openTab(tab) {
     const { snap, setUi } = get();
     if (!snap) return;
     const at = snap.ui.tabs.findIndex((t) => t.id === tab.id);
     if (at >= 0) {
       setUi({ active: at });
+      get().visit(tab);
       return;
     }
     const tabs = [...snap.ui.tabs];
@@ -63,6 +89,7 @@ export const useApp = create<AppState>((set, get) => ({
     const active = Math.min(snap.ui.active, tabs.length - 1);
     tabs[active] = tab;
     setUi({ tabs, active });
+    get().visit(tab);
   },
 
   openInNewTab(tab) {
@@ -92,6 +119,32 @@ export const useApp = create<AppState>((set, get) => ({
     const { snap, setUi } = get();
     if (!snap || index < 0 || index >= snap.ui.tabs.length) return;
     setUi({ active: index });
+    get().visit(snap.ui.tabs[index]);
+  },
+
+  /** Shows a history entry, reopening its tab when it was replaced. */
+  show(entry: Tab, index: number) {
+    const { snap, setUi } = get();
+    if (!snap) return;
+    const at = snap.ui.tabs.findIndex((t) => t.id === entry.id);
+    if (at >= 0) {
+      setUi({ active: at });
+    } else {
+      const tabs = [...snap.ui.tabs];
+      tabs[Math.min(snap.ui.active, tabs.length - 1)] = entry;
+      setUi({ tabs, active: Math.min(snap.ui.active, tabs.length - 1) });
+    }
+    set({ historyIndex: index });
+  },
+
+  goBack() {
+    const { history, historyIndex } = get();
+    if (historyIndex > 0) get().show(history[historyIndex - 1], historyIndex - 1);
+  },
+
+  goForward() {
+    const { history, historyIndex } = get();
+    if (historyIndex < history.length - 1) get().show(history[historyIndex + 1], historyIndex + 1);
   },
 
   setDisplay(key, options) {
