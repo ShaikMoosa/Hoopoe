@@ -63,6 +63,7 @@ export interface Group {
   key: string;
   label: string;
   status: Status | null;
+  kind: GroupKind;
   rows: Row[];
   /** The group's issues in display order, unnested: what the board draws. */
   issues: Issue[];
@@ -194,9 +195,12 @@ export interface SubGroup {
   key: string;
   label: string;
   status: Status | null;
+  kind: GroupKind;
   rows: Row[];
   count: number;
 }
+
+export type GroupKind = "status" | "statusType" | "assignee" | "project" | "priority" | "label" | "agent";
 
 export interface GroupContext {
   all: Issue[];
@@ -226,25 +230,65 @@ function keepsCompleted(issue: Issue, mode: string, today: number): boolean {
 export function bucketOf(
   issue: Issue,
   grouping: string,
-): { key: string; label: string; status: Status | null }[] {
+): { key: string; label: string; status: Status | null; kind: GroupKind }[] {
   switch (grouping) {
     case "No grouping":
-      return [{ key: "all", label: "", status: null }];
+      return [{ key: "all", label: "", status: null, kind: "status" }];
     case "Status type":
-      return [{ key: STATUS_TYPE[issue.status], label: STATUS_TYPE[issue.status], status: null }];
+      return [
+        {
+          key: STATUS_TYPE[issue.status],
+          label: STATUS_TYPE[issue.status],
+          status: issue.status,
+          kind: "statusType",
+        },
+      ];
     case "Priority":
-      return [{ key: issue.priority, label: PRIORITY_LABEL[issue.priority], status: null }];
+      return [
+        { key: issue.priority, label: PRIORITY_LABEL[issue.priority], status: null, kind: "priority" },
+      ];
     case "Assignee":
       return [
-        { key: issue.assignee ?? "Unassigned", label: issue.assignee ?? "Unassigned", status: null },
+        {
+          key: issue.assignee ?? "Unassigned",
+          label: issue.assignee ?? "Unassigned",
+          status: null,
+          kind: "assignee",
+        },
       ];
     case "Project":
-      return [{ key: issue.project, label: issue.project, status: null }];
+      return [{ key: issue.project, label: issue.project, status: null, kind: "project" }];
     case "Label":
-      if (issue.labels.length === 0) return [{ key: "No label", label: "No label", status: null }];
-      return issue.labels.map((l) => ({ key: l, label: l, status: null }));
+      if (issue.labels.length === 0) {
+        return [{ key: "No label", label: "No label", status: null, kind: "label" }];
+      }
+      return issue.labels.map((l) => ({ key: l, label: l, status: null, kind: "label" as const }));
+    case "Agent":
+      // No issue carries an agent yet, so every issue lands in one group that
+      // says so rather than pretending the grouping is empty.
+      return [{ key: "No agent assigned", label: "No agent assigned", status: null, kind: "agent" }];
     default:
-      return [{ key: issue.status, label: STATUS_LABEL[issue.status], status: issue.status }];
+      return [
+        { key: issue.status, label: STATUS_LABEL[issue.status], status: issue.status, kind: "status" },
+      ];
+  }
+}
+
+/** The order groups appear in for each grouping. */
+function groupRank(kind: GroupKind, key: string, status: Status | null): number {
+  switch (kind) {
+    case "status":
+      return status ? STATUS_ORDER.indexOf(status) : 99;
+    case "statusType":
+      return status ? STATUS_ORDER.indexOf(status) : 99;
+    case "priority":
+      return PRIORITY_ORDER.indexOf(key as Priority);
+    case "assignee":
+      return key === "Unassigned" ? 1000 : 0;
+    case "label":
+      return key === "No label" ? 1000 : 0;
+    default:
+      return 0;
   }
 }
 
@@ -261,34 +305,48 @@ export function groupIssues(issues: Issue[], ctx: GroupContext): Group[] {
       ]
     : sorted;
 
-  const buckets = new Map<string, { label: string; status: Status | null; issues: Issue[] }>();
-  const push = (key: string, label: string, status: Status | null, issue: Issue) => {
-    const b = buckets.get(key) ?? { label, status, issues: [] };
-    b.issues.push(issue);
-    buckets.set(key, b);
+  const buckets = new Map<
+    string,
+    { label: string; status: Status | null; kind: GroupKind; issues: Issue[] }
+  >();
+  const push = (b: { key: string; label: string; status: Status | null; kind: GroupKind }, issue: Issue) => {
+    const bucket = buckets.get(b.key) ?? {
+      label: b.label,
+      status: b.status,
+      kind: b.kind,
+      issues: [],
+    };
+    bucket.issues.push(issue);
+    buckets.set(b.key, bucket);
   };
 
   for (const issue of ordered) {
-    for (const b of bucketOf(issue, options.group)) push(b.key, b.label, b.status, issue);
+    for (const b of bucketOf(issue, options.group)) push(b, issue);
   }
 
   const subGroupsOf = (issues: Issue[]): SubGroup[] => {
     if (options.subGroup === "No grouping") return [];
-    const subs = new Map<string, { label: string; status: Status | null; issues: Issue[] }>();
+    const subs = new Map<
+      string,
+      { label: string; status: Status | null; kind: GroupKind; issues: Issue[] }
+    >();
     for (const issue of issues) {
       for (const b of bucketOf(issue, options.subGroup)) {
-        const s = subs.get(b.key) ?? { label: b.label, status: b.status, issues: [] };
+        const s = subs.get(b.key) ?? { label: b.label, status: b.status, kind: b.kind, issues: [] };
         s.issues.push(issue);
         subs.set(b.key, s);
       }
     }
-    return [...subs.entries()].map(([key, s]) => ({
-      key,
-      label: s.label,
-      status: s.status,
-      rows: buildRows(s.issues, all, options.nested),
-      count: s.issues.length,
-    }));
+    return [...subs.entries()]
+      .map(([key, s]) => ({
+        key,
+        label: s.label,
+        status: s.status,
+        kind: s.kind,
+        rows: buildRows(s.issues, all, options.nested),
+        count: s.issues.length,
+      }))
+      .sort((a, b) => groupRank(a.kind, a.key, a.status) - groupRank(b.kind, b.key, b.status) || a.label.localeCompare(b.label));
   };
 
   const groups: Group[] = [];
@@ -297,6 +355,7 @@ export function groupIssues(issues: Issue[], ctx: GroupContext): Group[] {
       key,
       label: bucket.label,
       status: bucket.status,
+      kind: bucket.kind,
       rows: buildRows(bucket.issues, all, options.nested),
       issues: bucket.issues,
       count: bucket.issues.length,
@@ -304,24 +363,28 @@ export function groupIssues(issues: Issue[], ctx: GroupContext): Group[] {
     });
   }
 
-  if (options.group === "Status") {
-    const rank = (s: Status | null) => (s ? STATUS_ORDER.indexOf(s) : 99);
-    groups.sort((a, b) => rank(a.status) - rank(b.status));
-    if (options.showEmptyGroups) {      for (const s of STATUS_ORDER) {
-        if (!groups.some((g) => g.status === s)) {
-          groups.push({
-            key: s,
-            label: STATUS_LABEL[s],
-            status: s,
-            rows: [],
-            issues: [],
-            count: 0,
-            subGroups: [],
-          });
-        }
+  groups.sort(
+    (a, b) =>
+      groupRank(a.kind, a.key, a.status) - groupRank(b.kind, b.key, b.status) ||
+      a.label.localeCompare(b.label),
+  );
+
+  if (options.group === "Status" && options.showEmptyGroups) {
+    for (const s of STATUS_ORDER) {
+      if (!groups.some((g) => g.status === s)) {
+        groups.push({
+          key: s,
+          label: STATUS_LABEL[s],
+          status: s,
+          kind: "status",
+          rows: [],
+          issues: [],
+          count: 0,
+          subGroups: [],
+        });
       }
-      groups.sort((a, b) => rank(a.status) - rank(b.status));
     }
+    groups.sort((a, b) => STATUS_ORDER.indexOf(a.status ?? "Backlog") - STATUS_ORDER.indexOf(b.status ?? "Backlog"));
   }
   return groups;
 }
