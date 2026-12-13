@@ -245,7 +245,7 @@ function Sidebar() {
       <div className="whats-new">
         <div className="whats-new-art" />
         <div className="whats-new-title">What&apos;s new in Hoopoe</div>
-        <div className="whats-new-body">One place to plan, build, and ship</div>
+        <div className="whats-new-body">Issues, projects and cycles, kept on this machine</div>
       </div>
     </aside>
   );
