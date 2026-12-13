@@ -21,7 +21,7 @@ const GROUPINGS = [
    are confirmed ("Priority", "All", "Show matching"); the rest of each list is
    a guess. */
 const ORDERINGS = ["Manual", "Priority", "Created", "Updated", "Due date"];
-const COMPLETED = ["All", "Hidden"];
+const COMPLETED = ["All", "Hidden", "Past week", "Past month"];
 const NESTED = ["Show matching", "Show all", "Hide"];
 
 /** Chip order and wrapping, measured from 28-display-options.png. */

@@ -254,42 +254,65 @@ export function IssueList({
             const collapsed = options.collapsed.includes(group.key);
             return (
               <section key={group.key} className="group">
-                <div
-                  className="group-head"
-                  onClick={() =>
-                    onDisplayChange({
-                      ...options,
-                      collapsed: collapsed
-                        ? options.collapsed.filter((k) => k !== group.key)
-                        : [...options.collapsed, group.key],
-                    })
-                  }
-                >
-                  {collapsed ? (
-                    <IconChevronRight size={13} color="#8a8f98" />
-                  ) : (
-                    <IconChevronDown size={13} color="#8a8f98" />
-                  )}
-                  {group.status ? <StatusIcon status={group.status} /> : null}
-                  <span className="group-name">{group.label}</span>
-                  <span className="group-count">{group.count}</span>
-                  <button className="group-add">
-                    <IconPlus size={14} color="#8a8f98" />
-                  </button>
-                </div>
-                {collapsed
-                  ? null
-                  : group.rows.map((row) => (
-                      <Row
-                        key={`${group.key}-${row.issue.number}-${row.depth}`}
-                        issue={row.issue}
-                        depth={row.depth}
-                        ancestor={row.ancestor}
-                        teamKey={teamKey}
-                        onOpen={onOpenIssue}
-                        options={options}
-                      />
-                    ))}
+                {group.label ? (
+                  <div
+                    className="group-head"
+                    onClick={() =>
+                      onDisplayChange({
+                        ...options,
+                        collapsed: collapsed
+                          ? options.collapsed.filter((k) => k !== group.key)
+                          : [...options.collapsed, group.key],
+                      })
+                    }
+                  >
+                    {collapsed ? (
+                      <IconChevronRight size={13} color="#8a8f98" />
+                    ) : (
+                      <IconChevronDown size={13} color="#8a8f98" />
+                    )}
+                    {group.status ? <StatusIcon status={group.status} /> : null}
+                    <span className="group-name">{group.label}</span>
+                    <span className="group-count">{group.count}</span>
+                    <button className="group-add">
+                      <IconPlus size={14} color="#8a8f98" />
+                    </button>
+                  </div>
+                ) : null}
+                {collapsed ? null : group.subGroups.length > 0 ? (
+                  group.subGroups.map((sub) => (
+                    <div className="sub-group" key={`${group.key}-${sub.key}`}>
+                      <div className="group-head is-sub">
+                        {sub.status ? <StatusIcon status={sub.status} /> : null}
+                        <span className="group-name">{sub.label}</span>
+                        <span className="group-count">{sub.count}</span>
+                      </div>
+                      {sub.rows.map((row) => (
+                        <Row
+                          key={`${group.key}-${sub.key}-${row.issue.number}-${row.depth}`}
+                          issue={row.issue}
+                          depth={row.depth}
+                          ancestor={row.ancestor}
+                          teamKey={teamKey}
+                          onOpen={onOpenIssue}
+                          options={options}
+                        />
+                      ))}
+                    </div>
+                  ))
+                ) : (
+                  group.rows.map((row) => (
+                    <Row
+                      key={`${group.key}-${row.issue.number}-${row.depth}`}
+                      issue={row.issue}
+                      depth={row.depth}
+                      ancestor={row.ancestor}
+                      teamKey={teamKey}
+                      onOpen={onOpenIssue}
+                      options={options}
+                    />
+                  ))
+                )}
               </section>
             );
           })}
