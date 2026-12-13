@@ -394,6 +394,9 @@ pub enum Command {
     DeleteCycle {
         name: String,
     },
+    SetNotificationRead {
+        id: u32,
+    },
     MarkNotificationsRead,
     SetUi {
         patch: UiPatch,
@@ -578,6 +581,11 @@ pub fn apply(state: &AppState, command: Command) {
         }
         Command::DeleteCycle { name } => {
             store.remove_cycle(&name);
+        }
+        Command::SetNotificationRead { id } => {
+            if let Some(n) = store.notifications.iter_mut().find(|n| n.id == id) {
+                n.read = true;
+            }
         }
         Command::MarkNotificationsRead => {
             for n in store.notifications.iter_mut() {

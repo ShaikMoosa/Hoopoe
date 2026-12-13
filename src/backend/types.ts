@@ -240,4 +240,5 @@ export type Command =
   | { type: "CreateCycle"; name: string; start: number; end: number }
   | { type: "DeleteCycle"; name: string }
   | { type: "MarkNotificationsRead" }
+  | { type: "SetNotificationRead"; id: number }
   | { type: "SetUi"; patch: Partial<UiState> };

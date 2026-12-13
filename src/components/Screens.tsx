@@ -8,10 +8,10 @@ import {
   IconCube,
   IconGear,
   IconInbox,
-  IconPerson,
   IconPlus,
   PriorityIcon,
   ProgressRing,
+  StatusIcon,
 } from "./Icons";
 
 type SortKey = "name" | "health" | "priority" | "lead" | "target" | "issues" | "status";
@@ -20,6 +20,13 @@ function formatDay(day: number): string {
   const months = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
   const d = new Date(day * 86400000);
   return `${months[d.getUTCMonth()]} ${d.getUTCDate()}`;
+}
+
+function daysAgo(day: number): string {
+  const n = Math.floor(Date.now() / 86400000) - day;
+  if (n <= 0) return "today";
+  if (n === 1) return "1d ago";
+  return `${n}d ago`;
 }
 
 const HEALTH_DOT: Record<string, string> = {
@@ -210,28 +217,47 @@ export function InboxScreen({ onOpenIssue }: { onOpenIssue: (issue: Issue) => vo
   const { store } = snap;
   const [selected, setSelected] = useState<number | null>(null);
 
-  const rows = store.notifications;
+  const rows = [...store.notifications].sort((a, b) => b.day - a.day || b.id - a.id);
   const current = rows.find((n) => n.id === selected) ?? null;
+  const issueOf = (n: { issue: number }) => store.issues.find((i) => i.number === n.issue);
+  const unread = rows.filter((n) => !n.read).length;
+
+  const verb = (kind: string) =>
+    kind === "Comment"
+      ? "commented on"
+      : kind === "Mention"
+        ? "mentioned you in"
+        : kind === "Assigned"
+          ? "assigned you"
+          : kind === "StatusChange"
+            ? "changed the status of"
+            : "requested your review of";
 
   return (
     <div className="inbox">
       <div className="inbox-list">
         {rows.map((n) => {
-          const issue = store.issues.find((i) => i.number === n.issue);
+          const issue = issueOf(n);
+          const identifier = issue
+            ? `${store.teams.find((t) => t.name === issue.team)?.key ?? store.teams[0]?.key ?? "ISS"}-${issue.number}`
+            : "an issue";
           return (
             <button
               key={n.id}
               className={`inbox-row${selected === n.id ? " on" : ""}${n.read ? "" : " unread"}`}
               onClick={() => {
                 setSelected(n.id);
-                void run({ type: "MarkNotificationsRead" });
+                if (!n.read) void run({ type: "SetNotificationRead", id: n.id });
               }}
             >
+              <span className="inbox-dot" />
               <IconInbox size={15} color="#8a8f98" />
               <span className="inbox-text">
-                <b>{n.actor}</b> {n.kind === "Comment" ? "commented on" : "mentioned you in"}{" "}
-                {issue ? `${store.teams[0]?.key ?? "ISS"}-${issue.number}` : "an issue"}
-                <span className="inbox-when">{formatDay(n.day)}</span>
+                <b>{n.actor}</b>
+                <span className="inbox-preview">
+                  {verb(n.kind)} {identifier} · {n.body}
+                </span>
+                <span className="inbox-when">{daysAgo(n.day)}</span>
               </span>
             </button>
           );
@@ -241,22 +267,40 @@ export function InboxScreen({ onOpenIssue }: { onOpenIssue: (issue: Issue) => vo
       <div className="inbox-detail">
         {current ? (
           <div className="inbox-card">
-            <h3>{current.actor}</h3>
+            <div className="inbox-card-head">
+              <IconInbox size={18} color="#8a8f98" />
+              <b>{current.actor}</b>
+              <span className="inbox-card-when">{daysAgo(current.day)}</span>
+            </div>
+            <p className="inbox-card-line">
+              {verb(current.kind)}{" "}
+              {(() => {
+                const issue = issueOf(current);
+                return issue
+                  ? `${store.teams.find((t) => t.name === issue.team)?.key ?? "ISS"}-${issue.number}`
+                  : "an issue";
+              })()}
+            </p>
             <p>{current.body}</p>
-            <button
-              className="btn-ghost"
-              onClick={() => {
-                const issue = store.issues.find((i) => i.number === current.issue);
-                if (issue) onOpenIssue(issue);
-              }}
-            >
-              Open issue
-            </button>
+            {(() => {
+              const issue = issueOf(current);
+              if (!issue) return null;
+              const key = `${store.teams.find((t) => t.name === issue.team)?.key ?? "ISS"}-${issue.number}`;
+              return (
+                <button className="inbox-issue" onClick={() => onOpenIssue(issue)}>
+                  <StatusIcon status={issue.status} size={14} />
+                  <span className="inbox-issue-key">{key}</span>
+                  <span className="inbox-issue-title">{issue.title}</span>
+                  <span className="inbox-issue-open">Open issue</span>
+                </button>
+              );
+            })()}
           </div>
         ) : (
           <div className="inbox-none">
-            <IconPerson size={28} color="#3a3b3f" />
+            <IconInbox size={44} color="#3a3b3f" />
             <p>No notification selected</p>
+            {unread > 0 ? <p className="inbox-unread-count">{unread} unread</p> : null}
           </div>
         )}
       </div>
