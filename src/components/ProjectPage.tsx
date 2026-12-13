@@ -1,13 +1,15 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useApp, displayFor } from "../store";
-import { childProgress } from "../selectors";
+import { childProgress, PRIORITY_LABEL } from "../selectors";
 import "../styles/project.css";
-import type { Issue, Project } from "../backend/types";
+import type { Issue, Project, ProjectStatus, Status } from "../backend/types";
 import {
   Avatar,
   IconArrowRight,
   IconCalendar,
   IconChevronDown,
+  IconClose,
+  IconCompose,
   IconCube,
   IconDisplay,
   IconFilter,
@@ -161,7 +163,86 @@ export function ProjectRail({ project }: { project: Project }) {
   );
 }
 
+const PROJECT_STATUS_ICON: Record<ProjectStatus, Status> = {
+  Backlog: "Backlog",
+  Planned: "Todo",
+  InProgress: "InProgress",
+  Completed: "Done",
+  Canceled: "Canceled",
+};
+
+const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+
+function formatDay(day: number): string {
+  const d = new Date(day * 86400000);
+  return `${MONTHS[d.getUTCMonth()]} ${d.getUTCDate()}`;
+}
+
+function datesText(project: Project): string {
+  if (project.start !== null && project.target !== null) {
+    return `${formatDay(project.start)} → ${formatDay(project.target)}`;
+  }
+  if (project.target !== null) return formatDay(project.target);
+  if (project.start !== null) return `${formatDay(project.start)} →`;
+  return "Target date";
+}
+
 function Overview({ project }: { project: Project }) {
+  const snap = useApp((s) => s.snap)!;
+  const run = useApp((s) => s.run);
+  const { store } = snap;
+  const lead = store.members.find((m) => m.name === project.lead);
+  const members = project.members
+    .map((n) => store.members.find((m) => m.name === n))
+    .filter((m): m is NonNullable<typeof m> => Boolean(m));
+  const newest = useMemo(() => [...project.updates].reverse(), [project.updates]);
+
+  const [adding, setAdding] = useState(false);
+  const [label, setLabel] = useState("");
+  const [url, setUrl] = useState("");
+  const [writing, setWriting] = useState(false);
+  const [update, setUpdate] = useState("");
+  const [editing, setEditing] = useState(false);
+  const [draft, setDraft] = useState(project.description);
+
+  // Opening another project starts the drafts again.
+  useEffect(() => {
+    setEditing(false);
+    setDraft(project.description);
+    setAdding(false);
+    setWriting(false);
+  }, [project.name, project.description]);
+
+  const commitDescription = () => {
+    setEditing(false);
+    if (draft === project.description) return;
+    void run({ type: "UpdateProject", name: project.name, patch: { description: draft } });
+  };
+
+  const addResource = () => {
+    const name = label.trim();
+    if (!name) return;
+    void run({
+      type: "AddProjectResource",
+      project: project.name,
+      label: name,
+      url: url.trim(),
+    });
+    setLabel("");
+    setUrl("");
+    setAdding(false);
+  };
+
+  const postUpdate = () => {
+    const body = update.trim();
+    if (!body) return;
+    setUpdate("");
+    setWriting(false);
+    void run({ type: "AddProjectUpdate", project: project.name, body, via: null });
+  };
+
+  const author = (name: string) => store.members.find((m) => m.name === name);
+
   return (
     <div className="project-overview">
       <span className="project-icon">
@@ -171,59 +252,188 @@ function Overview({ project }: { project: Project }) {
       <p className="project-summary">{project.description}</p>
       <div className="project-chips">
         <span className="chip">
-          <StatusIcon status="Backlog" size={13} />
+          <StatusIcon status={PROJECT_STATUS_ICON[project.status]} size={13} />
           {project.status}
         </span>
         <span className="chip">
           <PriorityIcon priority={project.priority} size={13} />
-          {project.priority}
+          {PRIORITY_LABEL[project.priority]}
         </span>
         <span className="chip">
-          <IconPerson size={13} color="#8a8f98" />
-          Lead
+          {lead ? (
+            <Avatar initials={lead.initials} rgb={lead.rgb} size={14} />
+          ) : (
+            <IconPerson size={13} color="#8a8f98" />
+          )}
+          <span className={lead ? "" : "dim"}>{lead ? lead.name : "Lead"}</span>
         </span>
         <span className="chip">
-          <IconPerson size={13} color="#8a8f98" />
-          Members
+          {members.length > 0 ? (
+            <span className="chip-avatars">
+              {members.slice(0, 3).map((m) => (
+                <Avatar key={m.name} initials={m.initials} rgb={m.rgb} size={14} />
+              ))}
+            </span>
+          ) : (
+            <>
+              <IconPerson size={13} color="#8a8f98" />
+              <span className="dim">Members</span>
+            </>
+          )}
         </span>
         <span className="chip">
           <IconCalendar size={13} color="#8a8f98" />
-          Target date
+          <span className={project.start !== null || project.target !== null ? "" : "dim"}>
+            {datesText(project)}
+          </span>
         </span>
         <IconPlus size={14} color="#8a8f98" />
       </div>
 
-      {project.resources.length > 0 ? (
-        <section className="project-section">
-          <h3>
-            Resources <IconChevronDown size={12} color="#8a8f98" />
-          </h3>
+      {newest.length > 0 ? (
+        <section className="project-section project-updates">
+          {newest.map((u, i) => (
+            <article className="update-card" key={i}>
+              <header>
+                {author(u.author) ? (
+                  <Avatar
+                    initials={author(u.author)!.initials}
+                    rgb={author(u.author)!.rgb}
+                    size={16}
+                  />
+                ) : null}
+                <b>{u.author}</b>
+                <span className="when">{formatDay(u.day)}</span>
+              </header>
+              <p>{u.body}</p>
+            </article>
+          ))}
+        </section>
+      ) : null}
+
+      <section className="project-section">
+        <h3>
+          Resources <IconChevronDown size={12} color="#8a8f98" />
+          <button
+            className="section-add"
+            title="Add resource"
+            onClick={() => setAdding((v) => !v)}
+          >
+            <IconPlus size={13} color="#8a8f98" />
+          </button>
+        </h3>
+        {adding ? (
+          <div className="resource-form">
+            <input
+              value={label}
+              placeholder="Name"
+              autoFocus
+              onChange={(e) => setLabel(e.target.value)}
+            />
+            <input
+              value={url}
+              placeholder="URL"
+              onChange={(e) => setUrl(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter") {
+                  e.preventDefault();
+                  addResource();
+                }
+              }}
+            />
+            <button className="btn-primary" disabled={!label.trim()} onClick={addResource}>
+              Add
+            </button>
+          </div>
+        ) : null}
+        {project.resources.length > 0 ? (
           <div className="resources">
             {project.resources.map((r) => (
               <span className="resource" key={r.label}>
                 <IconCube size={13} color="#8a8f98" />
                 {r.label}
                 <IconArrowRight size={11} color="#6b6b6b" />
+                <button
+                  className="resource-remove"
+                  title="Remove resource"
+                  onClick={() =>
+                    void run({
+                      type: "RemoveProjectResource",
+                      project: project.name,
+                      label: r.label,
+                    })
+                  }
+                >
+                  <IconClose size={12} color="#8a8f98" />
+                </button>
               </span>
             ))}
           </div>
-        </section>
-      ) : null}
+        ) : null}
+      </section>
 
-      <button className="write-update">
-        <IconCube size={14} color="#8a8f98" />
-        Write first project update
-      </button>
+      {writing ? (
+        <div className="update-composer">
+          <textarea
+            autoFocus
+            value={update}
+            placeholder="Write a project update..."
+            onChange={(e) => setUpdate(e.target.value)}
+          />
+          <div className="update-actions">
+            <button
+              className="btn-ghost"
+              onClick={() => {
+                setWriting(false);
+                setUpdate("");
+              }}
+            >
+              Cancel
+            </button>
+            <button className="btn-primary" disabled={!update.trim()} onClick={postUpdate}>
+              Post update
+            </button>
+          </div>
+        </div>
+      ) : (
+        <button className="write-update" onClick={() => setWriting(true)}>
+          <IconCompose size={14} color="#8a8f98" />
+          {newest.length > 0 ? "Write project update" : "Write first project update"}
+        </button>
+      )}
 
       <section className="project-section">
         <h3>
           Description <IconChevronDown size={12} color="#8a8f98" />
         </h3>
-        <div className="project-body">
-          {project.description.split(/\n\s*\n/).map((p, i) => (
-            <p key={i}>{p}</p>
-          ))}
-        </div>
+        {editing ? (
+          <textarea
+            className="project-body-input"
+            value={draft}
+            autoFocus
+            onChange={(e) => setDraft(e.target.value)}
+            onBlur={commitDescription}
+            onKeyDown={(e) => {
+              if (e.key === "Escape") {
+                e.preventDefault();
+                setDraft(project.description);
+                setEditing(false);
+              }
+            }}
+          />
+        ) : (
+          <div
+            className={project.description.trim() ? "project-body" : "project-body empty"}
+            onClick={() => {
+              setDraft(project.description);
+              setEditing(true);
+            }}
+          >
+            {project.description.trim()
+              ? project.description.split(/\n\s*\n/).map((p, i) => <p key={i}>{p}</p>)
+              : "Add description..."}
+          </div>
+        )}
       </section>
     </div>
   );

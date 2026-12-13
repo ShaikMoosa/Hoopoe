@@ -327,7 +327,7 @@ export function App() {
                 kind: "project",
                 team: p.team,
                 target: p.name,
-                view: "issues",
+                view: "overview",
                 title: p.name,
               })
             }
