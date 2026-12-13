@@ -163,6 +163,7 @@ export type ScreenKind =
   | "projects"
   | "views"
   | "view"
+  | "settings"
   | "issue"
   | "project"
   | "home";

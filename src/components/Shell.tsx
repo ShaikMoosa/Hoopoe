@@ -297,11 +297,15 @@ export function Header({
   );
 }
 
-export function Shell({ children }: { children: React.ReactNode }) {
-  const snap = useApp((s) => s.snap);
-  const tab = activeTab(snap);
-  const title = tab ? `${tab.team ?? "Hoopoe"} › ${tab.title}` : "Hoopoe";
-
+export function ShellFrame({
+  title,
+  sidebar,
+  children,
+}: {
+  title: string;
+  sidebar: React.ReactNode;
+  children: React.ReactNode;
+}) {
   useEffect(() => {
     document.title = title;
     if (inTauri()) {
@@ -313,7 +317,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
     <div className="app">
       <WindowChrome title={title} />
       <div className="body">
-        <Sidebar />
+        {sidebar}
         <div className="main">
           <TabStrip />
           <main className="content">{children}</main>
@@ -325,5 +329,16 @@ export function Shell({ children }: { children: React.ReactNode }) {
         <IconHelp size={14} color="#8a8f98" />
       </div>
     </div>
+  );
+}
+
+export function Shell({ children }: { children: React.ReactNode }) {
+  const snap = useApp((s) => s.snap);
+  const tab = activeTab(snap);
+  const title = tab ? `${tab.team ?? "Hoopoe"} › ${tab.title}` : "Hoopoe";
+  return (
+    <ShellFrame title={title} sidebar={<Sidebar />}>
+      {children}
+    </ShellFrame>
   );
 }

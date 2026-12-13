@@ -10,6 +10,7 @@ import { ShortcutsDrawer } from "./components/ShortcutsDrawer";
 import { IssueComposer } from "./components/Composer";
 import { copyText } from "./clipboard";
 import { QuickCreate } from "./components/QuickCreate";
+import { SETTINGS_PAGES, SettingsScreen } from "./components/Settings";
 import { Keyboard, isTyping } from "./keyboard";
 import { branchName, handleOf, issueKey, issueUrl } from "./selectors";
 import type { Issue, Priority, Snapshot, Status, Tab } from "./backend/types";
@@ -113,6 +114,15 @@ export function App() {
         return state.setUi({ sidebarOpen: !state.snap?.ui.sidebarOpen });
       case "display-options":
         return setDisplayOpen((v) => !v);
+      case "go-workspace-settings":
+        return state.openInNewTab({
+          id: "settings:overview",
+          kind: "settings",
+          team: null,
+          target: "overview",
+          view: null,
+          title: "Settings › Overview",
+        });
       case "command-menu":
       case "search":
         return setCommandOpen(true);
@@ -407,6 +417,45 @@ export function App() {
         : tab.kind === "inbox"
           ? "Inbox"
           : "Team overview";
+
+  if (tab.kind === "settings") {
+    const pageId = tab.target ?? "overview";
+    const page = SETTINGS_PAGES.find((p) => p.id === pageId) ?? SETTINGS_PAGES[0];
+    return (
+      <SettingsScreen
+        page={page.id}
+        onPage={(id) => {
+          const next = SETTINGS_PAGES.find((p) => p.id === id) ?? SETTINGS_PAGES[0];
+          const tabs = snap.ui.tabs.map((t, i) =>
+            i === snap.ui.active
+              ? { ...t, target: next.id, title: `Settings › ${next.label}` }
+              : t,
+          );
+          setUi({ tabs });
+        }}
+        onBack={() => {
+          if (snap.ui.tabs.length > 1) {
+            closeTab(tab.id);
+            return;
+          }
+          const teamName = store.teams[0]?.name ?? null;
+          setUi({
+            tabs: [
+              {
+                id: `issues:${teamName ?? ""}:all`,
+                kind: "issues",
+                team: teamName,
+                target: null,
+                view: "all",
+                title: "All issues",
+              },
+            ],
+            active: 0,
+          });
+        }}
+      />
+    );
+  }
 
   return (
     <>
