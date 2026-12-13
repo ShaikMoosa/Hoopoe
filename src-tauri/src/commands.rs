@@ -340,6 +340,10 @@ pub enum Command {
         number: u32,
         subscribed: bool,
     },
+    SetIssueFavourite {
+        number: u32,
+        favourite: bool,
+    },
     UpdateProject {
         name: String,
         patch: ProjectPatch,
@@ -480,6 +484,15 @@ pub fn apply(state: &AppState, command: Command) {
                 if subscribed {
                     subs.push(me.clone());
                 }
+            }
+        }
+        Command::SetIssueFavourite {
+            number,
+            favourite,
+        } => {
+            store.favourites.retain(|n| *n != number);
+            if favourite && store.issue_index(number).is_some() {
+                store.favourites.push(number);
             }
         }
         Command::UpdateProject { name, patch } => {

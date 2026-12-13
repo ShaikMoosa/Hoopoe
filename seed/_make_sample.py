@@ -182,6 +182,7 @@ store = {
     "notifications": [],
     "next_number": 102,
     "inbox_seen": TODAY,
+    "favourites": [],
 }
 
 ui = {

@@ -11,13 +11,21 @@ import { IssueComposer } from "./components/Composer";
 import { copyText } from "./clipboard";
 import { QuickCreate } from "./components/QuickCreate";
 import { Keyboard, isTyping } from "./keyboard";
-import type { Issue, Tab } from "./backend/types";
+import { branchName, handleOf, issueKey, issueUrl } from "./selectors";
+import type { Issue, Snapshot, Tab } from "./backend/types";
 
 const VIEW_TITLES: Record<string, string> = {
   active: "Active",
   backlog: "Backlog",
   all: "All issues",
 };
+
+/** The issue the active tab shows, for shortcuts that act on it. */
+function activeIssue(snap: Snapshot | null): Issue | null {
+  const tab = activeTab(snap);
+  if (!tab || tab.kind !== "issue") return null;
+  return snap!.store.issues.find((i) => String(i.number) === tab.target) ?? null;
+}
 
 export function App() {
   const snap = useApp((s) => s.snap);
@@ -26,6 +34,7 @@ export function App() {
   const load = useApp((s) => s.load);
   const setUi = useApp((s) => s.setUi);
   const openTab = useApp((s) => s.openTab);
+  const closeTab = useApp((s) => s.closeTab);
   const setDisplay = useApp((s) => s.setDisplay);
   const [displayOpen, setDisplayOpen] = useState(false);
   const [commandOpen, setCommandOpen] = useState(false);
@@ -110,6 +119,78 @@ export function App() {
         return setComposer({ open: true, fullscreen: false });
       case "new-issue-fullscreen":
         return setComposer({ open: true, fullscreen: true });
+      case "copy-id":
+      case "copy-url":
+      case "copy-title":
+      case "copy-branch": {
+        const issue = activeIssue(state.snap);
+        if (!issue) return;
+        const { store } = state.snap!;
+        const text =
+          id === "copy-id"
+            ? issueKey(issue, store.teams)
+            : id === "copy-url"
+              ? issueUrl(issue, store.teams)
+              : id === "copy-title"
+                ? issue.title
+                : branchName(issue, store.teams, handleOf(store));
+        return void copyText(text);
+      }
+      case "subscribe": {
+        const issue = activeIssue(state.snap);
+        if (!issue) return;
+        const subscribed = issue.subscribers.includes(state.snap!.store.me);
+        return void state.run({
+          type: "SetIssueSubscribed",
+          number: issue.number,
+          subscribed: !subscribed,
+        });
+      }
+      case "delete-issue": {
+        const issue = activeIssue(state.snap);
+        if (!issue) return;
+        const teamKey = issueKey(issue, state.snap!.store.teams);
+        if (!window.confirm(`Delete ${teamKey}? Its sub-issues are deleted too.`)) return;
+        const tab = activeTab(state.snap)!;
+        const last = state.snap!.ui.tabs.length <= 1;
+        return void state.run({ type: "DeleteIssue", number: issue.number }).then(() => {
+          if (!last) {
+            state.closeTab(tab.id);
+            return;
+          }
+          const teamName = state.snap!.store.teams[0]?.name ?? null;
+          state.setUi({
+            tabs: [
+              {
+                id: `issues:${teamName ?? ""}:all`,
+                kind: "issues",
+                team: teamName,
+                target: null,
+                view: "all",
+                title: "All issues",
+              },
+            ],
+            active: 0,
+          });
+        });
+      }
+      case "open-parent-issue": {
+        const issue = activeIssue(state.snap);
+        const parent =
+          issue?.parent != null
+            ? state.snap!.store.issues.find((i) => i.number === issue.parent)
+            : null;
+        if (!parent) return;
+        const parentKey = issueKey(parent, state.snap!.store.teams);
+        return state.openTab({
+          id: `issue:${parent.number}`,
+          kind: "issue",
+          team: parent.team,
+          target: String(parent.number),
+          view: null,
+          title: `${parentKey} ${parent.title}`,
+        });
+      }
       default:
         return;
     }
@@ -149,20 +230,45 @@ export function App() {
     });
   };
 
+  // Deleting an issue closes its tab; the last tab falls back to the list.
+  const closeIssueTab = (id: string) => {
+    if (snap.ui.tabs.length > 1) {
+      closeTab(id);
+      return;
+    }
+    const teamName = store.teams[0]?.name ?? null;
+    setUi({
+      tabs: [
+        {
+          id: `issues:${teamName ?? ""}:all`,
+          kind: "issues",
+          team: teamName,
+          target: null,
+          view: "all",
+          title: "All issues",
+        },
+      ],
+      active: 0,
+    });
+  };
+
   let body: React.ReactNode;
 
   if (tab.kind === "issue") {
     const issue = store.issues.find((i) => String(i.number) === tab.target);
+    const openRelated = (n: number) => {
+      const next = store.issues.find((i) => i.number === n);
+      if (next) openIssue(next);
+    };
     body = issue ? (
       <>
-        <IssueHeader issue={issue} projectName={issue.project} />
-        <IssueDetail
+        <IssueHeader
           issue={issue}
-          onOpenIssue={(n) => {
-            const next = store.issues.find((i) => i.number === n);
-            if (next) openIssue(next);
-          }}
+          projectName={issue.project}
+          onOpenIssue={openRelated}
+          onDelete={() => closeIssueTab(tab.id)}
         />
+        <IssueDetail issue={issue} onOpenIssue={openRelated} />
       </>
     ) : null;
   } else if (tab.kind === "project") {

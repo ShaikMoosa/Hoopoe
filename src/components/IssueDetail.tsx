@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useState } from "react";
 import { useApp } from "../store";
-import { childProgress } from "../selectors";
+import { branchName, childProgress, handleOf, issueKey, issueUrl } from "../selectors";
 import { isTyping } from "../keyboard";
+import { copyText } from "../clipboard";
 import "../styles/issue.css";
 import type { Comment, Issue, Priority, Status } from "../backend/types";
 import {
@@ -18,6 +19,7 @@ import {
   IconSend,
   IconSliders,
   IconStar,
+  IconStarFilled,
   IconArrowRight,
   IconLink,
   IconCopy,
@@ -820,40 +822,153 @@ export function IssueDetail({
 export function IssueHeader({
   issue,
   projectName,
+  onOpenIssue,
+  onDelete,
 }: {
   issue: Issue;
   projectName: string;
+  onOpenIssue: (n: number) => void;
+  onDelete: () => void;
 }) {
   const snap = useApp((s) => s.snap)!;
-  const team = snap.store.teams.find((t) => t.name === issue.team);
+  const run = useApp((s) => s.run);
+  const { store } = snap;
+  const key = issueKey(issue, store.teams);
+  const parent =
+    issue.parent !== null ? store.issues.find((i) => i.number === issue.parent) : undefined;
+  const favourite = store.favourites.includes(issue.number);
+  const subscribed = issue.subscribers.includes(store.me);
+  const [menuOpen, setMenuOpen] = useState(false);
+
+  useEffect(() => {
+    if (!menuOpen) return;
+    const onDown = (e: MouseEvent) => {
+      const target = e.target as HTMLElement | null;
+      if (target?.closest("[data-issue-menu],[data-issue-menu-btn]")) return;
+      setMenuOpen(false);
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setMenuOpen(false);
+    };
+    document.addEventListener("mousedown", onDown);
+    window.addEventListener("keydown", onKey);
+    return () => {
+      document.removeEventListener("mousedown", onDown);
+      window.removeEventListener("keydown", onKey);
+    };
+  }, [menuOpen]);
+
+  const copy = (text: string) => {
+    void copyText(text);
+    setMenuOpen(false);
+  };
+
+  const item = (label: string, keys: string, onClick: () => void, danger = false) => (
+    <button
+      className={danger ? "issue-menu-item danger" : "issue-menu-item"}
+      onClick={onClick}
+    >
+      <span>{label}</span>
+      <kbd>{keys}</kbd>
+    </button>
+  );
+
   return (
     <header className="header">
       <div className="header-left">
         <IconCube size={15} color="#8a8f98" />
         <span className="header-context">{projectName}</span>
+        {parent ? (
+          <>
+            <span className="header-sep">
+              <IconArrowRight size={13} color="#6b6b6b" />
+            </span>
+            <button className="header-crumb" onClick={() => onOpenIssue(parent.number)}>
+              {issueKey(parent, store.teams)} {parent.title}
+            </button>
+          </>
+        ) : null}
         <span className="header-sep">
           <IconArrowRight size={13} color="#6b6b6b" />
         </span>
         <span className="header-title">
-          {team?.key ?? "ISS"}-{issue.number} {issue.title}
+          {key} {issue.title}
         </span>
-        <button className="header-icon">
-          <IconStar size={15} color="#8a8f98" />
+        <button
+          className="header-icon"
+          title={favourite ? "Remove from favourites" : "Add to favourites"}
+          onClick={() =>
+            void run({
+              type: "SetIssueFavourite",
+              number: issue.number,
+              favourite: !favourite,
+            })
+          }
+        >
+          {favourite ? <IconStarFilled size={15} /> : <IconStar size={15} color="#8a8f98" />}
         </button>
-        <button className="header-icon">
-          <IconMore size={15} color="#8a8f98" />
-        </button>
+        <div className="header-menu-wrap">
+          <button
+            className="header-icon"
+            data-issue-menu-btn
+            title="More actions"
+            onClick={() => setMenuOpen((v) => !v)}
+          >
+            <IconMore size={15} color="#8a8f98" />
+          </button>
+          {menuOpen ? (
+            <div className="issue-menu" data-issue-menu>
+              {item("Copy issue ID", "Ctrl .", () => copy(key))}
+              {item("Copy issue URL", "Ctrl ⇧ ,", () => copy(issueUrl(issue, store.teams)))}
+              {item("Copy issue title", "Ctrl ⇧ '", () => copy(issue.title))}
+              {item("Copy git branch name", "Ctrl ⇧ .", () =>
+                copy(branchName(issue, store.teams, handleOf(store))),
+              )}
+              <i className="issue-menu-sep" />
+              {item(
+                subscribed ? "Unsubscribe from issue" : "Subscribe to issue",
+                "⇧ S",
+                () => {
+                  setMenuOpen(false);
+                  void run({
+                    type: "SetIssueSubscribed",
+                    number: issue.number,
+                    subscribed: !subscribed,
+                  });
+                },
+              )}
+              {item(
+                "Delete issue",
+                "Ctrl Del",
+                () => {
+                  setMenuOpen(false);
+                  if (!window.confirm(`Delete ${key}? Its sub-issues are deleted too.`)) return;
+                  void run({ type: "DeleteIssue", number: issue.number }).then(onDelete);
+                },
+                true,
+              )}
+            </div>
+          ) : null}
+        </div>
       </div>
       <div className="header-right">
-        <span className="round-btn">
+        <button
+          className="round-btn"
+          title="Copy issue URL"
+          onClick={() => copy(issueUrl(issue, store.teams))}
+        >
           <IconLink size={15} color="#8a8f98" />
-        </span>
-        <span className="round-btn">
+        </button>
+        <button className="round-btn" title="Copy issue ID" onClick={() => copy(key)}>
           <IconCopy size={15} color="#8a8f98" />
-        </span>
-        <span className="round-btn">
+        </button>
+        <button
+          className="round-btn"
+          title="Copy git branch name"
+          onClick={() => copy(branchName(issue, store.teams, handleOf(store)))}
+        >
           <IconBranch size={15} color="#8a8f98" />
-        </span>
+        </button>
       </div>
     </header>
   );
