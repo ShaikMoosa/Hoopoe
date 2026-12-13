@@ -86,7 +86,7 @@ export function handleOf(store: Store): string {
 }
 
 /** The branch name a person would create for the issue: their handle, the
- *  key and number, then a slug of the title, the way Linear writes it. */
+ *  key and number, then a slug of the title. */
 export function branchName(issue: Issue, teams: Team[], handle: string): string {
   const slug = issue.title
     .toLowerCase()
