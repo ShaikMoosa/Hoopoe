@@ -364,6 +364,8 @@ export function IssueList({
   onGear,
   onViewRenamed,
   onViewDeleted,
+  onNewIssue,
+  onShowAll,
 }: {
   team: string;
   view: string | null;
@@ -384,6 +386,10 @@ export function IssueList({
   onNewInGroup?: (group: string, value: string) => void;
   /** Opens the view's settings. */
   onGear?: () => void;
+  /** Starts a new issue from the empty state. */
+  onNewIssue?: () => void;
+  /** Leaves a saved view that matches nothing. */
+  onShowAll?: () => void;
   /** Keeps the open tab pointing at a view after it is renamed. */
   onViewRenamed?: (name: string) => void;
   /** Closes the tab when its view is deleted. */
@@ -707,6 +713,36 @@ export function IssueList({
           />
         </div>
       )}
+      {issues.length === 0 ? (
+        <div className="list-empty">
+          <p className="list-empty-title">
+            {savedView
+              ? `No issues match ${savedView.name}`
+              : view !== null && view !== "all"
+                ? "No issues match this view"
+                : project
+                  ? "No issues in this project yet"
+                  : "No issues yet"}
+          </p>
+          <p className="list-empty-body">
+            {savedView || (view !== null && view !== "all")
+              ? "The filters leave nothing to show."
+              : "Nothing here is waiting on you. Start one and it will appear in this list."}
+          </p>
+          <div className="list-empty-actions">
+            {onNewIssue ? (
+              <button className="btn-primary" onClick={onNewIssue}>
+                New issue
+              </button>
+            ) : null}
+            {(savedView || (view !== null && view !== "all")) && onShowAll ? (
+              <button className="btn-ghost" onClick={onShowAll}>
+                Show all issues
+              </button>
+            ) : null}
+          </div>
+        </div>
+      ) : null}
       {selected.length > 1 && options.layout !== "board" ? (
         <div className="bulk-bar">
           <span className="bulk-count">{selected.length} selected</span>
@@ -729,6 +765,7 @@ export function IssueList({
         </div>
       ) : null}
       {options.layout === "board" ? (
+        issues.length === 0 ? null : (
         <Board
           issues={issues}
           team={team}
@@ -737,6 +774,7 @@ export function IssueList({
           onNewInColumn={onNewInColumn}
           onChange={onDisplayChange}
         />
+        )
       ) : (
         <div
           className="list"

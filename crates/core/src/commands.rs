@@ -23,6 +23,9 @@ pub struct UiState {
     /// Issues whose sub-issues block is folded away.
     #[serde(default, rename = "foldedSubIssues")]
     pub folded_sub_issues: Vec<u32>,
+    /// Sidebar sections the person hid from Customize sidebar.
+    #[serde(default, rename = "sidebarHidden")]
+    pub sidebar_hidden: Vec<String>,
     #[serde(default)]
     pub display: BTreeMap<String, DisplayOptions>,
 }
@@ -57,6 +60,7 @@ impl UiState {
             rail_open: true,
             views_tab: "issues".into(),
             folded_sub_issues: Vec::new(),
+            sidebar_hidden: Vec::new(),
             display: BTreeMap::new(),
         }
     }
@@ -318,6 +322,8 @@ pub struct UiPatch {
     pub views_tab: Option<String>,
     #[serde(rename = "foldedSubIssues", default)]
     pub folded_sub_issues: Option<Vec<u32>>,
+    #[serde(rename = "sidebarHidden", default)]
+    pub sidebar_hidden: Option<Vec<String>>,
     #[serde(default)]
     pub display: Option<BTreeMap<String, DisplayOptions>>,
 }
@@ -363,6 +369,12 @@ pub enum Command {
     SetIssueSubscribers {
         number: u32,
         subscribers: Vec<String>,
+    },
+    CreateTeam {
+        name: String,
+        key: String,
+        #[serde(default)]
+        rgb: Option<(u8, u8, u8)>,
     },
     AddComment {
         number: u32,
@@ -800,6 +812,20 @@ pub fn apply(store: &mut Store, ui: &mut UiState, command: Command) {
                 store.issues[i].subscribers = subscribers;
             }
         }
+        Command::CreateTeam { name, key, rgb } => {
+            let name = name.trim().to_string();
+            let key = key.trim().to_uppercase();
+            let free = !name.is_empty()
+                && !key.is_empty()
+                && !store.teams.iter().any(|t| t.name == name || t.key == key);
+            if free {
+                store.teams.push(model::Team {
+                    name,
+                    key,
+                    rgb: rgb.unwrap_or((124, 108, 255)),
+                });
+            }
+        }
         Command::AddComment {
             number,
             body,
@@ -1012,6 +1038,9 @@ pub fn apply(store: &mut Store, ui: &mut UiState, command: Command) {
             }
             if let Some(v) = patch.folded_sub_issues {
                 ui.folded_sub_issues = v;
+            }
+            if let Some(v) = patch.sidebar_hidden {
+                ui.sidebar_hidden = v;
             }
             if let Some(display) = patch.display {
                 ui.display = display;

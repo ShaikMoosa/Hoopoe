@@ -251,6 +251,8 @@ export interface UiState {
   viewsTab: "issues" | "projects";
   /** Issues whose sub-issues block is folded away. */
   foldedSubIssues: number[];
+  /** Sidebar sections the person hid from Customize sidebar. */
+  sidebarHidden: string[];
   /** Display options per view, keyed by the view's own key. Only what was set
    *  is stored, so the window fills the rest from its own defaults. */
   display: Record<string, Partial<DisplayOptions>>;
@@ -286,6 +288,7 @@ export type Command =
   | { type: "DeleteIssue"; number: number }
   | { type: "RestoreIssue"; number: number }
   | { type: "SetIssueSubscribers"; number: number; subscribers: string[] }
+  | { type: "CreateTeam"; name: string; key: string; rgb?: Rgb | null }
   | {
       type: "AddComment";
       number: number;

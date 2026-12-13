@@ -549,6 +549,9 @@ export function App() {
         <ProjectHeader project={project} />
         <ProjectPage
           project={project}
+          onNewIssue={() =>
+            setComposer({ open: true, fullscreen: false, preset: { project: project.name } })
+          }
           view={tab.view}
           onView={(next) => {
             const tabs: Tab[] = snap.ui.tabs.map((t, i) =>
@@ -575,6 +578,17 @@ export function App() {
           <IssueList
             team={team}
             view={view}
+            onNewIssue={() => setComposer({ open: true, fullscreen: false, preset: null })}
+            onShowAll={() =>
+              openTab({
+                id: `issues:${team}:all`,
+                kind: "issues",
+                team,
+                target: null,
+                view: "all",
+                title: "All issues",
+              })
+            }
             onView={setView}
             onDisplay={() => setDisplayOpen((v) => !v)}
             displayOpen={displayOpen}
@@ -596,6 +610,17 @@ export function App() {
         <IssueList
           team={team}
           view="all"
+          onNewIssue={() => setComposer({ open: true, fullscreen: false, preset: null })}
+          onShowAll={() =>
+            openTab({
+              id: `issues:${team}:all`,
+              kind: "issues",
+              team,
+              target: null,
+              view: "all",
+              title: "All issues",
+            })
+          }
           onView={() => {}}
           onDisplay={() => setDisplayOpen((v) => !v)}
           displayOpen={displayOpen}
@@ -635,6 +660,18 @@ export function App() {
           <IssueList
             team={tab.team ?? ""}
             view={view}
+            onNewIssue={() => setComposer({ open: true, fullscreen: false, preset: null })}
+            onShowAll={() => {
+              const scope = tab.team ?? store.teams[0]?.name ?? null;
+              openTab({
+                id: `issues:${scope ?? ""}:all`,
+                kind: "issues",
+                team: scope,
+                target: null,
+                view: "all",
+                title: "All issues",
+              });
+            }}
             onView={setView}
             onDisplay={() => setDisplayOpen((v) => !v)}
             displayOpen={displayOpen}
@@ -647,6 +684,7 @@ export function App() {
           />
         ) : tab.kind === "projects" ? (
           <ProjectsScreen
+            team={tab.team}
             onOpenProject={(p) =>
               openTab({
                 id: `project:${p.name}`,
@@ -676,7 +714,10 @@ export function App() {
         ) : tab.kind === "inbox" ? (
           <InboxScreen onOpenIssue={openIssue} />
         ) : (
-          <div className="list" />
+          <div className="blank-screen">
+            <p className="blank-title">{tab.title}</p>
+            <p className="blank-body">Hoopoe does not have this screen yet.</p>
+          </div>
         )}
       </>
     );

@@ -1158,3 +1158,33 @@ fn a_deleted_issue_cannot_be_starred() {
     );
     assert!(!w.store.favourites.contains(&3));
 }
+
+#[test]
+fn a_team_is_added_once_and_keeps_its_key_unique() {
+    let mut w = ws();
+    let before = w.store.teams.len();
+    run(&mut w, json!({ "type": "CreateTeam", "name": "Platform", "key": "PLT" }));
+    assert_eq!(w.store.teams.len(), before + 1);
+    let team = w.store.teams.last().expect("the new team");
+    assert_eq!(team.name, "Platform");
+    assert_eq!(team.key, "PLT");
+    // the same name or key is refused
+    run(&mut w, json!({ "type": "CreateTeam", "name": "Platform", "key": "XXX" }));
+    run(&mut w, json!({ "type": "CreateTeam", "name": "Other", "key": "PLT" }));
+    run(&mut w, json!({ "type": "CreateTeam", "name": "   ", "key": "ZZZ" }));
+    assert_eq!(w.store.teams.len(), before + 1);
+}
+
+#[test]
+fn a_team_needs_a_name_and_a_key() {
+    let mut w = ws();
+    let before = w.store.teams.len();
+    run(&mut w, json!({ "type": "CreateTeam", "name": "  ", "key": "AAA" }));
+    run(&mut w, json!({ "type": "CreateTeam", "name": "Blank key", "key": "  " }));
+    assert_eq!(w.store.teams.len(), before, "a blank name or key adds nothing");
+    run(&mut w, json!({ "type": "CreateTeam", "name": "  Spaced  ", "key": " spc " }));
+    let team = w.store.teams.last().expect("the trimmed team");
+    assert_eq!(team.name, "Spaced");
+    assert_eq!(team.key, "SPC");
+    assert_eq!(team.rgb, (124, 108, 255), "the default colour");
+}

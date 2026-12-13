@@ -69,6 +69,7 @@ function normalise(state: Snapshot): void {
   ui.railOpen ??= true;
   ui.viewsTab ??= "issues";
   ui.foldedSubIssues ??= [];
+  ui.sidebarHidden ??= [];
   ui.display ??= {};
   // The window always has somewhere to go, as it does in the core.
   if (!ui.tabs || ui.tabs.length === 0) ui.tabs = defaultTabs(state);
@@ -346,6 +347,7 @@ export function fixtureBackend() {
           if (patch.railOpen !== undefined) ui.railOpen = patch.railOpen;
           if (patch.viewsTab !== undefined) ui.viewsTab = patch.viewsTab;
           if (patch.foldedSubIssues !== undefined) ui.foldedSubIssues = patch.foldedSubIssues;
+          if (patch.sidebarHidden !== undefined) ui.sidebarHidden = patch.sidebarHidden;
           if (patch.display !== undefined) ui.display = patch.display;
           break;
         }
@@ -459,6 +461,19 @@ export function fixtureBackend() {
         case "SetIssueSubscribers": {
           const issue = store.issues.find((i) => i.number === command.number);
           if (issue) issue.subscribers = command.subscribers;
+          break;
+        }
+
+        case "CreateTeam": {
+          const name = command.name.trim();
+          const key = command.key.trim().toUpperCase();
+          const free =
+            name !== "" &&
+            key !== "" &&
+            !store.teams.some((t) => t.name === name || t.key === key);
+          if (free) {
+            store.teams.push({ name, key, rgb: command.rgb ?? [124, 108, 255] });
+          }
           break;
         }
 
