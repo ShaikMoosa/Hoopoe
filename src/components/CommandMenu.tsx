@@ -191,6 +191,7 @@ function matchIssues(snap: Snapshot | null, query: string): Row[] {
   const digits = /^\d+$/.test(query);
   const scored: { row: Row; score: number; number: number }[] = [];
   for (const issue of snap.store.issues) {
+    if (issue.deleted) continue;
     const identifier = identifierOf(issue, snap);
     const id = identifier.toLowerCase();
     const title = issue.title.toLowerCase();
@@ -329,6 +330,7 @@ function shortcutRows(query: string): Row[] {
 function deepRows(snap: Snapshot, query: string): Row[] {
   const rows: Row[] = [];
   for (const issue of snap.store.issues) {
+    if (issue.deleted) continue;
     const where: string[] = [];
     if (issue.title.toLowerCase().includes(query)) where.push("Title");
     if (issue.description.toLowerCase().includes(query)) where.push("Description");

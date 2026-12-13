@@ -154,6 +154,16 @@ function Sidebar() {
   const tab = activeTab(snap);
   const me = snap?.store.members.find((m) => m.name === snap.store.me);
   const team = snap?.store.teams[0];
+  // What the inbox has not been read yet: only what is addressed to me, and
+  // only for issues that are still there.
+  const unread = snap
+    ? snap.store.notifications.filter(
+        (n) =>
+          !n.read &&
+          (n.to === "" || n.to === snap.store.me) &&
+          snap.store.issues.some((i) => i.number === n.issue && !i.deleted),
+      ).length
+    : 0;
 
   if (snap && !snap.ui.sidebarOpen) return null;
 
@@ -208,7 +218,11 @@ function Sidebar() {
             >
               <Icon size={16} color={on ? "#ededed" : "#8a8f98"} />
               <span>{item.label}</span>
-              {item.count ? <span className="rail-count">{item.count}</span> : null}
+              {item.id === "inbox" && unread > 0 ? (
+                <span className="rail-count">{unread}</span>
+              ) : item.count ? (
+                <span className="rail-count">{item.count}</span>
+              ) : null}
             </button>
           );
         })}

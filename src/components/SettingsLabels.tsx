@@ -50,7 +50,7 @@ export function SettingsLabels() {
     const list = store.labels
       .filter((l) => !q || l.name.toLowerCase().includes(q))
       .map((l) => {
-        const issues = store.issues.filter((i) => i.labels.includes(l.name));
+        const issues = store.issues.filter((i) => !i.deleted && i.labels.includes(l.name));
         const last = issues.reduce((m, i) => Math.max(m, i.updated), 0);
         const usedIn = store.views.filter((v) => v.filter_label === l.name).length;
         return { label: l, issues: issues.length, last, usedIn };

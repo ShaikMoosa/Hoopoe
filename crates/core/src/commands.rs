@@ -357,9 +357,18 @@ pub enum Command {
     DeleteIssue {
         number: u32,
     },
+    RestoreIssue {
+        number: u32,
+    },
+    SetIssueSubscribers {
+        number: u32,
+        subscribers: Vec<String>,
+    },
     AddComment {
         number: u32,
         body: String,
+        #[serde(default)]
+        attachment: Option<model::Attachment>,
     },
     SetIssueSubscribed {
         number: u32,
@@ -454,20 +463,236 @@ pub enum Command {
     },
 }
 
+/// The members a piece of text mentions, by `@handle` or `@Name`. A mention
+/// ends at a word boundary, so `@jo` does not match `x@johnson.com`.
+fn mentions(store: &Store, text: &str) -> Vec<String> {
+    let lower = text.to_lowercase();
+    let mut out: Vec<String> = Vec::new();
+    let token_hit = |token: &str| {
+        if token == "@" {
+            return false;
+        }
+        let mut from = 0;
+        while let Some(at) = lower[from..].find(token) {
+            let end = from + at + token.len();
+            let after_ok = lower[end..]
+                .chars()
+                .next()
+                .map_or(true, |c| !c.is_alphanumeric());
+            if after_ok {
+                return true;
+            }
+            from = end;
+        }
+        false
+    };
+    for member in &store.members {
+        let by_handle = !member.handle.is_empty() && token_hit(&format!("@{}", member.handle.to_lowercase()));
+        let by_name = token_hit(&format!("@{}", member.name.to_lowercase()));
+        if (by_handle || by_name) && !out.contains(&member.name) {
+            out.push(member.name.clone());
+        }
+    }
+    out
+}
+
+/// Writes one notification for each recipient other than the actor.
+fn notify(
+    store: &mut Store,
+    kind: model::NotificationKind,
+    issue: u32,
+    actor: &str,
+    body: String,
+    day: i64,
+    to: &[String],
+) {
+    for person in to {
+        if person == actor {
+            continue;
+        }
+        let id = store.notifications.iter().map(|n| n.id).max().unwrap_or(0) + 1;
+        store.notifications.push(model::Notification {
+            id,
+            kind,
+            issue,
+            actor: actor.to_string(),
+            body: body.clone(),
+            day,
+            to: person.clone(),
+            read: false,
+        });
+    }
+}
+
+/// Records what an edit changed, so the activity block can say who did what.
+fn record_events(store: &mut Store, number: u32, before: &Issue, day: i64, actor: &str) {
+    let Some(i) = store.issue_index(number) else {
+        return;
+    };
+    let after = store.issues[i].clone();
+    let mut events = Vec::new();
+    let text = |v: &Option<String>| v.clone().unwrap_or_else(|| "No value".into());
+    if after.status != before.status {
+        events.push(model::IssueEvent {
+            kind: model::IssueEventKind::Status,
+            actor: actor.to_string(),
+            day,
+            from: Some(before.status.label().into()),
+            to: Some(after.status.label().into()),
+        });
+    }
+    if after.assignee != before.assignee {
+        events.push(model::IssueEvent {
+            kind: model::IssueEventKind::Assigned,
+            actor: actor.to_string(),
+            day,
+            from: Some(before.assignee.clone().unwrap_or_else(|| "No assignee".into())),
+            to: Some(after.assignee.clone().unwrap_or_else(|| "No assignee".into())),
+        });
+    }
+    if after.priority != before.priority {
+        events.push(model::IssueEvent {
+            kind: model::IssueEventKind::Priority,
+            actor: actor.to_string(),
+            day,
+            from: Some(before.priority.label().into()),
+            to: Some(after.priority.label().into()),
+        });
+    }
+    if after.title != before.title {
+        events.push(model::IssueEvent {
+            kind: model::IssueEventKind::Title,
+            actor: actor.to_string(),
+            day,
+            from: Some(before.title.clone()),
+            to: Some(after.title.clone()),
+        });
+    }
+    if after.project != before.project {
+        events.push(model::IssueEvent {
+            kind: model::IssueEventKind::Project,
+            actor: actor.to_string(),
+            day,
+            from: Some(before.project.clone()),
+            to: Some(after.project.clone()),
+        });
+    }
+    if after.due != before.due {
+        events.push(model::IssueEvent {
+            kind: model::IssueEventKind::Due,
+            actor: actor.to_string(),
+            day,
+            from: Some(before.due.map(model::format_day).unwrap_or_else(|| "No due date".into())),
+            to: Some(after.due.map(model::format_day).unwrap_or_else(|| "No due date".into())),
+        });
+    }
+    if after.estimate != before.estimate {
+        events.push(model::IssueEvent {
+            kind: model::IssueEventKind::Estimate,
+            actor: actor.to_string(),
+            day,
+            from: Some(before.estimate.map(|e| e.to_string()).unwrap_or_else(|| "No estimate".into())),
+            to: Some(after.estimate.map(|e| e.to_string()).unwrap_or_else(|| "No estimate".into())),
+        });
+    }
+    if after.cycle != before.cycle {
+        events.push(model::IssueEvent {
+            kind: model::IssueEventKind::Cycle,
+            actor: actor.to_string(),
+            day,
+            from: Some(text(&before.cycle)),
+            to: Some(text(&after.cycle)),
+        });
+    }
+    if after.milestone != before.milestone {
+        events.push(model::IssueEvent {
+            kind: model::IssueEventKind::Milestone,
+            actor: actor.to_string(),
+            day,
+            from: Some(text(&before.milestone)),
+            to: Some(text(&after.milestone)),
+        });
+    }
+    if after.labels != before.labels {
+        events.push(model::IssueEvent {
+            kind: model::IssueEventKind::Labels,
+            actor: actor.to_string(),
+            day,
+            from: Some(if before.labels.is_empty() { "No labels".into() } else { before.labels.join(", ") }),
+            to: Some(if after.labels.is_empty() { "No labels".into() } else { after.labels.join(", ") }),
+        });
+    }
+    if !events.is_empty() {
+        store.issues[i].events.extend(events);
+    }
+}
+
+/// Applies one patch to one issue: guards the parent, records the change and
+/// tells whoever follows the issue.
+fn apply_patch_to(store: &mut Store, number: u32, mut patch: IssuePatch, actor: &str, day: i64) {
+    patch.guard_parent(store, number);
+    let Some(i) = store.issue_index(number) else {
+        return;
+    };
+    let before = store.issues[i].clone();
+    patch.apply(&mut store.issues[i]);
+    record_events(store, number, &before, day, actor);
+    let after = store.issues[i].clone();
+    if after.status != before.status {
+        notify(
+            store,
+            model::NotificationKind::StatusChange,
+            number,
+            actor,
+            format!(
+                "from {} to {}",
+                before.status.label(),
+                after.status.label()
+            ),
+            day,
+            &after.subscribers,
+        );
+    }
+    if after.assignee != before.assignee {
+        if let Some(who) = after.assignee.clone() {
+            notify(
+                store,
+                model::NotificationKind::Assigned,
+                number,
+                actor,
+                String::new(),
+                day,
+                std::slice::from_ref(&who),
+            );
+        }
+    }
+    if after.description != before.description {
+        // Only a mention that was not already there is news.
+        let already = mentions(store, &before.description);
+        let mentioned: Vec<String> = mentions(store, &after.description)
+            .into_iter()
+            .filter(|m| !already.contains(m))
+            .collect();
+        notify(
+            store,
+            model::NotificationKind::Mention,
+            number,
+            actor,
+            "mentioned you in the description".into(),
+            day,
+            &mentioned,
+        );
+    }
+}
+
 /// Applies one command. The window's own state is changed in `ui`, everything
 /// else in `store`.
 pub fn apply(store: &mut Store, ui: &mut UiState, command: Command) {
     let me = store.me.clone();
     let today = model::today_days();
     match command {
-        Command::UpdateIssue {
-            number,
-            mut patch,
-        } => {
-            patch.guard_parent(store, number);
-            if let Some(i) = store.issue_index(number) {
-                patch.apply(&mut store.issues[i]);
-            }
+        Command::UpdateIssue { number, patch } => {
+            apply_patch_to(store, number, patch, &me, today);
         }
         Command::UpdateIssues {
             numbers,
@@ -479,15 +704,21 @@ pub fn apply(store: &mut Store, ui: &mut UiState, command: Command) {
             // issue refusing a parent cannot take it from the others.
             for number in numbers {
                 let mut own = patch.clone();
-                own.guard_parent(store, number);
-                if let Some(i) = store.issue_index(number) {
-                    own.apply(&mut store.issues[i]);
-                    for label in &labels_add {
-                        if !store.issues[i].labels.contains(label) {
-                            store.issues[i].labels.push(label.clone());
+                if !labels_add.is_empty() {
+                    own.labels = Some({
+                        let mut labels = store
+                            .issue_index(number)
+                            .map(|i| store.issues[i].labels.clone())
+                            .unwrap_or_default();
+                        for label in &labels_add {
+                            if !labels.contains(label) {
+                                labels.push(label.clone());
+                            }
                         }
-                    }
+                        labels
+                    });
                 }
+                apply_patch_to(store, number, own, &me, today);
             }
         }
         Command::CreateIssue {
@@ -529,23 +760,84 @@ pub fn apply(store: &mut Store, ui: &mut UiState, command: Command) {
                     links: Vec::new(),
                     subscribers: vec![me.clone()],
                     relations: Vec::new(),
+                    events: vec![model::IssueEvent {
+                        kind: model::IssueEventKind::Created,
+                        actor: me.clone(),
+                        day: today,
+                        from: None,
+                        to: None,
+                    }],
+                    deleted: false,
                 },
             );
         }
         Command::DeleteIssue { number } => {
-            store.remove_issue_tree(number);
-            // A starred issue that is gone cannot stay starred.
-            let alive: Vec<u32> = store.issues.iter().map(|i| i.number).collect();
-            store.favourites.retain(|n| alive.contains(n));
+            if store.mark_deleted_tree(number) > 0 {
+                store.last_deleted = Some(number);
+            }
         }
-        Command::AddComment { number, body } => {
+        Command::RestoreIssue { number } => {
+            if store.restore_issue_tree(number) > 0 {
+                if let Some(i) = store.issue_index(number) {
+                    store.issues[i].events.push(model::IssueEvent {
+                        kind: model::IssueEventKind::Restored,
+                        actor: me.clone(),
+                        day: today,
+                        from: None,
+                        to: None,
+                    });
+                }
+                if store.last_deleted == Some(number) {
+                    store.last_deleted = None;
+                }
+            }
+        }
+        Command::SetIssueSubscribers {
+            number,
+            subscribers,
+        } => {
+            if let Some(i) = store.issue_index(number) {
+                store.issues[i].subscribers = subscribers;
+            }
+        }
+        Command::AddComment {
+            number,
+            body,
+            attachment,
+        } => {
             if let Some(i) = store.issue_index(number) {
                 store.issues[i].comments.push(model::Comment {
                     author: me.clone(),
-                    body,
+                    body: body.clone(),
                     day: today,
+                    attachment,
                 });
                 store.issues[i].updated = today;
+                let subscribers = store.issues[i].subscribers.clone();
+                let mentioned = mentions(store, &body);
+                // A mention is told as a mention, not twice as a comment.
+                let comment_to: Vec<String> = subscribers
+                    .into_iter()
+                    .filter(|s| !mentioned.contains(s))
+                    .collect();
+                notify(
+                    store,
+                    model::NotificationKind::Comment,
+                    number,
+                    &me,
+                    body.clone(),
+                    today,
+                    &comment_to,
+                );
+                notify(
+                    store,
+                    model::NotificationKind::Mention,
+                    number,
+                    &me,
+                    body,
+                    today,
+                    &mentioned,
+                );
             }
         }
         Command::SetIssueSubscribed {
@@ -562,7 +854,11 @@ pub fn apply(store: &mut Store, ui: &mut UiState, command: Command) {
         }
         Command::SetIssueFavourite { number, favourite } => {
             store.favourites.retain(|n| *n != number);
-            if favourite && store.issue_index(number).is_some() {
+            if favourite
+                && store
+                    .issue_index(number)
+                    .map_or(false, |i| !store.issues[i].deleted)
+            {
                 store.favourites.push(number);
             }
         }
@@ -692,7 +988,9 @@ pub fn apply(store: &mut Store, ui: &mut UiState, command: Command) {
         }
         Command::MarkNotificationsRead => {
             for n in store.notifications.iter_mut() {
-                n.read = true;
+                if n.to.is_empty() || n.to == me {
+                    n.read = true;
+                }
             }
             store.inbox_seen = today;
         }

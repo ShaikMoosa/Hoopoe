@@ -85,6 +85,7 @@ export function App() {
   const [focusRequest, setFocusRequest] = useState<{ what: "title" | "body"; nonce: number } | null>(
     null,
   );
+  const [subscribersRequest, setSubscribersRequest] = useState<{ nonce: number } | null>(null);
   const requestSeq = useRef(0);
   const keyboard = useRef(new Keyboard());
 
@@ -327,6 +328,14 @@ export function App() {
         return patchIssue({ assignee: state.snap!.store.me });
       case "remove-due-date":
         return patchIssue({ due: null });
+      case "manage-subscribers":
+        if (!issue) return;
+        return setSubscribersRequest({ nonce: nextRequest() });
+      case "restore-issue": {
+        const last = state.snap?.store.last_deleted;
+        if (last == null) return;
+        return void state.run({ type: "RestoreIssue", number: last });
+      }
       case "mark-favourite": {
         if (!issue) return;
         const starred = state.snap!.store.favourites.includes(issue.number);
@@ -373,11 +382,24 @@ export function App() {
         if (!issue) return;
         const teamKey = issueKey(issue, state.snap!.store.teams);
         if (!window.confirm(`Delete ${teamKey}? Its sub-issues are deleted too.`)) return;
-        const tab = activeTab(state.snap)!;
-        const last = state.snap!.ui.tabs.length <= 1;
+        // Every tab into the tree goes with it, not only the one that asked.
+        const tree = new Set<number>([issue.number]);
+        let grew = true;
+        while (grew) {
+          grew = false;
+          for (const i of state.snap!.store.issues) {
+            if (i.parent !== null && tree.has(i.parent) && !tree.has(i.number)) {
+              tree.add(i.number);
+              grew = true;
+            }
+          }
+        }
         return void state.run({ type: "DeleteIssue", number: issue.number }).then(() => {
-          if (!last) {
-            state.closeTab(tab.id);
+          const tabs = state.snap!.ui.tabs.filter(
+            (t) => !(t.kind === "issue" && tree.has(Number(t.target))),
+          );
+          if (tabs.length > 0) {
+            state.setUi({ tabs, active: Math.min(state.snap!.ui.active, tabs.length - 1) });
             return;
           }
           const teamName = state.snap!.store.teams[0]?.name ?? null;
@@ -516,6 +538,7 @@ export function App() {
           onOpenIssue={openRelated}
           menuRequest={railMenu}
           focusRequest={focusRequest}
+          subscribersRequest={subscribersRequest}
         />
       </>
     ) : null;

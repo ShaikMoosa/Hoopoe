@@ -494,3 +494,34 @@ export const ProgressRing = ({
 export const ChipIcon = ({ children }: { children: React.ReactNode }) => (
   <span className="chip-icon">{children}</span>
 );
+
+/* ---------- inbox kinds ---------- */
+
+export const IconComment = (p: IconProps) => (
+  <Svg {...p}>
+    <path d="M3 3.5h10v7H7.2L4 13.2V10.5H3z" />
+  </Svg>
+);
+
+export const IconAt = (p: IconProps) => (
+  <Svg {...p}>
+    <circle cx="8" cy="8" r="2.4" />
+    <path d="M10.4 8v1.1a1.6 1.6 0 0 0 3.2 0V8a5.6 5.6 0 1 0-2.2 4.4" />
+  </Svg>
+);
+
+export const IconStatusChange = (p: IconProps) => (
+  <Svg {...p}>
+    <path d="M3 5.5h7" />
+    <path d="M7.6 3.1L10 5.5 7.6 7.9" />
+    <path d="M13 10.5H6" />
+    <path d="M8.4 8.1L6 10.5l2.4 2.4" />
+  </Svg>
+);
+
+export const IconReview = (p: IconProps) => (
+  <Svg {...p}>
+    <path d="M3.5 3.5h6l3 3v6h-9z" />
+    <path d="M6 9.4l1.5 1.5 2.8-2.8" />
+  </Svg>
+);

@@ -29,10 +29,39 @@ export interface Label {
   created: number;
 }
 
+export interface Attachment {
+  name: string;
+  size: number;
+}
+
 export interface Comment {
   author: string;
   body: string;
   day: number;
+  /** The file attached to the comment: its name and size, not its bytes. */
+  attachment: Attachment | null;
+}
+
+export type IssueEventKind =
+  | "Created"
+  | "Status"
+  | "Assigned"
+  | "Priority"
+  | "Title"
+  | "Project"
+  | "Due"
+  | "Estimate"
+  | "Cycle"
+  | "Milestone"
+  | "Labels"
+  | "Restored";
+
+export interface IssueEvent {
+  kind: IssueEventKind;
+  actor: string;
+  day: number;
+  from: string | null;
+  to: string | null;
 }
 
 export interface IssueLink {
@@ -71,6 +100,10 @@ export interface Issue {
   relations: IssueRelation[];
   /** The day the issue entered its current status. */
   status_since: number;
+  /** What happened to the issue, oldest first. */
+  events: IssueEvent[];
+  /** A deleted issue stays in the file so it can be restored. */
+  deleted: boolean;
 }
 
 export type ProjectStatus = "Backlog" | "Planned" | "InProgress" | "Completed" | "Canceled";
@@ -142,6 +175,8 @@ export interface Notification {
   actor: string;
   body: string;
   day: number;
+  /** Who it is for; empty in a file written before this field existed. */
+  to: string;
   read: boolean;
 }
 
@@ -161,6 +196,8 @@ export interface Store {
   next_number: number;
   inbox_seen: number;
   favourites: number[];
+  /** The issue deleted last, so `#` can bring it back. */
+  last_deleted: number | null;
 }
 
 export type ScreenKind =
@@ -247,7 +284,14 @@ export type Command =
       assignee: string | null;
     }
   | { type: "DeleteIssue"; number: number }
-  | { type: "AddComment"; number: number; body: string }
+  | { type: "RestoreIssue"; number: number }
+  | { type: "SetIssueSubscribers"; number: number; subscribers: string[] }
+  | {
+      type: "AddComment";
+      number: number;
+      body: string;
+      attachment?: Attachment | null;
+    }
   | { type: "SetIssueSubscribed"; number: number; subscribed: boolean }
   | { type: "SetIssueFavourite"; number: number; favourite: boolean }
   | { type: "UpdateProject"; name: string; patch: Partial<Project> }
