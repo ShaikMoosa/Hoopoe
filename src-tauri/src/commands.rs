@@ -15,8 +15,14 @@ pub struct UiState {
     pub sidebar_open: bool,
     #[serde(default = "yes")]
     pub rail_open: bool,
+    #[serde(default = "views_tab", rename = "viewsTab")]
+    pub views_tab: String,
     #[serde(default)]
     pub display: std::collections::BTreeMap<String, DisplayOptions>,
+}
+
+fn views_tab() -> String {
+    "issues".into()
 }
 
 fn yes() -> bool {
@@ -37,6 +43,7 @@ impl Default for UiState {
             active: 0,
             sidebar_open: true,
             rail_open: true,
+            views_tab: "issues".into(),
             display: Default::default(),
         }
     }
@@ -303,6 +310,8 @@ pub struct UiPatch {
     pub sidebar_open: Option<bool>,
     #[serde(default)]
     pub rail_open: Option<bool>,
+    #[serde(rename = "viewsTab", default)]
+    pub views_tab: Option<String>,
     #[serde(default)]
     pub display: Option<std::collections::BTreeMap<String, DisplayOptions>>,
 }
@@ -419,6 +428,9 @@ pub fn apply(state: &AppState, command: Command) {
         }
         if let Some(v) = patch.rail_open {
             ui.rail_open = v;
+        }
+        if let Some(v) = patch.views_tab {
+            ui.views_tab = v;
         }
         if let Some(display) = patch.display {
             ui.display = display;

@@ -1,4 +1,4 @@
-import type { DisplayOptions, Issue, Priority, Status, Store, Team } from "./backend/types";
+import type { DisplayOptions, Issue, Priority, SavedView, Status, Store, Team } from "./backend/types";
 
 export const STATUS_ORDER: Status[] = [
   "InProgress",
@@ -254,6 +254,30 @@ export function groupIssues(issues: Issue[], ctx: GroupContext): Group[] {
     }
   }
   return groups;
+}
+
+/** The issues a saved view shows: its status and label filters, its project
+ *  and, when it is mine, only what is assigned to the current person. */
+export function issuesForSavedView(all: Issue[], view: SavedView, me: string): Issue[] {
+  return all.filter((i) => {
+    if (view.filter_status.length > 0 && !view.filter_status.includes(i.status)) return false;
+    if (view.filter_label && !i.labels.includes(view.filter_label)) return false;
+    if (view.project && i.project !== view.project) return false;
+    if (view.mine && i.assignee !== me) return false;
+    return true;
+  });
+}
+
+/** What a saved view keeps, written the way the views list reads it. */
+export function describeView(view: SavedView): string {
+  const parts: string[] = [];
+  if (view.project) parts.push(view.project);
+  if (view.filter_status.length > 0) {
+    parts.push(view.filter_status.map((s) => STATUS_LABEL[s]).join(", "));
+  }
+  if (view.filter_label) parts.push(`Label: ${view.filter_label}`);
+  if (view.mine) parts.push("Assigned to me");
+  return parts.length > 0 ? parts.join(" · ") : "All issues";
 }
 
 /** The issues a view tab shows before grouping. */

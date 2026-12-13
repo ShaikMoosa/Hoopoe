@@ -1,14 +1,15 @@
 import { useState } from "react";
 import { useApp } from "../store";
-import { PRIORITY_ORDER } from "../selectors";
+import { describeView, issuesForSavedView, PRIORITY_ORDER, STATUS_LABEL } from "../selectors";
 import "../styles/screens.css";
-import type { Issue, Project } from "../backend/types";
+import type { Issue, Project, SavedView, Status } from "../backend/types";
 import {
   Avatar,
   IconCube,
   IconGear,
   IconInbox,
   IconPlus,
+  IconViews,
   PriorityIcon,
   ProgressRing,
   StatusIcon,
@@ -168,42 +169,167 @@ export function ProjectsScreen({ onOpenProject }: { onOpenProject: (p: Project) 
   );
 }
 
-export function ViewsScreen() {
+export function ViewsScreen({
+  tab,
+  onTab,
+  onOpenView,
+}: {
+  tab: "issues" | "projects";
+  onTab: (next: "issues" | "projects") => void;
+  onOpenView: (view: SavedView) => void;
+}) {
   const snap = useApp((s) => s.snap)!;
-  const views = snap.store.views;
+  const run = useApp((s) => s.run);
+  const { store } = snap;
+  const [creating, setCreating] = useState(false);
+  const [name, setName] = useState("");
+  const [project, setProject] = useState<string>("");
+  const [statuses, setStatuses] = useState<Status[]>([]);
+  const [mine, setMine] = useState(false);
+
+  // A view pinned to a project belongs under Projects; the rest are issue views.
+  const views = store.views.filter((v) => (tab === "projects" ? v.project !== null : v.project === null));
+  const me = store.me;
+
+  const openCreate = () => {
+    setName("");
+    setProject("");
+    setStatuses([]);
+    setMine(false);
+    setCreating(true);
+  };
+
+  const submit = () => {
+    const title = name.trim();
+    if (!title) return;
+    void run({
+      type: "CreateView",
+      name: title,
+      view: {
+        name: title,
+        filter_label: null,
+        filter_status: statuses,
+        project: project || null,
+        mine,
+      },
+    });
+    setCreating(false);
+  };
+
+  const toggleStatus = (s: Status) =>
+    setStatuses((current) =>
+      current.includes(s) ? current.filter((x) => x !== s) : [...current, s],
+    );
+
   return (
     <>
       <div className="viewtabs">
         <div className="viewtabs-left">
-          <button className="viewtab on">Issues</button>
-          <button className="viewtab">Projects</button>
+          <button
+            className={`viewtab${tab === "issues" ? " on" : ""}`}
+            onClick={() => onTab("issues")}
+          >
+            Issues
+          </button>
+          <button
+            className={`viewtab${tab === "projects" ? " on" : ""}`}
+            onClick={() => onTab("projects")}
+          >
+            Projects
+          </button>
           <button className="viewtab-gear" title="View settings">
             <IconGear size={14} color="#8a8f98" />
           </button>
         </div>
         <div className="viewtabs-right" />
       </div>
+      {creating ? (
+        <div className="view-create">
+          <input
+            className="view-name"
+            value={name}
+            placeholder="View name"
+            autoFocus
+            onChange={(e) => setName(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Enter") {
+                e.preventDefault();
+                submit();
+              } else if (e.key === "Escape") {
+                e.preventDefault();
+                setCreating(false);
+              }
+            }}
+          />
+          <div className="view-fields">
+            <select value={project} onChange={(e) => setProject(e.target.value)}>
+              <option value="">Any project</option>
+              {store.projects
+                .filter((p) => !p.archived)
+                .map((p) => (
+                  <option key={p.name} value={p.name}>
+                    {p.name}
+                  </option>
+                ))}
+            </select>
+            <div className="view-statuses">
+              {(["Backlog", "Todo", "InProgress", "InReview", "Done"] as Status[]).map((s) => (
+                <button
+                  key={s}
+                  className={statuses.includes(s) ? "view-status on" : "view-status"}
+                  onClick={() => toggleStatus(s)}
+                >
+                  <StatusIcon status={s} size={12} />
+                  {STATUS_LABEL[s]}
+                </button>
+              ))}
+            </div>
+            <label className="view-mine">
+              <input type="checkbox" checked={mine} onChange={(e) => setMine(e.target.checked)} />
+              Assigned to me
+            </label>
+          </div>
+          <div className="empty-actions">
+            <button className="btn-primary" disabled={!name.trim()} onClick={submit}>
+              Save view
+            </button>
+            <button className="btn-ghost" onClick={() => setCreating(false)}>
+              Cancel
+            </button>
+          </div>
+        </div>
+      ) : null}
       <div className="empty-state">
         {views.length === 0 ? (
           <>
             <div className="empty-art" />
             <h2>Create a view</h2>
-            <p>Save a filtered, grouped and ordered look at your issues so you can come back to it.</p>
-            <div className="empty-actions">
-              <button className="btn-primary">
-                <IconPlus size={13} color="#fff" />
-                Create new view
-              </button>
-              <button className="btn-ghost">Documentation</button>
-            </div>
+            <p>
+              Save a filtered, grouped and ordered look at your issues so you can come back to it.
+            </p>
+            {creating ? null : (
+              <div className="empty-actions">
+                <button className="btn-primary" onClick={openCreate}>
+                  <IconPlus size={13} color="#fff" />
+                  Create new view
+                </button>
+                <button className="btn-ghost">Documentation</button>
+              </div>
+            )}
           </>
         ) : (
           <div className="views-list">
-            {views.map((v) => (
-              <div className="view-row" key={v.name}>
-                {v.name}
-              </div>
-            ))}
+            {views.map((v) => {
+              const count = issuesForSavedView(store.issues, v, me).length;
+              return (
+                <button className="view-row" key={v.name} onClick={() => onOpenView(v)}>
+                  <IconViews size={15} color="#8a8f98" />
+                  <span className="view-row-name">{v.name}</span>
+                  <span className="view-row-desc">{describeView(v)}</span>
+                  <span className="view-row-count">{count}</span>
+                </button>
+              );
+            })}
           </div>
         )}
       </div>

@@ -162,6 +162,7 @@ export type ScreenKind =
   | "issues"
   | "projects"
   | "views"
+  | "view"
   | "issue"
   | "project"
   | "home";
@@ -200,6 +201,8 @@ export interface UiState {
   active: number;
   sidebarOpen: boolean;
   railOpen: boolean;
+  /** Which of the views screen's two tabs was last open. */
+  viewsTab: "issues" | "projects";
   /** Display options per view, keyed by the view's own key. */
   display: Record<string, DisplayOptions>;
 }
