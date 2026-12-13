@@ -194,6 +194,7 @@
 }
 
 .inbox-row {
+  position: relative;
   width: 100%;
   display: flex;
   align-items: flex-start;
@@ -231,6 +232,33 @@
   color: var(--text-dim);
 }
 
+.inbox-dot {
+  position: absolute;
+  left: 2px;
+  top: 16px;
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: transparent;
+}
+
+.inbox-row.unread .inbox-dot {
+  background: #5e6ad2;
+}
+
+.inbox-row.unread .inbox-text b {
+  color: #ffffff;
+}
+
+.inbox-preview {
+  display: block;
+  margin-top: 2px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--text-secondary);
+}
+
 .inbox-empty {
   padding: 24px 12px;
   font-size: 13px;
@@ -257,6 +285,68 @@
 .inbox-card {
   width: 560px;
   padding: 24px;
+}
+
+.inbox-card-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 6px;
+  font-size: 13px;
+}
+
+.inbox-card-when {
+  margin-left: auto;
+  font-size: 12px;
+  color: var(--text-dim);
+}
+
+.inbox-card-line {
+  margin: 0 0 12px;
+  font-size: 13px;
+  color: var(--text-secondary);
+}
+
+.inbox-issue {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 6px;
+  padding: 10px 12px;
+  border-radius: 8px;
+  border: 1px solid #1f1f1f;
+  background: var(--bg-raised);
+  text-align: left;
+  font-size: 13px;
+  color: #e6e6e6;
+}
+
+.inbox-issue:hover {
+  border-color: #2c2c2e;
+}
+
+.inbox-issue-key {
+  color: var(--text-secondary);
+  font-variant-numeric: tabular-nums;
+}
+
+.inbox-issue-title {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.inbox-issue-open {
+  flex: none;
+  color: #8a8f98;
+}
+
+.inbox-unread-count {
+  font-size: 12px;
+  color: var(--text-dim);
 }
 
 .inbox-card h3 {

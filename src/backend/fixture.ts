@@ -132,6 +132,12 @@ export function fixtureBackend() {
           break;
         }
 
+        case "SetNotificationRead": {
+          const n = store.notifications.find((x) => x.id === command.id);
+          if (n) n.read = true;
+          break;
+        }
+
         case "MarkNotificationsRead":
           for (const n of store.notifications) n.read = true;
           store.inbox_seen = Math.floor(Date.now() / 86400000);
