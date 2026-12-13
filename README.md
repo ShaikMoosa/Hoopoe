@@ -107,9 +107,16 @@ as `store.damaged.json` rather than overwritten.
 
 ```
 cargo test
+cargo fmt --all --check
+cargo clippy -p hoopoe-core --all-targets -- -D warnings
+npx tsc --noEmit
+node --test "tests/*.test.mjs"
+npm run build
 ```
 
-Four groups run: the domain rules (`tests/store.rs`), the workspace on disk
+CI runs the same six gates on every pull request and on `main`, with the Rust
+version taken from `rust-toolchain.toml`. `cargo test` runs four groups: the
+domain rules (`tests/store.rs`), the workspace on disk
 (`tests/persist.rs` — save, reopen, an old file, a damaged file, a picture run
 that never writes), every command the window sends (`tests/commands.rs`, one
 check per command through the same JSON the window uses), and the PNG helper.

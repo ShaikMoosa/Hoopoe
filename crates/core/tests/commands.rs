@@ -2,7 +2,9 @@
 //! through the same JSON the window sends, so the wire shape is covered too.
 
 use hoopoe::commands::{Command, Workspace};
-use hoopoe::model::{self, Cycle, Notification, NotificationKind, Priority, ProjectHealth, ProjectStatus, Status};
+use hoopoe::model::{
+    self, Cycle, Notification, NotificationKind, Priority, ProjectHealth, ProjectStatus, Status,
+};
 use serde_json::{json, Value};
 
 /// The sample workspace, with nothing on disk behind it.
@@ -141,15 +143,14 @@ fn delete_issue_takes_its_sub_issues_with_it() {
     );
     run(&mut w, json!({ "type": "DeleteIssue", "number": 1 }));
     for gone in [1, 2, 3, 4, 22] {
-        assert!(
-            issue(&w, gone).deleted,
-            "{} went with its parent",
-            gone
-        );
+        assert!(issue(&w, gone).deleted, "{} went with its parent", gone);
     }
     assert!(!issue(&w, 5).deleted, "other issues stay");
     assert_eq!(w.store.last_deleted, Some(1));
-    assert!(w.store.favourites.contains(&2), "the star waits for the restore");
+    assert!(
+        w.store.favourites.contains(&2),
+        "the star waits for the restore"
+    );
 
     // and the whole tree comes back
     run(&mut w, json!({ "type": "RestoreIssue", "number": 1 }));
@@ -158,7 +159,10 @@ fn delete_issue_takes_its_sub_issues_with_it() {
     }
     assert_eq!(w.store.last_deleted, None);
     assert!(
-        issue(&w, 1).events.iter().any(|e| e.kind == model::IssueEventKind::Restored),
+        issue(&w, 1)
+            .events
+            .iter()
+            .any(|e| e.kind == model::IssueEventKind::Restored),
         "the restore is on the activity line"
     );
 }
@@ -187,7 +191,10 @@ fn an_edit_records_what_changed() {
     assert_eq!(assigned.to.as_deref(), Some("Sam Rivera"));
     // an edit that changes nothing adds nothing
     let before = events.len();
-    run(&mut w, json!({ "type": "UpdateIssue", "number": 2, "patch": { "status": "Done" } }));
+    run(
+        &mut w,
+        json!({ "type": "UpdateIssue", "number": 2, "patch": { "status": "Done" } }),
+    );
     assert_eq!(issue(&w, 2).events.len(), before);
 }
 
@@ -288,7 +295,10 @@ fn subscribers_are_set_as_a_list() {
         &mut w,
         json!({ "type": "SetIssueSubscribers", "number": 2, "subscribers": ["Jo Okafor", "Avery Quinn"] }),
     );
-    assert_eq!(issue(&w, 2).subscribers, vec!["Jo Okafor".to_string(), "Avery Quinn".to_string()]);
+    assert_eq!(
+        issue(&w, 2).subscribers,
+        vec!["Jo Okafor".to_string(), "Avery Quinn".to_string()]
+    );
 }
 
 #[test]
@@ -300,12 +310,20 @@ fn a_parent_that_would_make_a_loop_is_refused() {
         &mut w,
         json!({ "type": "UpdateIssue", "number": 1, "patch": { "parent": 2 } }),
     );
-    assert_eq!(issue(&w, 1).parent, None, "a descendant cannot become the parent");
+    assert_eq!(
+        issue(&w, 1).parent,
+        None,
+        "a descendant cannot become the parent"
+    );
     run(
         &mut w,
         json!({ "type": "UpdateIssue", "number": 1, "patch": { "parent": 1 } }),
     );
-    assert_eq!(issue(&w, 1).parent, None, "an issue cannot be its own parent");
+    assert_eq!(
+        issue(&w, 1).parent,
+        None,
+        "an issue cannot be its own parent"
+    );
     // a parent that makes no loop is taken
     run(
         &mut w,
@@ -317,7 +335,11 @@ fn a_parent_that_would_make_a_loop_is_refused() {
         &mut w,
         json!({ "type": "UpdateIssue", "number": 4, "patch": { "parent": 9999 } }),
     );
-    assert_eq!(issue(&w, 4).parent, Some(1), "a missing issue cannot become the parent");
+    assert_eq!(
+        issue(&w, 4).parent,
+        Some(1),
+        "a missing issue cannot become the parent"
+    );
     // and the tree walks still answer
     assert_eq!(w.store.child_count(1), 3, "2, 4 and 22 still sit under 1");
     assert_eq!(w.store.child_count(5), 3, "6, 7 and 3 sit under 5");
@@ -394,7 +416,11 @@ fn set_issue_subscribed_adds_and_removes_the_current_person() {
         json!({ "type": "SetIssueSubscribed", "number": 2, "subscribed": true }),
     );
     assert_eq!(
-        issue(&w, 2).subscribers.iter().filter(|s| **s == me).count(),
+        issue(&w, 2)
+            .subscribers
+            .iter()
+            .filter(|s| **s == me)
+            .count(),
         1
     );
 }
@@ -480,10 +506,23 @@ fn update_project_renames_it_and_moves_what_belongs_to_it() {
     assert!(w.store.project("Docs").is_none());
     assert!(w.store.project("Handbook").is_some());
     assert_eq!(issue(&w, 2).project, "Handbook");
-    let view = w.store.views.iter().find(|v| v.name == "Docs work").unwrap();
+    let view = w
+        .store
+        .views
+        .iter()
+        .find(|v| v.name == "Docs work")
+        .unwrap();
     assert_eq!(view.project.as_deref(), Some("Handbook"));
-    let milestone = w.store.milestones.iter().find(|m| m.name == "Handbook draft").unwrap();
-    assert_eq!(milestone.project, "Handbook", "a milestone follows its project");
+    let milestone = w
+        .store
+        .milestones
+        .iter()
+        .find(|m| m.name == "Handbook draft")
+        .unwrap();
+    assert_eq!(
+        milestone.project, "Handbook",
+        "a milestone follows its project"
+    );
 }
 
 #[test]
@@ -587,7 +626,11 @@ fn create_project_fills_in_its_details_and_keeps_keys_unique() {
     assert_eq!(p.target, Some(20900));
     assert_eq!(p.status, ProjectStatus::Planned);
     assert!(!p.archived);
-    assert_eq!(p.members, vec![me.clone()], "the person who made it is on it");
+    assert_eq!(
+        p.members,
+        vec![me.clone()],
+        "the person who made it is on it"
+    );
 
     // a key already in use is made unique rather than reused
     run(
@@ -601,7 +644,14 @@ fn create_project_fills_in_its_details_and_keeps_keys_unique() {
         &mut w,
         json!({ "type": "CreateProject", "name": "Website refresh", "key": "XXX", "team": "Design" }),
     );
-    assert_eq!(w.store.projects.iter().filter(|p| p.name == "Website refresh").count(), 1);
+    assert_eq!(
+        w.store
+            .projects
+            .iter()
+            .filter(|p| p.name == "Website refresh")
+            .count(),
+        1
+    );
 
     // a project made with nothing but a name still gets dates and a lead
     run(
@@ -640,7 +690,10 @@ fn delete_project_moves_its_issues_to_another_project() {
     assert_ne!(issue(&w, 2).project, "Docs", "the issue is not orphaned");
     assert!(w.store.project(&issue(&w, 2).project).is_some());
     assert!(
-        !w.store.views.iter().any(|v| v.project.as_deref() == Some("Docs")),
+        !w.store
+            .views
+            .iter()
+            .any(|v| v.project.as_deref() == Some("Docs")),
         "a view pinned to a deleted project goes with it"
     );
     assert!(
@@ -710,11 +763,17 @@ fn update_label_renames_it_everywhere_it_is_used() {
     assert_eq!(l.group.as_deref(), Some("Craft"));
     assert_eq!(l.rgb, (9, 8, 7));
     assert!(
-        w.store.issues.iter().all(|i| !i.labels.iter().any(|n| n == "Bug")),
+        w.store
+            .issues
+            .iter()
+            .all(|i| !i.labels.iter().any(|n| n == "Bug")),
         "no issue still carries the old name"
     );
     assert!(
-        w.store.issues.iter().any(|i| i.labels.iter().any(|n| n == "Defect")),
+        w.store
+            .issues
+            .iter()
+            .any(|i| i.labels.iter().any(|n| n == "Defect")),
         "the issues that carried it carry the new name"
     );
     let view = w.store.views.iter().find(|v| v.name == "Bugs").unwrap();
@@ -738,8 +797,14 @@ fn remove_label_group_empties_the_labels_that_were_in_it() {
         &mut w,
         json!({ "type": "UpdateLabel", "name": "Design", "patch": { "group": "Craft" } }),
     );
-    assert_eq!(w.store.label("Design").unwrap().group.as_deref(), Some("Craft"));
-    run(&mut w, json!({ "type": "RemoveLabelGroup", "name": "Craft" }));
+    assert_eq!(
+        w.store.label("Design").unwrap().group.as_deref(),
+        Some("Craft")
+    );
+    run(
+        &mut w,
+        json!({ "type": "RemoveLabelGroup", "name": "Craft" }),
+    );
     assert!(w.store.label_groups.is_empty());
     assert_eq!(w.store.label("Design").unwrap().group, None);
 }
@@ -755,12 +820,23 @@ fn delete_label_takes_it_off_issues_and_views() {
             "view": { "name": "Bugs", "filter_label": "Bug", "filter_status": [], "project": null, "mine": false }
         }),
     );
-    assert!(w.store.issues.iter().any(|i| i.labels.iter().any(|l| l == "Bug")));
+    assert!(w
+        .store
+        .issues
+        .iter()
+        .any(|i| i.labels.iter().any(|l| l == "Bug")));
     run(&mut w, json!({ "type": "DeleteLabel", "name": "Bug" }));
     assert!(w.store.label("Bug").is_none());
-    assert!(w.store.issues.iter().all(|i| !i.labels.iter().any(|l| l == "Bug")));
+    assert!(w
+        .store
+        .issues
+        .iter()
+        .all(|i| !i.labels.iter().any(|l| l == "Bug")));
     let view = w.store.views.iter().find(|v| v.name == "Bugs").unwrap();
-    assert_eq!(view.filter_label, None, "a view cannot filter on a label that is gone");
+    assert_eq!(
+        view.filter_label, None,
+        "a view cannot filter on a label that is gone"
+    );
 }
 
 #[test]
@@ -820,11 +896,20 @@ fn rename_view_renames_it_and_refuses_a_name_in_use() {
             }),
         );
     }
-    run(&mut w, json!({ "type": "RenameView", "name": "First", "new_name": "  Renamed  " }));
+    run(
+        &mut w,
+        json!({ "type": "RenameView", "name": "First", "new_name": "  Renamed  " }),
+    );
     assert!(w.store.views.iter().any(|v| v.name == "Renamed"));
-    run(&mut w, json!({ "type": "RenameView", "name": "Renamed", "new_name": "Second" }));
+    run(
+        &mut w,
+        json!({ "type": "RenameView", "name": "Renamed", "new_name": "Second" }),
+    );
     assert!(w.store.views.iter().any(|v| v.name == "Renamed"));
-    run(&mut w, json!({ "type": "RenameView", "name": "Renamed", "new_name": "   " }));
+    run(
+        &mut w,
+        json!({ "type": "RenameView", "name": "Renamed", "new_name": "   " }),
+    );
     assert!(w.store.views.iter().any(|v| v.name == "Renamed"));
 }
 
@@ -946,14 +1031,20 @@ fn set_ui_changes_the_window_and_not_the_workspace() {
     assert!(!w.ui.rail_open);
     assert_eq!(w.ui.views_tab, "projects");
     assert_eq!(w.ui.folded_sub_issues, vec![1, 2]);
-    let d = w.ui.display.get("issues:Design:all").expect("the view's options");
+    let d =
+        w.ui.display
+            .get("issues:Design:all")
+            .expect("the view's options");
     assert_eq!(d.layout.as_deref(), Some("board"));
     assert_eq!(d.group.as_deref(), Some("Priority"));
     assert_eq!(d.order, None, "only what was set is stored");
     assert_eq!(w.store.issues.len(), issues, "the workspace is untouched");
 
     // a patch that names one field leaves the rest alone
-    run(&mut w, json!({ "type": "SetUi", "patch": { "railOpen": true } }));
+    run(
+        &mut w,
+        json!({ "type": "SetUi", "patch": { "railOpen": true } }),
+    );
     assert!(w.ui.rail_open);
     assert!(!w.ui.sidebar_open);
     assert_eq!(w.ui.views_tab, "projects");
@@ -962,7 +1053,10 @@ fn set_ui_changes_the_window_and_not_the_workspace() {
 #[test]
 fn a_command_the_core_does_not_know_is_refused() {
     let unknown = serde_json::from_value::<Command>(json!({ "type": "Teleport", "number": 1 }));
-    assert!(unknown.is_err(), "an unknown command is an error, not a crash");
+    assert!(
+        unknown.is_err(),
+        "an unknown command is an error, not a crash"
+    );
     let missing = serde_json::from_value::<Command>(json!({ "type": "DeleteIssue" }));
     assert!(missing.is_err(), "so is one missing what it needs");
 }
@@ -1002,7 +1096,10 @@ fn update_issues_applies_one_patch_to_a_picked_set() {
         assert_eq!(i.priority, Priority::Urgent, "{} took the priority", n);
         assert_eq!(i.status_since, today, "{} restarted its status clock", n);
     }
-    assert!(w.store.issue_index(9999).is_none(), "a number that is not there is ignored");
+    assert!(
+        w.store.issue_index(9999).is_none(),
+        "a number that is not there is ignored"
+    );
 }
 
 #[test]
@@ -1018,7 +1115,10 @@ fn update_issues_can_add_a_label_without_losing_the_others() {
         }),
     );
     assert!(issue(&w, 2).labels.contains(&"Testing".to_string()));
-    assert!(issue(&w, 2).labels.contains(&"Feature".to_string()), "its own label stays");
+    assert!(
+        issue(&w, 2).labels.contains(&"Feature".to_string()),
+        "its own label stays"
+    );
     assert!(issue(&w, 3).labels.contains(&"Testing".to_string()));
     assert!(issue(&w, 3).labels.contains(&"Bug".to_string()));
     // and the same label twice does not pile up
@@ -1027,7 +1127,11 @@ fn update_issues_can_add_a_label_without_losing_the_others() {
         json!({ "type": "UpdateIssues", "numbers": [2], "patch": {}, "labels_add": ["Testing"] }),
     );
     assert_eq!(
-        issue(&w, 2).labels.iter().filter(|l| *l == "Testing").count(),
+        issue(&w, 2)
+            .labels
+            .iter()
+            .filter(|l| *l == "Testing")
+            .count(),
         1
     );
 }
@@ -1040,14 +1144,22 @@ fn a_bulk_parent_is_judged_for_each_issue_separately() {
         &mut w,
         json!({ "type": "UpdateIssues", "numbers": [2, 4], "patch": { "parent": 1 } }),
     );
-    assert_eq!(issue(&w, 2).parent, Some(1), "2 keeps its parent: 1 is already its parent");
+    assert_eq!(
+        issue(&w, 2).parent,
+        Some(1),
+        "2 keeps its parent: 1 is already its parent"
+    );
     assert_eq!(issue(&w, 4).parent, Some(1), "4 takes the parent 1");
     // and a parent that would loop for one issue is still taken by the other
     run(
         &mut w,
         json!({ "type": "UpdateIssues", "numbers": [1, 5], "patch": { "parent": 2 } }),
     );
-    assert_eq!(issue(&w, 1).parent, None, "1 cannot sit under its own sub-issue");
+    assert_eq!(
+        issue(&w, 1).parent,
+        None,
+        "1 cannot sit under its own sub-issue"
+    );
     assert_eq!(issue(&w, 5).parent, Some(2), "5 takes it");
 }
 
@@ -1063,19 +1175,21 @@ fn a_mention_ends_at_a_word_boundary() {
         json!({ "type": "AddComment", "number": 2, "body": "mail x@johnson.com about it" }),
     );
     assert!(
-        !w.store.notifications.iter().any(|n| n.kind == model::NotificationKind::Mention),
+        !w.store
+            .notifications
+            .iter()
+            .any(|n| n.kind == model::NotificationKind::Mention),
         "x@johnson.com is not a mention of jo"
     );
     run(
         &mut w,
         json!({ "type": "AddComment", "number": 2, "body": "@jo can you look?" }),
     );
-    assert!(
-        w.store
-            .notifications
-            .iter()
-            .any(|n| n.kind == model::NotificationKind::Mention && n.to == "Jo Okafor")
-    );
+    assert!(w
+        .store
+        .notifications
+        .iter()
+        .any(|n| n.kind == model::NotificationKind::Mention && n.to == "Jo Okafor"));
     // a full name works too
     run(
         &mut w,
@@ -1115,7 +1229,10 @@ fn only_a_new_description_mention_notifies() {
         .iter()
         .filter(|n| n.kind == model::NotificationKind::Mention)
         .count();
-    assert_eq!(second, first, "editing around an existing mention is not news");
+    assert_eq!(
+        second, first,
+        "editing around an existing mention is not news"
+    );
 }
 
 #[test]
@@ -1163,15 +1280,27 @@ fn a_deleted_issue_cannot_be_starred() {
 fn a_team_is_added_once_and_keeps_its_key_unique() {
     let mut w = ws();
     let before = w.store.teams.len();
-    run(&mut w, json!({ "type": "CreateTeam", "name": "Platform", "key": "PLT" }));
+    run(
+        &mut w,
+        json!({ "type": "CreateTeam", "name": "Platform", "key": "PLT" }),
+    );
     assert_eq!(w.store.teams.len(), before + 1);
     let team = w.store.teams.last().expect("the new team");
     assert_eq!(team.name, "Platform");
     assert_eq!(team.key, "PLT");
     // the same name or key is refused
-    run(&mut w, json!({ "type": "CreateTeam", "name": "Platform", "key": "XXX" }));
-    run(&mut w, json!({ "type": "CreateTeam", "name": "Other", "key": "PLT" }));
-    run(&mut w, json!({ "type": "CreateTeam", "name": "   ", "key": "ZZZ" }));
+    run(
+        &mut w,
+        json!({ "type": "CreateTeam", "name": "Platform", "key": "XXX" }),
+    );
+    run(
+        &mut w,
+        json!({ "type": "CreateTeam", "name": "Other", "key": "PLT" }),
+    );
+    run(
+        &mut w,
+        json!({ "type": "CreateTeam", "name": "   ", "key": "ZZZ" }),
+    );
     assert_eq!(w.store.teams.len(), before + 1);
 }
 
@@ -1179,10 +1308,23 @@ fn a_team_is_added_once_and_keeps_its_key_unique() {
 fn a_team_needs_a_name_and_a_key() {
     let mut w = ws();
     let before = w.store.teams.len();
-    run(&mut w, json!({ "type": "CreateTeam", "name": "  ", "key": "AAA" }));
-    run(&mut w, json!({ "type": "CreateTeam", "name": "Blank key", "key": "  " }));
-    assert_eq!(w.store.teams.len(), before, "a blank name or key adds nothing");
-    run(&mut w, json!({ "type": "CreateTeam", "name": "  Spaced  ", "key": " spc " }));
+    run(
+        &mut w,
+        json!({ "type": "CreateTeam", "name": "  ", "key": "AAA" }),
+    );
+    run(
+        &mut w,
+        json!({ "type": "CreateTeam", "name": "Blank key", "key": "  " }),
+    );
+    assert_eq!(
+        w.store.teams.len(),
+        before,
+        "a blank name or key adds nothing"
+    );
+    run(
+        &mut w,
+        json!({ "type": "CreateTeam", "name": "  Spaced  ", "key": " spc " }),
+    );
     let team = w.store.teams.last().expect("the trimmed team");
     assert_eq!(team.name, "Spaced");
     assert_eq!(team.key, "SPC");

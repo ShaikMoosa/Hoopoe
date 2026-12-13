@@ -4,11 +4,18 @@ use hoopoe::model::*;
 fn seed_has_the_expected_shape() {
     let s = Store::seed();
     assert_eq!(s.projects.len(), 4);
-    assert!(s.issues.len() >= 20, "seed should look like a real workspace");
+    assert!(
+        s.issues.len() >= 20,
+        "seed should look like a real workspace"
+    );
     assert_eq!(s.workspace, "Hoopoe");
     // every issue points at a project that exists
     for i in &s.issues {
-        assert!(s.project(&i.project).is_some(), "{} has no project", i.title);
+        assert!(
+            s.project(&i.project).is_some(),
+            "{} has no project",
+            i.title
+        );
         for l in &i.labels {
             assert!(s.label(l).is_some(), "unknown label {}", l);
         }
@@ -125,7 +132,9 @@ fn filtering_by_label_and_status_narrows_the_list() {
         .filter(|i| i.labels.iter().any(|l| l == "Design"))
         .collect();
     assert!(!design.is_empty());
-    assert!(design.iter().all(|i| i.labels.iter().any(|l| l == "Design")));
+    assert!(design
+        .iter()
+        .all(|i| i.labels.iter().any(|l| l == "Design")));
 
     let active: Vec<&Issue> = s
         .issues
@@ -144,7 +153,10 @@ fn search_text_matches_titles_and_keys() {
         .iter()
         .filter(|i| i.title.to_lowercase().contains("glyph"))
         .collect();
-    assert!(hits.len() >= 3, "the seed should mention glyph in several titles");
+    assert!(
+        hits.len() >= 3,
+        "the seed should mention glyph in several titles"
+    );
     let key_hits: Vec<&Issue> = s
         .issues
         .iter()
@@ -161,7 +173,10 @@ fn png_encoder_produces_a_valid_header() {
         rgba.extend_from_slice(&[255, 0, 0, 255]);
     }
     let bytes = hoopoe::png::encode_rgba(2, 2, &rgba);
-    assert_eq!(&bytes[0..8], &[0x89, b'P', b'N', b'G', 0x0D, 0x0A, 0x1A, 0x0A]);
+    assert_eq!(
+        &bytes[0..8],
+        &[0x89, b'P', b'N', b'G', 0x0D, 0x0A, 0x1A, 0x0A]
+    );
     assert_eq!(&bytes[12..16], b"IHDR");
     let w = u32::from_be_bytes([bytes[16], bytes[17], bytes[18], bytes[19]]);
     let h = u32::from_be_bytes([bytes[20], bytes[21], bytes[22], bytes[23]]);
@@ -191,9 +206,8 @@ fn png_compression_is_lossless() {
     let mut pos = 8;
     let mut idat: Option<Vec<u8>> = None;
     while pos + 8 <= bytes.len() {
-        let len = u32::from_be_bytes([
-            bytes[pos], bytes[pos + 1], bytes[pos + 2], bytes[pos + 3],
-        ]) as usize;
+        let len = u32::from_be_bytes([bytes[pos], bytes[pos + 1], bytes[pos + 2], bytes[pos + 3]])
+            as usize;
         let kind = &bytes[pos + 4..pos + 8];
         let body = &bytes[pos + 8..pos + 8 + len];
         if kind == b"IDAT" {
@@ -214,5 +228,8 @@ fn png_compression_is_lossless() {
         expected.push(0u8);
         expected.extend_from_slice(&rgba[y * stride..(y + 1) * stride]);
     }
-    assert_eq!(out, expected, "decoded scanlines must match the input exactly");
+    assert_eq!(
+        out, expected,
+        "decoded scanlines must match the input exactly"
+    );
 }

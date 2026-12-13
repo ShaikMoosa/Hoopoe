@@ -45,7 +45,11 @@ impl UiState {
     pub fn for_store(store: &Store) -> UiState {
         let team = store.teams.first().map(|t| t.name.clone());
         let view = if team.is_some() { "all" } else { "assigned" };
-        let title = if team.is_some() { "All issues" } else { "Assigned" };
+        let title = if team.is_some() {
+            "All issues"
+        } else {
+            "Assigned"
+        };
         UiState {
             tabs: vec![Tab {
                 id: format!("issues:{}:{}", team.clone().unwrap_or_default(), view),
@@ -92,7 +96,10 @@ pub struct DisplayOptions {
     pub sub_group: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub order: Option<String>,
-    #[serde(rename = "orderCompletedByRecency", skip_serializing_if = "Option::is_none")]
+    #[serde(
+        rename = "orderCompletedByRecency",
+        skip_serializing_if = "Option::is_none"
+    )]
     pub order_completed_by_recency: Option<bool>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub completed: Option<String>,
@@ -490,7 +497,7 @@ fn mentions(store: &Store, text: &str) -> Vec<String> {
             let after_ok = lower[end..]
                 .chars()
                 .next()
-                .map_or(true, |c| !c.is_alphanumeric());
+                .is_none_or(|c| !c.is_alphanumeric());
             if after_ok {
                 return true;
             }
@@ -499,7 +506,8 @@ fn mentions(store: &Store, text: &str) -> Vec<String> {
         false
     };
     for member in &store.members {
-        let by_handle = !member.handle.is_empty() && token_hit(&format!("@{}", member.handle.to_lowercase()));
+        let by_handle =
+            !member.handle.is_empty() && token_hit(&format!("@{}", member.handle.to_lowercase()));
         let by_name = token_hit(&format!("@{}", member.name.to_lowercase()));
         if (by_handle || by_name) && !out.contains(&member.name) {
             out.push(member.name.clone());
@@ -558,8 +566,18 @@ fn record_events(store: &mut Store, number: u32, before: &Issue, day: i64, actor
             kind: model::IssueEventKind::Assigned,
             actor: actor.to_string(),
             day,
-            from: Some(before.assignee.clone().unwrap_or_else(|| "No assignee".into())),
-            to: Some(after.assignee.clone().unwrap_or_else(|| "No assignee".into())),
+            from: Some(
+                before
+                    .assignee
+                    .clone()
+                    .unwrap_or_else(|| "No assignee".into()),
+            ),
+            to: Some(
+                after
+                    .assignee
+                    .clone()
+                    .unwrap_or_else(|| "No assignee".into()),
+            ),
         });
     }
     if after.priority != before.priority {
@@ -594,8 +612,18 @@ fn record_events(store: &mut Store, number: u32, before: &Issue, day: i64, actor
             kind: model::IssueEventKind::Due,
             actor: actor.to_string(),
             day,
-            from: Some(before.due.map(model::format_day).unwrap_or_else(|| "No due date".into())),
-            to: Some(after.due.map(model::format_day).unwrap_or_else(|| "No due date".into())),
+            from: Some(
+                before
+                    .due
+                    .map(model::format_day)
+                    .unwrap_or_else(|| "No due date".into()),
+            ),
+            to: Some(
+                after
+                    .due
+                    .map(model::format_day)
+                    .unwrap_or_else(|| "No due date".into()),
+            ),
         });
     }
     if after.estimate != before.estimate {
@@ -603,8 +631,18 @@ fn record_events(store: &mut Store, number: u32, before: &Issue, day: i64, actor
             kind: model::IssueEventKind::Estimate,
             actor: actor.to_string(),
             day,
-            from: Some(before.estimate.map(|e| e.to_string()).unwrap_or_else(|| "No estimate".into())),
-            to: Some(after.estimate.map(|e| e.to_string()).unwrap_or_else(|| "No estimate".into())),
+            from: Some(
+                before
+                    .estimate
+                    .map(|e| e.to_string())
+                    .unwrap_or_else(|| "No estimate".into()),
+            ),
+            to: Some(
+                after
+                    .estimate
+                    .map(|e| e.to_string())
+                    .unwrap_or_else(|| "No estimate".into()),
+            ),
         });
     }
     if after.cycle != before.cycle {
@@ -630,8 +668,16 @@ fn record_events(store: &mut Store, number: u32, before: &Issue, day: i64, actor
             kind: model::IssueEventKind::Labels,
             actor: actor.to_string(),
             day,
-            from: Some(if before.labels.is_empty() { "No labels".into() } else { before.labels.join(", ") }),
-            to: Some(if after.labels.is_empty() { "No labels".into() } else { after.labels.join(", ") }),
+            from: Some(if before.labels.is_empty() {
+                "No labels".into()
+            } else {
+                before.labels.join(", ")
+            }),
+            to: Some(if after.labels.is_empty() {
+                "No labels".into()
+            } else {
+                after.labels.join(", ")
+            }),
         });
     }
     if !events.is_empty() {
@@ -656,11 +702,7 @@ fn apply_patch_to(store: &mut Store, number: u32, mut patch: IssuePatch, actor: 
             model::NotificationKind::StatusChange,
             number,
             actor,
-            format!(
-                "from {} to {}",
-                before.status.label(),
-                after.status.label()
-            ),
+            format!("from {} to {}", before.status.label(), after.status.label()),
             day,
             &after.subscribers,
         );
@@ -866,10 +908,7 @@ pub fn apply(store: &mut Store, ui: &mut UiState, command: Command) {
                 );
             }
         }
-        Command::SetIssueSubscribed {
-            number,
-            subscribed,
-        } => {
+        Command::SetIssueSubscribed { number, subscribed } => {
             if let Some(i) = store.issue_index(number) {
                 let subs = &mut store.issues[i].subscribers;
                 subs.retain(|s| s != &me);
@@ -883,7 +922,7 @@ pub fn apply(store: &mut Store, ui: &mut UiState, command: Command) {
             if favourite
                 && store
                     .issue_index(number)
-                    .map_or(false, |i| !store.issues[i].deleted)
+                    .is_some_and(|i| !store.issues[i].deleted)
             {
                 store.favourites.push(number);
             }

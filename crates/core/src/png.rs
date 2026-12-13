@@ -6,7 +6,11 @@ fn crc32(data: &[u8]) -> u32 {
     for (i, slot) in table.iter_mut().enumerate() {
         let mut c = i as u32;
         for _ in 0..8 {
-            c = if c & 1 != 0 { 0xEDB8_8320 ^ (c >> 1) } else { c >> 1 };
+            c = if c & 1 != 0 {
+                0xEDB8_8320 ^ (c >> 1)
+            } else {
+                c >> 1
+            };
         }
         *slot = c;
     }
@@ -46,10 +50,7 @@ pub fn encode_rgba(width: u32, height: u32, rgba: &[u8]) -> Vec<u8> {
 
     // zlib stream: 2-byte header, deflate body, adler32 trailer.
     let mut zlib = vec![0x78u8, 0x01];
-    let mut enc = flate2::write::ZlibEncoder::new(
-        Vec::new(),
-        flate2::Compression::new(6),
-    );
+    let mut enc = flate2::write::ZlibEncoder::new(Vec::new(), flate2::Compression::new(6));
     use std::io::Write;
     enc.write_all(&raw).expect("compress screenshot");
     let body = enc.finish().expect("finish screenshot stream");
@@ -70,7 +71,12 @@ pub fn encode_rgba(width: u32, height: u32, rgba: &[u8]) -> Vec<u8> {
     out
 }
 
-pub fn write_rgba(path: &std::path::Path, width: u32, height: u32, rgba: &[u8]) -> std::io::Result<()> {
+pub fn write_rgba(
+    path: &std::path::Path,
+    width: u32,
+    height: u32,
+    rgba: &[u8],
+) -> std::io::Result<()> {
     if let Some(parent) = path.parent() {
         if !parent.as_os_str().is_empty() {
             std::fs::create_dir_all(parent)?;
