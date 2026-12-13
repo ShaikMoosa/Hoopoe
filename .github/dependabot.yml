@@ -19,3 +19,17 @@ updates:
     schedule:
       interval: weekly
     open-pull-requests-limit: 5
+    # Vite, its React plugin and the compiler are upgraded together: the plugin
+    # declares a peer range on Vite, so separate PRs can never install.
+    groups:
+      front-end-toolchain:
+        patterns:
+          - vite
+          - "@vitejs/plugin-react"
+          - typescript
+      react:
+        patterns:
+          - react
+          - react-dom
+          - "@types/react"
+          - "@types/react-dom"
