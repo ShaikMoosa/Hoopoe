@@ -705,10 +705,17 @@
 }
 
 .row-fold {
+  position: absolute;
+  top: 50%;
+  transform: translateY(-50%);
   display: flex;
   align-items: center;
-  margin-right: 4px;
   padding: 0;
   border: 0;
   background: transparent;
+  opacity: 0;
+}
+
+.row:hover .row-fold {
+  opacity: 1;
 }

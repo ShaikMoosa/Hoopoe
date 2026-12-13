@@ -1,4 +1,5 @@
 import { useMemo, useState } from "react";
+import { useApp } from "../store";
 import { ShellFrame } from "./Shell";
 import { IconSearch } from "./Icons";
 import "../styles/settings.css";
@@ -91,14 +92,182 @@ export function SettingsScreen({
       <div className="set-page">
         <h1>{current.label}</h1>
         <p className="set-blurb">{current.blurb}</p>
-        <section className="set-card">
-          <h2>Complete setup</h2>
-          <p>
-            This page is part of the settings shell. Its controls arrive with the settings pages
-            that follow.
-          </p>
-        </section>
+        <SettingsBody page={current} />
       </div>
     </ShellFrame>
   );
+}
+
+const SWATCHES: [number, number, number][] = [
+  [255, 91, 99],
+  [248, 154, 67],
+  [242, 201, 76],
+  [73, 179, 130],
+  [49, 182, 201],
+  [92, 106, 211],
+  [182, 134, 255],
+  [232, 82, 152],
+  [148, 163, 182],
+];
+
+function Empty({ what }: { what: string }) {
+  return (
+    <section className="set-card">
+      <h2>Nothing here yet</h2>
+      <p>{what}</p>
+    </section>
+  );
+}
+
+/** What each settings page shows. Pages whose data the workspace does not
+ *  carry yet say so instead of drawing controls that would do nothing. */
+function SettingsBody({ page: current }: { page: SettingsPage }) {
+  const page = current.id;
+  const snap = useApp((s) => s.snap)!;
+  const run = useApp((s) => s.run);
+  const { store } = snap;
+  const [name, setName] = useState("");
+  const [rgb, setRgb] = useState<[number, number, number]>(SWATCHES[5]);
+
+  switch (page) {
+    case "overview": {
+      const setup = [
+        { label: "Labels", done: store.labels.length > 0, count: store.labels.length },
+        { label: "Projects", done: store.projects.length > 0, count: store.projects.length },
+        { label: "Cycles", done: store.cycles.length > 0, count: store.cycles.length },
+        { label: "Saved views", done: store.views.length > 0, count: store.views.length },
+        { label: "Members", done: store.members.length > 1, count: store.members.length },
+      ];
+      const open = store.issues.filter((i) => i.status !== "Done" && i.status !== "Canceled").length;
+      return (
+        <>
+          <section className="set-card">
+            <h2>{store.workspace}</h2>
+            <p>
+              {store.issues.length} issues, {open} of them open · {store.projects.length} projects ·{" "}
+              {store.teams.length} team{store.teams.length === 1 ? "" : "s"}
+            </p>
+          </section>
+          <section className="set-card">
+            <h2>Complete setup</h2>
+            <ul className="set-setup">
+              {setup.map((s) => (
+                <li key={s.label} className={s.done ? "done" : ""}>
+                  <span className="set-setup-mark">{s.done ? "✓" : "○"}</span>
+                  <span className="set-setup-label">{s.label}</span>
+                  <span className="set-setup-count">{s.count}</span>
+                </li>
+              ))}
+            </ul>
+          </section>
+        </>
+      );
+    }
+    case "issue-labels": {
+      const used = (label: string) =>
+        store.issues.filter((i) => i.labels.includes(label)).length;
+      return (
+        <section className="set-card">
+          <h2>Issue labels</h2>
+          <div className="set-create">
+            <input
+              value={name}
+              placeholder="Label name"
+              onChange={(e) => setName(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter" && name.trim()) {
+                  void run({ type: "AddLabel", name: name.trim(), rgb });
+                  setName("");
+                }
+              }}
+            />
+            <span className="set-swatches">
+              {SWATCHES.map((s) => (
+                <button
+                  key={s.join(",")}
+                  className={s.join() === rgb.join() ? "set-swatch on" : "set-swatch"}
+                  style={{ background: `rgb(${s.join(",")})` }}
+                  aria-label={`Colour ${s.join(",")}`}
+                  onClick={() => setRgb(s)}
+                />
+              ))}
+            </span>
+            <button
+              className="btn-primary"
+              disabled={!name.trim()}
+              onClick={() => {
+                void run({ type: "AddLabel", name: name.trim(), rgb });
+                setName("");
+              }}
+            >
+              Create label
+            </button>
+          </div>
+          <ul className="set-rows">
+            {store.labels.map((l) => (
+              <li key={l.name}>
+                <i className="chip-dot" style={{ background: `rgb(${l.rgb.join(",")})` }} />
+                <span className="set-row-name">{l.name}</span>
+                <span className="set-row-count">{used(l.name)}</span>
+                <button
+                  className="set-row-remove"
+                  title={`Delete ${l.name}`}
+                  onClick={() => void run({ type: "DeleteLabel", name: l.name })}
+                >
+                  Delete
+                </button>
+              </li>
+            ))}
+            {store.labels.length === 0 ? <li className="set-row-empty">No labels yet</li> : null}
+          </ul>
+        </section>
+      );
+    }
+    case "project-statuses": {
+      const statuses = ["Backlog", "Planned", "InProgress", "Completed", "Canceled"];
+      return (
+        <section className="set-card">
+          <h2>Project statuses</h2>
+          <ul className="set-rows">
+            {statuses.map((s) => (
+              <li key={s}>
+                <span className="set-row-name">{s}</span>
+                <span className="set-row-count">
+                  {store.projects.filter((p) => p.status === s).length}
+                </span>
+              </li>
+            ))}
+          </ul>
+        </section>
+      );
+    }
+    case "project-updates": {
+      const updates = store.projects.flatMap((p) =>
+        p.updates.map((u) => ({ project: p.name, ...u })),
+      );
+      return (
+        <section className="set-card">
+          <h2>Project updates</h2>
+          <ul className="set-rows">
+            {updates.map((u, i) => (
+              <li key={i}>
+                <span className="set-row-name">{u.project}</span>
+                <span className="set-row-body">{u.body}</span>
+                <span className="set-row-count">{u.author}</span>
+              </li>
+            ))}
+            {updates.length === 0 ? (
+              <li className="set-row-empty">No project updates yet</li>
+            ) : null}
+          </ul>
+        </section>
+      );
+    }
+    default:
+      return (
+        <Empty
+          what={`No ${current.label.toLowerCase()} yet. This page lists ${current.blurb.toLowerCase()} once the workspace has them.`}
+        />
+      );
+  }
 }
