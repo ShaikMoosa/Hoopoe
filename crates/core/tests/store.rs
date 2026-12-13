@@ -100,6 +100,7 @@ fn creating_an_issue_takes_the_next_number() {
             comments: Vec::new(),
             parent: None,
             cycle: None,
+            milestone: None,
             team: s.teams[0].name.clone(),
             creator: s.me.clone(),
             links: Vec::new(),

@@ -295,21 +295,191 @@
   color: #a39997;
 }
 
-.prop {
+.rail-row-wrap {
+  position: relative;
+}
+
+.rail-row {
   height: 32px;
   display: flex;
   align-items: center;
   gap: 10px;
+  padding: 0;
+  border: 0;
+  background: transparent;
   font-size: 13px;
   color: #eaebf0;
+  text-align: left;
 }
 
-.prop .dim {
+.rail-row span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.rail-row.dim {
   color: #8a8f98;
+}
+
+.rail-row.on {
+  color: #fff;
+}
+
+.rail-add {
+  width: 22px;
+  height: 22px;
+  margin-top: 2px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+}
+
+.rail-add:hover {
+  background: #262628;
+}
+
+.rail-menu {
+  position: absolute;
+  top: 100%;
+  left: 0;
+  z-index: 30;
+  min-width: 200px;
+  padding: 4px;
+  border-radius: 8px;
+  border: 1px solid #2a2a2c;
+  background: #1c1c1e;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.5);
+  display: flex;
+  flex-direction: column;
+}
+
+.rail-menu.wide {
+  width: 236px;
+}
+
+.rail-option {
+  height: 28px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+  color: #e6e6e6;
+  font-size: 13px;
+  text-align: left;
+  white-space: nowrap;
+}
+
+.rail-option:hover {
+  background: #262628;
+}
+
+.rail-option.on {
+  color: #fff;
+}
+
+.rail-check {
+  margin-left: auto;
+  display: flex;
+}
+
+.cal {
+  margin-top: 4px;
+  border-top: 1px solid #2a2a2c;
+  padding-top: 4px;
+}
+
+.cal-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 2px 4px;
+}
+
+.cal-title {
+  font-size: 12px;
+  font-weight: 500;
+  color: #e6e6e6;
+}
+
+.cal-nav {
+  width: 22px;
+  height: 22px;
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+  color: #8a8f98;
+  font-size: 14px;
+  line-height: 1;
+}
+
+.cal-nav:hover {
+  background: #262628;
+}
+
+.cal-grid {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  gap: 2px;
+  padding: 4px;
+}
+
+.cal-dow {
+  text-align: center;
+  font-size: 10px;
+  color: #6b6b6b;
+}
+
+.cal-day {
+  height: 26px;
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+  color: #d6d6d6;
+  font-size: 12px;
+}
+
+.cal-day:hover {
+  background: #262628;
+}
+
+.cal-day.today {
+  color: #fff;
+  box-shadow: inset 0 0 0 1px #3a3a3c;
+}
+
+.cal-day.sel {
+  background: #5e6ad2;
+  color: #fff;
+}
+
+.cal-blank {
+  height: 26px;
 }
 
 .rail-chips {
   display: flex;
   align-items: center;
   gap: 8px;
+}
+
+.rail-chip-add {
+  width: 22px;
+  height: 22px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+}
+
+.rail-chip-add:hover {
+  background: #262628;
 }

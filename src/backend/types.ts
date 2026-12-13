@@ -60,6 +60,7 @@ export interface Issue {
   comments: Comment[];
   parent: number | null;
   cycle: string | null;
+  milestone: string | null;
   team: string;
   creator: string;
   links: IssueLink[];
