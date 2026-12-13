@@ -763,3 +763,151 @@ fn a_click_without_moving_never_moves_a_card() {
         .status;
     assert_eq!(status.label(), "In Progress", "a plain click only opens the issue");
 }
+
+// ---------------- sub-issues ----------------
+
+#[test]
+fn the_panel_lists_the_sub_issues_of_the_open_issue() {
+    let h = window();
+    assert!(h.has("sub:130"), "the first sub-issue is listed");
+    assert!(h.has("sub:131"), "the second sub-issue is listed");
+    assert!(h.has("sub-field"), "there is a field to add another");
+}
+
+#[test]
+fn clicking_a_sub_issue_opens_it() {
+    let mut h = window();
+    h.click("sub:130");
+    assert_eq!(h.app.selected(), Some(130), "the sub-issue opened in the panel");
+    let kid = h
+        .app
+        .store()
+        .issues
+        .iter()
+        .find(|i| i.number == 130)
+        .unwrap();
+    assert_eq!(kid.parent, Some(101), "and it still names its parent");
+}
+
+#[test]
+fn typing_in_the_sub_issue_field_files_a_child() {
+    let mut h = window();
+    let before = h.app.store().issues.len();
+    h.click("sub-field");
+    h.type_text("Check the fallback glyphs");
+    h.press(Key::Enter);
+    assert_eq!(
+        h.app.store().issues.len(),
+        before + 1,
+        "one more issue in the workspace"
+    );
+    let kid = h
+        .app
+        .store()
+        .issues
+        .iter()
+        .find(|i| i.title == "Check the fallback glyphs")
+        .expect("the new sub-issue exists");
+    assert_eq!(kid.parent, Some(101), "it hangs under the open issue");
+}
+
+#[test]
+fn deleting_a_parent_takes_its_sub_issues_with_it() {
+    let mut h = window();
+    let before = h.app.store().issues.len();
+    h.click("row:101");
+    h.click("detail-delete");
+    h.click("confirm-delete");
+    let after = h.app.store().issues.len();
+    assert_eq!(after, before - 3, "the issue and its two children went");
+    assert!(
+        h.app.store().issues.iter().all(|i| i.number != 130),
+        "no orphan is left behind"
+    );
+}
+
+// ---------------- several issues at once ----------------
+
+#[test]
+fn ctrl_click_picks_several_issues_and_the_toolbar_appears() {
+    let mut h = window();
+    h.click("row:101");
+    assert!(
+        !h.has("bulk-status"),
+        "the set toolbar is hidden with one issue open"
+    );
+    h.ctrl_click("row:102");
+    assert_eq!(h.app.picked_issues().len(), 2, "two issues are picked");
+    assert!(h.has("bulk-status"), "the set toolbar appeared");
+}
+
+#[test]
+fn a_bulk_status_change_moves_every_picked_issue() {
+    let mut h = window();
+    h.click("row:101");
+    h.ctrl_click("row:102");
+    h.click("bulk-status");
+    h.click_menu("Done");
+    let done = |h: &Harness, n: u32| {
+        h.app
+            .store()
+            .issues
+            .iter()
+            .find(|i| i.number == n)
+            .unwrap()
+            .status
+            .label()
+            == "Done"
+    };
+    assert!(done(&h, 101), "the open issue moved");
+    assert!(done(&h, 102), "and so did the picked one");
+}
+
+#[test]
+fn clearing_the_set_leaves_the_open_issue_alone() {
+    let mut h = window();
+    h.click("row:101");
+    h.ctrl_click("row:102");
+    h.click("bulk-clear");
+    assert_eq!(h.app.picked_issues().len(), 1, "only the open issue is left");
+    assert!(!h.has("bulk-status"), "the set toolbar went away again");
+}
+
+// ---------------- cycles ----------------
+
+#[test]
+fn a_cycle_in_the_sidebar_narrows_the_list_to_that_time_box() {
+    let mut h = window();
+    h.click("cycle:Cycle 12");
+    assert_eq!(h.app.filter_title(), "Cycle 12");
+    let all_in_cycle = h
+        .app
+        .store()
+        .issues
+        .iter()
+        .filter(|i| i.cycle.as_deref() == Some("Cycle 12"))
+        .count();
+    assert!(all_in_cycle > 0, "the cycle holds issues");
+    assert!(
+        h.has(&format!("row:101")),
+        "a committed issue is listed under its cycle"
+    );
+}
+
+#[test]
+fn the_cycle_menu_moves_an_issue_between_cycles() {
+    let mut h = window();
+    h.click("row:101");
+    h.click("prop-cycle");
+    h.click_menu("Cycle 13");
+    let cycle = h
+        .app
+        .store()
+        .issues
+        .iter()
+        .find(|i| i.number == 101)
+        .unwrap()
+        .cycle
+        .clone();
+    assert_eq!(cycle.as_deref(), Some("Cycle 13"), "the issue moved");
+}

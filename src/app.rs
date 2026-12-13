@@ -62,6 +62,8 @@ struct Filter {
     label: Option<String>,
     assignee: Option<String>,
     statuses: Vec<Status>,
+    /// A cycle narrows the list to what was committed to that time box.
+    cycle: Option<String>,
     title: String,
     empty_note: Option<String>,
     /// The inbox is a feed of comments, not a filtered list of issues.
@@ -85,6 +87,12 @@ enum Target {
     Labels(u32),
     Due(u32),
     Estimate(u32),
+    Cycle(u32),
+    /// Bulk menus act on every issue in the multi selection.
+    BulkStatus,
+    BulkPriority,
+    BulkAssignee,
+    BulkCycle,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -94,6 +102,7 @@ enum MenuKind {
     FilterLabel,
     FilterStatus,
     FilterAssignee,
+    FilterCycle,
     Workspace,
 }
 
@@ -109,6 +118,7 @@ enum MakeKind {
     Project,
     Label,
     View,
+    Cycle,
 }
 
 #[derive(Clone)]
@@ -139,6 +149,8 @@ struct NewIssue {
     title: String,
     description: String,
     project: usize,
+    /// Set when the dialog is making a sub-issue rather than a top level one.
+    parent: Option<u32>,
     status: Status,
     priority: Priority,
     assignee: Option<String>,
@@ -165,12 +177,20 @@ pub struct Hoopoe {
     board_cols: Vec<(BoardTarget, Rect)>,
     filter: Filter,
     selected: Option<u32>,
+    /// Extra issues picked with Ctrl or Shift, so a few can be changed at once.
+    multi: Vec<u32>,
+    /// The last row clicked, so Shift can pick a run of rows from it.
+    anchor: Option<u32>,
+    /// The draft in the detail panel's "add a sub-issue" field.
+    sub_draft: String,
     search: String,
     search_focus: bool,
     /// The draft in the detail panel's comment box. Kept apart from `search`
     /// so typing a comment never filters the list behind it.
     comment: String,
     collapsed: HashSet<String>,
+    /// Parents whose sub-issues are folded away in the list.
+    collapsed_kids: HashSet<u32>,
     show_completed: bool,
     create: Option<NewIssue>,
     make: Option<Make>,
@@ -224,10 +244,14 @@ impl Hoopoe {
                 ..Default::default()
             },
             selected,
+            multi: Vec::new(),
+            anchor: None,
+            sub_draft: String::new(),
             search: String::new(),
             search_focus: false,
             comment: String::new(),
             collapsed: HashSet::new(),
+            collapsed_kids: HashSet::new(),
             show_completed: true,
             create: None,
             make: None,
@@ -331,6 +355,16 @@ impl Hoopoe {
         &self.store
     }
 
+    /// The issues picked with Ctrl or Shift as well as the open one.
+    pub fn picked_issues(&self) -> Vec<u32> {
+        self.picked()
+    }
+
+    /// The draft in the sub-issue field, so a test can see it took the text.
+    pub fn sub_draft(&self) -> &str {
+        &self.sub_draft
+    }
+
     pub fn filter_title(&self) -> &str {
         &self.filter.title
     }
@@ -370,10 +404,14 @@ impl Hoopoe {
                 ..Default::default()
             },
             selected,
+            multi: Vec::new(),
+            anchor: selected,
+            sub_draft: String::new(),
             search: String::new(),
             search_focus: false,
             comment: String::new(),
             collapsed: HashSet::new(),
+            collapsed_kids: HashSet::new(),
             show_completed: true,
             create: None,
             make: None,
@@ -434,6 +472,7 @@ impl Hoopoe {
                         title: "Audit the metrics table".into(),
                         description: String::new(),
                         project: 0,
+                        parent: None,
                         status: Status::Todo,
                         priority: Priority::Medium,
                         assignee: Some(app.store.me.clone()),
@@ -554,6 +593,11 @@ impl Hoopoe {
         if !self.filter.statuses.is_empty() && !self.filter.statuses.contains(&issue.status) {
             return false;
         }
+        if let Some(c) = &self.filter.cycle {
+            if issue.cycle.as_deref() != Some(c.as_str()) {
+                return false;
+            }
+        }
         let q = self.search.trim().to_lowercase();
         if !q.is_empty() {
             let key = issue.key(&self.prefix_for(&issue.project));
@@ -571,6 +615,26 @@ impl Hoopoe {
             }
         }
         true
+    }
+
+    /// How deep an issue sits: zero for a top level issue, one for a
+    /// sub-issue, two for a sub-sub-issue.
+    fn depth_of(&self, issue: &Issue) -> usize {
+        let mut depth = 0;
+        let mut cur = issue.parent;
+        while let Some(n) = cur {
+            depth += 1;
+            if depth > 8 {
+                break;
+            }
+            cur = self
+                .store
+                .issues
+                .iter()
+                .find(|i| i.number == n)
+                .and_then(|i| i.parent);
+        }
+        depth
     }
 
     fn prefix_for(&self, project: &str) -> String {
@@ -665,29 +729,62 @@ impl Hoopoe {
     }
 
     fn groups(&self, list: &[Issue]) -> Vec<(String, Option<Status>, Vec<Issue>)> {
+        // A folded parent hides the issues under it, the way a nested list
+        // folds: the run is hidden at any depth, not only the direct children.
+        let hidden = |issue: &Issue| {
+            let mut cur = issue.parent;
+            let mut guard = 0;
+            while let Some(n) = cur {
+                if self.collapsed_kids.contains(&n) {
+                    return true;
+                }
+                cur = self.store.issues.iter().find(|i| i.number == n).and_then(|i| i.parent);
+                guard += 1;
+                if guard > 8 {
+                    break;
+                }
+            }
+            false
+        };
         let mut out: Vec<(String, Option<Status>, Vec<Issue>)> = Vec::new();
         match self.group {
             GroupBy::Status => {
                 let mut ordered = Status::ALL;
                 ordered.sort_by_key(|s| s.order());
                 for s in ordered {
-                    let items: Vec<Issue> = list.iter().filter(|i| i.status == s).cloned().collect();
+                    let items: Vec<Issue> = list
+                        .iter()
+                        .filter(|i| i.status == s && !hidden(i))
+                        .cloned()
+                        .collect();
                     out.push((s.label().to_string(), Some(s), items));
                 }
             }
             GroupBy::Priority => {
                 for p in Priority::ALL {
-                    let items: Vec<Issue> = list.iter().filter(|i| i.priority == p).cloned().collect();
+                    let items: Vec<Issue> = list
+                        .iter()
+                        .filter(|i| i.priority == p && !hidden(i))
+                        .cloned()
+                        .collect();
                     out.push((p.label().to_string(), None, items));
                 }
             }
             GroupBy::Project => {
                 for p in &self.store.projects {
-                    let items: Vec<Issue> = list.iter().filter(|i| i.project == p.name).cloned().collect();
+                    let items: Vec<Issue> = list
+                        .iter()
+                        .filter(|i| i.project == p.name && !hidden(i))
+                        .cloned()
+                        .collect();
                     out.push((p.name.clone(), None, items));
                 }
             }
-            GroupBy::None => out.push(("All issues".into(), None, list.to_vec())),
+            GroupBy::None => out.push((
+                "All issues".into(),
+                None,
+                list.iter().filter(|i| !hidden(i)).cloned().collect(),
+            )),
         }
         out
     }
@@ -720,6 +817,8 @@ impl Hoopoe {
             created: today,
             updated: today,
             comments: Vec::new(),
+            parent: draft.parent,
+            cycle: None,
         };
         self.store.issues.insert(0, issue);
         self.selected = Some(number);
@@ -744,6 +843,7 @@ impl Hoopoe {
             title: String::new(),
             description: String::new(),
             project,
+            parent: None,
             status: Status::Todo,
             priority: Priority::None,
             assignee: Some(self.store.me.clone()),
@@ -758,6 +858,7 @@ impl Hoopoe {
             MakeKind::Project => self.store.projects.len() % SWATCHES.len(),
             MakeKind::Label => self.store.labels.len() % SWATCHES.len(),
             MakeKind::View => 0,
+            MakeKind::Cycle => 0,
         };
         self.make = Some(Make {
             kind,
@@ -813,17 +914,43 @@ impl Hoopoe {
                     false
                 }
             }
+            MakeKind::Cycle => {
+                let today = model::today_days();
+                if self.store.add_cycle(&draft.name, today, today + 13) {
+                    let name = draft.name.trim().to_string();
+                    self.make = None;
+                    self.filter = Filter {
+                        title: name.clone(),
+                        cycle: Some(name),
+                        ..Default::default()
+                    };
+                    self.scope = Scope::All;
+                    self.selected = None;
+                    self.dirty = true;
+                    self.toast = Some(("Cycle started".into(), 0.0));
+                    true
+                } else {
+                    false
+                }
+            }
         }
     }
 
     /// Deletes the issue the person confirmed, and clears the selection.
     fn delete_issue(&mut self, number: u32) {
-        if self.store.remove_issue(number) {
+        let gone = self.store.remove_issue_tree(number);
+        if gone > 0 {
             if self.selected == Some(number) {
                 self.selected = None;
             }
+            self.multi.retain(|n| self.store.issue_index(*n).is_some());
             self.dirty = true;
-            self.toast = Some(("Issue deleted".into(), 0.0));
+            let note = if gone > 1 {
+                format!("Issue and {} sub-issues deleted", gone - 1)
+            } else {
+                "Issue deleted".into()
+            };
+            self.toast = Some((note, 0.0));
         }
         self.confirm_delete = None;
     }
@@ -831,10 +958,10 @@ impl Hoopoe {
     // ---------------- ui: top bar ----------------
 
     fn top_bar(&mut self, ui: &mut Ui) {
-        let h = 44.0;
+        let h = 40.0;
         let rect = Rect::from_min_size(ui.min_rect().min, vec2(ui.available_width(), h));
         let p = ui.painter();
-        p.rect_filled(rect, CornerRadius::ZERO, Color32::from_rgb(13, 13, 15));
+        p.rect_filled(rect, CornerRadius::ZERO, Color32::from_rgb(11, 12, 14));
         p.line_segment(
             [pos2(rect.min.x, rect.max.y - 0.5), pos2(rect.max.x, rect.max.y - 0.5)],
             Stroke::new(1.0_f32, BORDER_SOFT),
@@ -842,35 +969,35 @@ impl Hoopoe {
 
         let mut child = ui.new_child(
             egui::UiBuilder::new()
-                .max_rect(rect.shrink2(vec2(10.0, 0.0)))
+                .max_rect(rect.shrink2(vec2(12.0, 0.0)))
                 .layout(Layout::left_to_right(Align::Center)),
         );
         child.set_height(h);
 
         // workspace mark
-        let (mark_rect, _) = child.allocate_exact_size(vec2(20.0, 20.0), Sense::hover());
+        let (mark_rect, _) = child.allocate_exact_size(vec2(18.0, 18.0), Sense::hover());
         child.painter().rect_filled(
             mark_rect,
-            CornerRadius::same(5),
-            Color32::from_rgb(124, 107, 245),
+            CornerRadius::same(4),
+            Color32::from_rgb(104, 92, 226),
         );
         child.painter().text(
             mark_rect.center(),
             Align2::CENTER_CENTER,
             "K",
-            FontId::proportional(12.0),
+            FontId::proportional(11.0),
             Color32::WHITE,
         );
-        child.add_space(2.0);
+        child.add_space(6.0);
 
         let ws = child.add(
-            egui::Label::new(RichText::new(self.store.workspace.clone()).size(13.0).color(TEXT))
+            egui::Label::new(RichText::new(self.store.workspace.clone()).size(12.5).color(TEXT))
                 .selectable(false)
                 .sense(Sense::click()),
         );
         let ws = ws.interact(Sense::click());
         self.remember("workspace", ws.rect);
-        icons::chevron(&mut child, false, 14.0);
+        icons::chevron(&mut child, false, 12.0);
         if ws.hovered() {
             child.painter().rect_filled(
                 Rect::from_center_size(ws.rect.center(), ws.rect.size() + vec2(8.0, 4.0)),
@@ -887,13 +1014,13 @@ impl Hoopoe {
             });
         }
 
-        child.add_space(6.0);
+        child.add_space(7.0);
         let sep = Rect::from_center_size(
             pos2(child.cursor().min.x, rect.center().y),
-            vec2(1.0, 16.0),
+            vec2(1.0, 14.0),
         );
         child.painter().rect_filled(sep, CornerRadius::ZERO, BORDER);
-        child.add_space(10.0);
+        child.add_space(9.0);
 
         // breadcrumb: the project being shown, or the view's own name
         let crumb_color = TEXT_DIM;
@@ -911,7 +1038,7 @@ impl Hoopoe {
             })
             .unwrap_or_else(|| "Workspace".into());
         let c1 = child.add(
-            egui::Label::new(RichText::new(crumb).size(13.0).color(crumb_color))
+            egui::Label::new(RichText::new(crumb).size(12.5).color(crumb_color))
                 .selectable(false)
                 .sense(Sense::click()),
         );
@@ -931,16 +1058,11 @@ impl Hoopoe {
             };
             self.scope = Scope::All;
         }
-        child.painter().text(
-            pos2(child.cursor().min.x + 6.0, rect.center().y),
-            Align2::CENTER_CENTER,
-            "›",
-            FontId::proportional(13.0),
-            TEXT_FAINT,
-        );
-        child.add_space(16.0);
+        child.add_space(3.0);
+        icons::chevron(&mut child, false, 12.0);
+        child.add_space(3.0);
         child.add(
-            egui::Label::new(RichText::new("Issues").size(13.0).color(TEXT)).selectable(false),
+            egui::Label::new(RichText::new("Issues").size(12.5).color(TEXT)).selectable(false),
         );
 
         // right side
@@ -1206,6 +1328,98 @@ impl Hoopoe {
         ui.horizontal(|ui| {
             ui.add_space(14.0);
             ui.add(
+                egui::Label::new(RichText::new("Cycles").size(11.0).color(TEXT_FAINT))
+                    .selectable(false),
+            );
+            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                ui.add_space(12.0);
+                let r = self.small_plus(ui);
+                self.remember("new-cycle", r.rect);
+                if r.clicked() {
+                    self.open_make(MakeKind::Cycle);
+                }
+            });
+        });
+        ui.add_space(2.0);
+        let cycles = self.store.cycles.clone();
+        for cycle in &cycles {
+            let active = self.filter.cycle.as_deref() == Some(cycle.name.as_str());
+            let count = self
+                .store
+                .issues
+                .iter()
+                .filter(|i| i.cycle.as_deref() == Some(cycle.name.as_str()))
+                .count();
+            let resp = self.sidebar_row(
+                ui,
+                IconKind::Cycle(cycle.closed),
+                &cycle.name,
+                Some(count),
+                active,
+                8.0,
+            );
+            self.remember(&format!("cycle:{}", cycle.name), resp.rect);
+            let resp = resp.on_hover_text(format!(
+                "{} – {} · {}",
+                model::format_day(cycle.start),
+                model::format_day(cycle.end),
+                cycle.status_label()
+            ));
+            if resp.clicked() {
+                self.filter = Filter {
+                    title: cycle.name.clone(),
+                    cycle: Some(cycle.name.clone()),
+                    ..Default::default()
+                };
+                self.scope = Scope::All;
+                self.selected = None;
+            }
+            resp.context_menu(|ui| {
+                menu_header(ui, &cycle.name);
+                ui.add(
+                    egui::Label::new(
+                        RichText::new(format!(
+                            "{} – {} · {}",
+                            model::format_day(cycle.start),
+                            model::format_day(cycle.end),
+                            cycle.status_label()
+                        ))
+                        .size(10.5)
+                        .color(TEXT_FAINT),
+                    )
+                    .selectable(false),
+                );
+                ui.add_space(3.0);
+                if menu_item(ui, "Open cycle", false, None).clicked() {
+                    self.filter = Filter {
+                        title: cycle.name.clone(),
+                        cycle: Some(cycle.name.clone()),
+                        ..Default::default()
+                    };
+                    self.scope = Scope::All;
+                    self.selected = None;
+                    ui.close_menu();
+                }
+                if menu_item(ui, "Delete cycle", false, None).clicked() {
+                    if self.store.remove_cycle(&cycle.name) {
+                        if self.filter.cycle.as_deref() == Some(cycle.name.as_str()) {
+                            self.filter = Filter {
+                                title: "All issues".into(),
+                                ..Default::default()
+                            };
+                        }
+                        self.dirty = true;
+                        self.toast = Some(("Cycle deleted".into(), 0.0));
+                    }
+                    ui.close_menu();
+                }
+            });
+        }
+
+        ui.add_space(14.0);
+        ui.horizontal(|ui| {
+            ui.add_space(14.0);
+            ui.add(
                 egui::Label::new(RichText::new("Labels").size(11.0).color(TEXT_FAINT))
                     .selectable(false),
             );
@@ -1308,20 +1522,20 @@ impl Hoopoe {
         active: bool,
         indent: f32,
     ) -> egui::Response {
-        let height = 28.0;
+        let height = 27.0;
         let width = ui.available_width();
         let (rect, resp) = ui.allocate_exact_size(vec2(width, height), Sense::click());
         let p = ui.painter();
         let inner = rect.shrink2(vec2(8.0 + indent, 0.0));
         if active {
-            p.rect_filled(inner, CornerRadius::same(5), Color32::from_rgb(26, 26, 31));
+            p.rect_filled(inner, CornerRadius::same(4), BG_SELECTED);
         } else if resp.hovered() {
-            p.rect_filled(inner, CornerRadius::same(5), BG_HOVER);
+            p.rect_filled(inner, CornerRadius::same(4), BG_HOVER);
         }
 
         let icon_rect = Rect::from_center_size(
-            pos2(inner.min.x + 14.0, inner.center().y),
-            vec2(16.0, 16.0),
+            pos2(inner.min.x + 13.0, inner.center().y),
+            vec2(15.0, 15.0),
         );
         let mut icon_ui = ui.new_child(
             egui::UiBuilder::new()
@@ -1331,12 +1545,12 @@ impl Hoopoe {
         draw_icon(&mut icon_ui, icon);
 
         let text_color = if active { TEXT } else { TEXT_DIM };
-        let text_x = icon_rect.max.x + 9.0;
+        let text_x = icon_rect.max.x + 8.0;
         ui.painter().text(
             pos2(text_x, inner.center().y),
             Align2::LEFT_CENTER,
             label,
-            FontId::proportional(13.0),
+            FontId::proportional(12.5),
             text_color,
         );
         if let Some(c) = count {
@@ -1344,7 +1558,7 @@ impl Hoopoe {
                 pos2(inner.max.x - 8.0, inner.center().y),
                 Align2::RIGHT_CENTER,
                 c.to_string(),
-                FontId::proportional(11.5),
+                FontId::proportional(11.0),
                 TEXT_FAINT,
             );
         }
@@ -1364,35 +1578,136 @@ impl Hoopoe {
         resp
     }
 
+    /// Applies a click on a row: a plain click opens it and clears the set,
+    /// Ctrl toggles one in the set, Shift takes the run from the last click.
+    fn row_clicked(&mut self, hit: RowHit) {
+        let order: Vec<u32> = self.visible().iter().map(|i| i.number).collect();
+        if hit.shift {
+            let from = self.anchor.unwrap_or(hit.number);
+            let (a, b) = match (order.iter().position(|n| *n == from), order.iter().position(|n| *n == hit.number)) {
+                (Some(a), Some(b)) => (a.min(b), a.max(b)),
+                _ => (0, 0),
+            };
+            self.multi.clear();
+            for n in &order[a..=b.min(order.len().saturating_sub(1))] {
+                if Some(*n) != self.selected {
+                    self.multi.push(*n);
+                }
+            }
+            if !order.is_empty() {
+                self.selected = Some(order[a]);
+            }
+        } else if hit.toggle {
+            if self.selected == Some(hit.number) {
+                // Taking the open one out of the set: the next picked row
+                // becomes the one shown.
+                self.selected = self.multi.first().copied();
+                self.multi.retain(|n| Some(*n) != self.selected);
+            } else if let Some(pos) = self.multi.iter().position(|n| *n == hit.number) {
+                self.multi.remove(pos);
+            } else {
+                if let Some(sel) = self.selected {
+                    if !self.multi.contains(&sel) {
+                        self.multi.push(sel);
+                    }
+                }
+                self.multi.retain(|n| *n != hit.number);
+                self.selected = Some(hit.number);
+            }
+            self.anchor = Some(hit.number);
+        } else {
+            self.selected = Some(hit.number);
+            self.multi.clear();
+            self.anchor = Some(hit.number);
+        }
+        self.scroll_to_selected = false;
+    }
+
+    /// The bar that appears while several issues are picked.
+    fn selection_bar(&mut self, ui: &mut Ui, picked: usize) {
+        ui.horizontal(|ui| {
+            ui.add_space(16.0);
+            ui.add(
+                egui::Label::new(
+                    RichText::new(format!("{} selected", picked)).size(12.0).color(TEXT),
+                )
+                .selectable(false),
+            );
+            ui.add_space(8.0);
+            let anchor = ui.min_rect();
+            let mut wanted: Option<Target> = None;
+            let mut clear = false;
+            let r = self.button(ui, "Status", false);
+            self.remember("bulk-status", r.rect);
+            if r.clicked() {
+                wanted = Some(Target::BulkStatus);
+            }
+            let r = self.button(ui, "Priority", false);
+            self.remember("bulk-priority", r.rect);
+            if r.clicked() {
+                wanted = Some(Target::BulkPriority);
+            }
+            let r = self.button(ui, "Assignee", false);
+            self.remember("bulk-assignee", r.rect);
+            if r.clicked() {
+                wanted = Some(Target::BulkAssignee);
+            }
+            let r = self.button(ui, "Cycle", false);
+            self.remember("bulk-cycle", r.rect);
+            if r.clicked() {
+                wanted = Some(Target::BulkCycle);
+            }
+            let r = self.button(ui, "Clear", false);
+            self.remember("bulk-clear", r.rect);
+            if r.clicked() {
+                clear = true;
+            }
+            if clear {
+                self.multi.clear();
+            }
+            if let Some(target) = wanted {
+                self.menu_opened_frame = self.frame;
+                self.menu = Some(Menu {
+                    pos: pos2(anchor.min.x, anchor.max.y + 4.0),
+                    target: Some(target),
+                    kind: None,
+                });
+            }
+
+        });
+    }
+
     // ---------------- ui: buttons ----------------
 
     fn button(&mut self, ui: &mut Ui, text: &str, primary: bool) -> egui::Response {
-        let font = FontId::proportional(12.5);
+        let font = FontId::proportional(12.0);
         let galley = ui.painter().layout_no_wrap(text.to_owned(), font, TEXT);
-        let pad = vec2(10.0, 5.0);
+        let pad = vec2(9.0, 4.0);
         let (rect, resp) = ui.allocate_exact_size(galley.size() + pad * 2.0, Sense::click());
         let p = ui.painter();
         let bg = if primary {
             if resp.hovered() {
-                Color32::from_rgb(120, 106, 240)
+                ACCENT_HOVER
             } else {
-                Color32::from_rgb(104, 92, 226)
+                ACCENT
             }
         } else if resp.hovered() {
             BG_HOVER
         } else {
             BG_INPUT
         };
-        p.rect_filled(rect, CornerRadius::same(6), bg);
+        p.rect_filled(rect, CornerRadius::same(5), bg);
         if !primary {
             p.rect_stroke(
                 rect,
-                CornerRadius::same(6),
+                CornerRadius::same(5),
                 Stroke::new(1.0_f32, BORDER),
                 egui::StrokeKind::Inside,
             );
         }
-        p.galley(rect.min + pad, galley, Color32::WHITE);
+        let fg = if primary { Color32::WHITE } else { TEXT_DIM };
+        let fg = if resp.hovered() && !primary { TEXT } else { fg };
+        p.galley(rect.min + pad, galley, fg);
         resp
     }
 
@@ -1417,14 +1732,14 @@ impl Hoopoe {
         let list = self.visible();
 
         // header
-        ui.add_space(14.0);
+        ui.add_space(12.0);
         ui.horizontal(|ui| {
-            ui.add_space(18.0);
+            ui.add_space(16.0);
             let title = self.filter.title.clone();
             ui.add(
-                egui::Label::new(RichText::new(title).size(17.0).color(TEXT)).selectable(false),
+                egui::Label::new(RichText::new(title).size(15.0).color(TEXT)).selectable(false),
             );
-            ui.add_space(2.0);
+            ui.add_space(3.0);
             let n = if self.filter.inbox {
                 self.store.activity().len()
             } else {
@@ -1434,7 +1749,7 @@ impl Hoopoe {
                 ui,
                 &n.to_string(),
                 TEXT_DIM,
-                Color32::from_rgb(24, 24, 28),
+                Color32::from_rgb(22, 23, 27),
             );
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                 ui.add_space(18.0);
@@ -1480,16 +1795,16 @@ impl Hoopoe {
             ];
             for (label, scope) in tabs {
                 let selected = self.scope == scope;
-                let font = FontId::proportional(12.5);
+                let font = FontId::proportional(12.0);
                 let galley = ui.painter().layout_no_wrap(label.to_owned(), font, TEXT);
-                let pad = vec2(9.0, 4.0);
+                let pad = vec2(8.0, 3.0);
                 let (rect, resp) = ui.allocate_exact_size(galley.size() + pad * 2.0, Sense::click());
                 self.remember(&format!("tab:{label}"), rect);
                 let p = ui.painter();
                 if selected {
-                    p.rect_filled(rect, CornerRadius::same(5), Color32::from_rgb(26, 26, 31));
+                    p.rect_filled(rect, CornerRadius::same(4), BG_SELECTED);
                 } else if resp.hovered() {
-                    p.rect_filled(rect, CornerRadius::same(5), BG_HOVER);
+                    p.rect_filled(rect, CornerRadius::same(4), BG_HOVER);
                 }
                 let color = if selected { TEXT } else { TEXT_DIM };
                 p.galley(rect.min + pad, galley, color);
@@ -1563,7 +1878,7 @@ impl Hoopoe {
                 // search
                 ui.add_space(4.0);
                 let w = 190.0;
-                let (rect, _) = ui.allocate_exact_size(vec2(w, 26.0), Sense::hover());
+                let (rect, _) = ui.allocate_exact_size(vec2(w, 24.0), Sense::hover());
                 self.remember("search", rect);
                 ui.painter().rect_filled(rect, CornerRadius::same(6), BG_INPUT);
                 ui.painter().rect_stroke(
@@ -1607,6 +1922,15 @@ impl Hoopoe {
             });
         });
 
+        // With a set of issues picked, the toolbar becomes the set's toolbar:
+        // one row that can change them all at once.
+        let picked = self.picked();
+        if picked.len() > 1 && !self.filter.inbox {
+            ui.add_space(6.0);
+            self.selection_bar(ui, picked.len());
+            ui.add_space(2.0);
+        }
+
         // What the current list is filtered to, one removable chip each.
         if self.has_filters() && !self.filter.inbox {
             ui.add_space(8.0);
@@ -1636,6 +1960,13 @@ impl Hoopoe {
                         }
                     }
                 }
+                if let Some(c) = self.filter.cycle.clone() {
+                    if let Some(r) = self.filter_chip(ui, "cycle", &c) {
+                        if r.clicked() {
+                            clear = Some("cycle");
+                        }
+                    }
+                }
                 for s in self.filter.statuses.clone() {
                     if let Some(r) = self.filter_chip(ui, "status", s.label()) {
                         if r.clicked() {
@@ -1649,6 +1980,7 @@ impl Hoopoe {
                         "label" => self.filter.label = None,
                         "assignee" => self.filter.assignee = None,
                         "status" => self.filter.statuses.clear(),
+                        "cycle" => self.filter.cycle = None,
                         _ => {}
                     }
                 }
@@ -1667,19 +1999,20 @@ impl Hoopoe {
             return;
         }
 
-        // column header, aligned to the same metrics as every row
-        // Rows live inside a scroll area, which is a little narrower than the
-        // panel; measure the same width here so headers sit over their columns.
-        let inner_w = (ui.available_width() - 26.0 - 12.0).max(200.0);
+        // Column header, aligned to the same metrics as every row. The rows
+        // live in a scroll area that reserves room for its bar, so the width is
+        // fixed here once and handed to the rows: header and rows then share
+        // exactly the same column tracks instead of each guessing.
+        let inner_w = (ui.available_width() - 16.0).max(200.0);
         let cols = Columns::for_width(inner_w);
         let header_top = ui.cursor().min.y;
-        ui.add_space(24.0);
-        let hx = ui.min_rect().min.x + 8.0;
-        let hcy = header_top + 11.0;
+        ui.add_space(22.0);
+        let hx = ui.min_rect().min.x + 6.0;
+        let hcy = header_top + 10.0;
         let p = ui.painter();
-        let hfont = FontId::proportional(11.0);
+        let hfont = FontId::proportional(10.5);
         p.text(
-            pos2(hx + cols.title_x, hcy),
+            pos2(hx + cols.key_x, hcy),
             Align2::LEFT_CENTER,
             "Issue",
             hfont.clone(),
@@ -1703,8 +2036,8 @@ impl Hoopoe {
         );
         if cols.due_w > 0.0 {
             p.text(
-                pos2(hx + cols.due_x, hcy),
-                Align2::LEFT_CENTER,
+                pos2(hx + cols.due_x + cols.due_w, hcy),
+                Align2::RIGHT_CENTER,
                 "Due",
                 hfont.clone(),
                 TEXT_FAINT,
@@ -1721,8 +2054,8 @@ impl Hoopoe {
         );
         p.line_segment(
             [
-                pos2(hx, header_top + 22.0),
-                pos2(hx + inner_w, header_top + 22.0),
+                pos2(hx, header_top + 20.0),
+                pos2(hx + inner_w, header_top + 20.0),
             ],
             Stroke::new(1.0_f32, BORDER_SOFT),
         );
@@ -1737,12 +2070,15 @@ impl Hoopoe {
             .into_iter()
             .filter(|(_, _, items)| !items.is_empty())
             .collect();
-        let mut clicked: Option<u32> = None;
+        let mut clicked: Option<RowHit> = None;
 
         egui::ScrollArea::vertical()
             .auto_shrink([false, false])
             .show(ui, |ui| {
-                ui.add_space(6.0);
+                // Pin the content width so a row never disagrees with the
+                // header about where a column starts.
+                ui.set_width(inner_w);
+                ui.add_space(2.0);
                 if groups.is_empty() {
                     ui.add_space(40.0);
                     ui.vertical_centered(|ui| {
@@ -1772,16 +2108,19 @@ impl Hoopoe {
                 for (name, status, items) in &groups {
                     let key = format!("{}-{}", name, status.map(|s| s.label()).unwrap_or(""));
                     let open = !self.collapsed.contains(&key);
-                    let head_h = 30.0;
+                    // Every group header carries the same 8 px of air above it,
+                    // so the groups read as one rhythm from top to bottom.
+                    ui.add_space(8.0);
+                    let head_h = 24.0;
                     let (hrect, hresp) =
                         ui.allocate_exact_size(vec2(ui.available_width() - 36.0, head_h), Sense::click());
                     self.remember(&format!("group:{}", name), hrect);
                     let p = ui.painter();
-                    let hx = hrect.min.x + 18.0;
+                    let hx = hrect.min.x + 6.0;
                     if hresp.hovered() {
                         p.rect_filled(
                             Rect::from_min_max(pos2(hx - 8.0, hrect.min.y), pos2(hrect.max.x + 18.0, hrect.max.y)),
-                            CornerRadius::same(5),
+                            CornerRadius::same(4),
                             BG_HOVER,
                         );
                     }
@@ -1793,13 +2132,13 @@ impl Hoopoe {
                             ))
                             .layout(Layout::left_to_right(Align::Center)),
                     );
-                    icons::chevron(&mut hui, open, 14.0);
+                    icons::chevron(&mut hui, open, 13.0);
                     if let Some(s) = status {
-                        icons::status_ring(&mut hui, *s, 16.0);
+                        icons::status_ring(&mut hui, *s, 14.0);
                         hui.add_space(2.0);
                         hui.add(
                             egui::Label::new(
-                                RichText::new(s.label()).size(12.5).color(TEXT).strong(),
+                                RichText::new(s.label()).size(12.0).color(TEXT),
                             )
                             .selectable(false),
                         );
@@ -1809,15 +2148,15 @@ impl Hoopoe {
                             .project(name)
                             .map(|p| p.color())
                             .unwrap_or(ACCENT);
-                        icons::project_glyph(&mut hui, color, 14.0);
+                        icons::project_glyph(&mut hui, color, 12.0);
                         hui.add_space(2.0);
                         hui.add(
-                            egui::Label::new(RichText::new(name.clone()).size(12.5).color(TEXT))
+                            egui::Label::new(RichText::new(name.clone()).size(12.0).color(TEXT))
                                 .selectable(false),
                         );
                     } else {
                         hui.add(
-                            egui::Label::new(RichText::new(name.clone()).size(12.5).color(TEXT))
+                            egui::Label::new(RichText::new(name.clone()).size(12.0).color(TEXT))
                                 .selectable(false),
                         );
                     }
@@ -1842,18 +2181,16 @@ impl Hoopoe {
                         continue;
                     }
                     for issue in items {
-                        if self.issue_row(ui, issue, &cols) {
-                            clicked = Some(issue.number);
+                        if let Some(hit) = self.issue_row(ui, issue, &cols) {
+                            clicked = Some(hit);
                         }
                     }
-                    ui.add_space(6.0);
                 }
-                ui.add_space(20.0);
+                ui.add_space(8.0);
             });
 
-        if let Some(n) = clicked {
-            self.selected = Some(n);
-            self.scroll_to_selected = false;
+        if let Some(hit) = clicked {
+            self.row_clicked(hit);
         }
         // only the first frame after a programmatic selection scrolls
         self.scroll_to_selected = false;
@@ -2327,36 +2664,102 @@ impl Hoopoe {
         });
     }
 
-    /// Returns true when the row was clicked.
-    fn issue_row(&mut self, ui: &mut Ui, issue: &Issue, cols: &Columns) -> bool {
-        let height = 36.0;
+    /// Draws one row. Returns how it was clicked, if it was.
+    fn issue_row(&mut self, ui: &mut Ui, issue: &Issue, cols: &Columns) -> Option<RowHit> {
+        let height = 32.0;
         let width = ui.available_width();
         let (rect, resp) = ui.allocate_exact_size(vec2(width, height), Sense::click());
         self.remember(&format!("row:{}", issue.number), rect);
         let selected = self.selected == Some(issue.number);
+        let picked = self.multi.contains(&issue.number);
         let p = ui.painter();
         let inner = Rect::from_min_max(
-            pos2(rect.min.x + 8.0, rect.min.y),
-            pos2(rect.max.x - 18.0, rect.max.y),
+            pos2(rect.min.x + 6.0, rect.min.y),
+            pos2(rect.max.x - 16.0, rect.max.y),
         );
         if selected {
-            p.rect_filled(inner, CornerRadius::same(5), Color32::from_rgb(26, 26, 32));
+            p.rect_filled(inner, CornerRadius::same(4), BG_SELECTED);
+        } else if picked {
+            // A row picked with Ctrl or Shift reads as chosen but quieter than
+            // the one open in the panel.
+            p.rect_filled(inner, CornerRadius::same(4), Color32::from_rgb(21, 22, 27));
         } else if resp.hovered() {
-            p.rect_filled(inner, CornerRadius::same(5), Color32::from_rgb(19, 19, 23));
+            p.rect_filled(inner, CornerRadius::same(4), Color32::from_rgb(17, 18, 21));
+        }
+        // A tick in the priority column while several rows are picked, so the
+        // set is obvious at a glance.
+        if picked {
+            let c = pos2(inner.min.x + cols.pri_cx, inner.center().y);
+            p.circle_filled(c, 5.0, ACCENT);
+            p.line_segment(
+                [pos2(c.x - 2.4, c.y + 0.2), pos2(c.x - 0.6, c.y + 2.0)],
+                Stroke::new(1.4_f32, Color32::WHITE),
+            );
+            p.line_segment(
+                [pos2(c.x - 0.6, c.y + 2.0), pos2(c.x + 2.6, c.y - 2.0)],
+                Stroke::new(1.4_f32, Color32::WHITE),
+            );
         }
 
         let dim = matches!(issue.status, Status::Done | Status::Canceled);
         let cy = inner.center().y;
-        let ox = inner.min.x;
+        // A sub-issue steps in under its parent, so the nesting is visible in
+        // the list and not only in the panel. Only the key and title move: the
+        // labels, status, due and who columns stay on the shared grid.
+        let depth = self.depth_of(issue);
+        let ox = inner.min.x + depth as f32 * 18.0;
+        let gx = inner.min.x;
 
-        icons::paint_priority(p, pos2(ox + cols.pri_cx, cy), 16.0, issue.priority);
+        // The priority mark keeps the first slot on every row, parent or not,
+        // so the key and title columns never shift.
+        icons::paint_priority(p, pos2(ox + cols.pri_cx, cy), 14.0, issue.priority);
+
+        // A parent that has children gets a fold chevron just before its title.
+        let kids = self.store.children(issue.number);
+        let mut title_shift = 0.0;
+        if !kids.is_empty() {
+            let folded = self.collapsed_kids.contains(&issue.number);
+            let c = pos2(ox + cols.title_x - 12.0, cy);
+            let hit = Rect::from_center_size(c, vec2(14.0, 14.0));
+            let cr = ui.interact(hit, Id::new(("fold", issue.number)), Sense::click());
+            self.remember(&format!("fold:{}", issue.number), hit);
+            let col = if cr.hovered() { TEXT } else { TEXT_DIM };
+            if folded {
+                p.line_segment(
+                    [pos2(c.x - 2.0, c.y - 3.6), pos2(c.x + 2.4, c.y)],
+                    Stroke::new(1.3_f32, col),
+                );
+                p.line_segment(
+                    [pos2(c.x + 2.4, c.y), pos2(c.x - 2.0, c.y + 3.6)],
+                    Stroke::new(1.3_f32, col),
+                );
+            } else {
+                p.line_segment(
+                    [pos2(c.x - 3.6, c.y - 2.0), pos2(c.x, c.y + 2.4)],
+                    Stroke::new(1.3_f32, col),
+                );
+                p.line_segment(
+                    [pos2(c.x, c.y + 2.4), pos2(c.x + 3.6, c.y - 2.0)],
+                    Stroke::new(1.3_f32, col),
+                );
+            }
+            if cr.clicked() {
+                if folded {
+                    self.collapsed_kids.remove(&issue.number);
+                } else {
+                    self.collapsed_kids.insert(issue.number);
+                }
+            }
+            title_shift = 0.0;
+        }
+        let _ = title_shift;
 
         let key = issue.key(&self.prefix_for(&issue.project));
         p.text(
             pos2(ox + cols.key_x, cy),
             Align2::LEFT_CENTER,
             &key,
-            FontId::proportional(12.0),
+            FontId::proportional(11.5),
             if selected { TEXT_DIM } else { TEXT_FAINT },
         );
 
@@ -2376,12 +2779,12 @@ impl Hoopoe {
 
         // labels, max two chips inside the labels column
         if cols.labels_w > 0.0 {
-            let mut lx = ox + cols.labels_x;
-            let limit = ox + cols.labels_x + cols.labels_w;
+            let mut lx = gx + cols.labels_x;
+            let limit = gx + cols.labels_x + cols.labels_w;
             for name in issue.labels.iter().take(2) {
                 if let Some(l) = self.store.label(name) {
-                    let w = icons::paint_chip(p, pos2(lx, cy - 9.0), &l.name, l.color());
-                    lx += w + 6.0;
+                    let w = icons::paint_chip(p, pos2(lx, cy - 8.0), &l.name, l.color());
+                    lx += w + 5.0;
                     if lx + 40.0 > limit {
                         break;
                     }
@@ -2389,15 +2792,17 @@ impl Hoopoe {
             }
         }
 
-        icons::paint_status(p, pos2(ox + cols.status_cx, cy), 15.0, issue.status);
+        icons::paint_status(p, pos2(gx + cols.status_cx, cy), 13.0, issue.status);
 
-        let due_text = issue.due.map(model::short_day).unwrap_or_default();
+        let due_text = issue.due.map(model::due_label).unwrap_or_default();
         let due_color = match issue.due {
             Some(d) if d < model::today_days() && !dim => Color32::from_rgb(232, 120, 104),
             Some(_) => TEXT_DIM,
             None => TEXT_FAINT,
         };
         if cols.due_w > 0.0 && !due_text.is_empty() {
+            // Right-aligned in its column, so the dates form a clean edge the
+            // way a column of numbers does.
             let g = icons::fit_text(
                 p,
                 &due_text,
@@ -2405,19 +2810,20 @@ impl Hoopoe {
                 due_color,
                 cols.due_w,
             );
-            p.galley(pos2(ox + cols.due_x, cy - g.size().y / 2.0), g, due_color);
+            let due_x = gx + cols.due_x + cols.due_w - g.size().x;
+            p.galley(pos2(due_x, cy - g.size().y / 2.0), g, due_color);
         }
 
         match issue.assignee.as_deref().and_then(|n| self.store.member(n)) {
             Some(m) => {
                 let (initials, color) = (m.initials.clone(), m.color());
-                icons::paint_avatar(p, pos2(ox + cols.avatar_cx, cy), 20.0, &initials, color);
+                icons::paint_avatar(p, pos2(gx + cols.avatar_cx, cy), 18.0, &initials, color);
             }
             None => {
                 p.circle_stroke(
                     pos2(ox + cols.avatar_cx, cy),
-                    9.5,
-                    Stroke::new(1.0_f32, Color32::from_rgb(56, 58, 64)),
+                    8.5,
+                    Stroke::new(1.0_f32, Color32::from_rgb(52, 54, 60)),
                 );
             }
         }
@@ -2425,7 +2831,32 @@ impl Hoopoe {
         if self.scroll_to_selected && selected {
             resp.scroll_to_me(Some(Align::Center));
         }
-        resp.clicked()
+        if resp.clicked() {
+            // The click event itself carries the modifiers that were down; the
+            // frame's current modifier state is not reliable by this point.
+            let mods = ui.input(|i| {
+                i.events
+                    .iter()
+                    .rev()
+                    .find_map(|e| match e {
+                        egui::Event::PointerButton {
+                            pressed: false,
+                            modifiers,
+                            button: egui::PointerButton::Primary,
+                            ..
+                        } => Some(*modifiers),
+                        _ => None,
+                    })
+                    .unwrap_or(i.modifiers)
+            });
+            Some(RowHit {
+                number: issue.number,
+                shift: mods.shift,
+                toggle: mods.command || mods.ctrl,
+            })
+        } else {
+            None
+        }
     }
 
     // ---------------- ui: detail panel ----------------
@@ -2451,6 +2882,39 @@ impl Hoopoe {
             .auto_shrink([false, false])
             .show(ui, |ui| {
                 ui.add_space(12.0);
+                // A sub-issue says what it belongs to, above its own key.
+                if let Some(parent) = issue.parent.and_then(|n| {
+                    self.store
+                        .issue_index(n)
+                        .map(|i| self.store.issues[i].clone())
+                }) {
+                    ui.horizontal(|ui| {
+                        ui.add_space(16.0);
+                        let pkey = parent.key(&self.prefix_for(&parent.project));
+                        let label = format!("Sub-issue of {}  {}", pkey, parent.title);
+                        let r = ui.add(
+                            egui::Label::new(
+                                RichText::new(icons::elide(&label, 46)).size(11.0).color(TEXT_FAINT),
+                            )
+                            .selectable(false)
+                            .sense(Sense::click()),
+                        );
+                        self.remember("parent-crumb", r.rect);
+                        if r.hovered() {
+                            ui.painter().text(
+                                r.rect.min,
+                                Align2::LEFT_TOP,
+                                icons::elide(&label, 46),
+                                FontId::proportional(11.0),
+                                TEXT_DIM,
+                            );
+                        }
+                        if r.clicked() {
+                            self.selected = Some(parent.number);
+                        }
+                    });
+                    ui.add_space(2.0);
+                }
                 ui.horizontal(|ui| {
                     ui.add_space(16.0);
                     let key = issue.key(&self.prefix_for(&issue.project));
@@ -2555,16 +3019,17 @@ impl Hoopoe {
                     let w = (ui.max_rect().width() - 32.0).max(120.0);
                     let galley = ui.painter().layout(
                         issue.title.clone(),
-                        FontId::proportional(18.0),
+                        FontId::proportional(17.0),
                         TEXT,
                         w,
                     );
-                    let h = (galley.size().y + 6.0).max(26.0);
+                    let h = (galley.size().y + 4.0).max(24.0);
                     let resp = ui.add_sized(
                         vec2(w, h),
                         egui::TextEdit::multiline(&mut issue.title)
                             .frame(false)
-                            .font(FontId::proportional(18.0))
+                            .margin(egui::Margin::ZERO)
+                            .font(FontId::proportional(17.0))
                             .text_color(TEXT)
                             .desired_width(w),
                     );
@@ -2578,15 +3043,29 @@ impl Hoopoe {
                     }
                 });
 
-                ui.add_space(4.0);
+                ui.add_space(2.0);
                 ui.horizontal(|ui| {
                     ui.add_space(16.0);
                     let w = ui.available_width() - 16.0;
                     let mut text = issue.description.clone();
+                    // The box is as tall as what is written in it, so an empty
+                    // or one-line description leaves no dead space behind.
+                    let galley = ui.painter().layout(
+                        if text.is_empty() {
+                            "Add a description…".to_string()
+                        } else {
+                            text.clone()
+                        },
+                        FontId::proportional(12.5),
+                        TEXT_DIM,
+                        w,
+                    );
+                    let h = (galley.size().y + 8.0).clamp(24.0, 200.0);
                     let resp = ui.add_sized(
-                        vec2(w, 78.0),
+                        vec2(w, h),
                         egui::TextEdit::multiline(&mut text)
                             .frame(false)
+                            .margin(egui::Margin::ZERO)
                             .hint_text("Add a description…")
                             .font(FontId::proportional(12.5))
                             .text_color(TEXT_DIM)
@@ -2603,6 +3082,9 @@ impl Hoopoe {
                     ui.add_space(16.0);
                     self.properties(ui, &mut issue, &mut changed);
                 });
+
+                ui.add_space(14.0);
+                self.sub_issues(ui, &issue);
 
                 ui.add_space(16.0);
                 ui.horizontal(|ui| {
@@ -2650,6 +3132,7 @@ impl Hoopoe {
                                     )
                                     .selectable(false),
                                 );
+                                ui.add_space(4.0);
                                 ui.add(
                                     egui::Label::new(
                                         RichText::new(model::format_day(day))
@@ -2660,12 +3143,22 @@ impl Hoopoe {
                                 );
                             });
                             ui.add_space(2.0);
-                            ui.add(
-                                egui::Label::new(
-                                    RichText::new(body).size(12.5).color(TEXT_DIM),
-                                )
-                                .selectable(false),
-                            );
+                            // The body hangs under the author's name, not under
+                            // the avatar, so the comment reads as one block.
+                            ui.horizontal(|ui| {
+                                // 20 px avatar plus its 2 px gap: the body sits
+                                // exactly under the author's name.
+                                ui.add_space(22.0);
+                                let w = (ui.available_width() - 30.0).max(80.0);
+                                ui.add_sized(
+                                    vec2(w, 0.0),
+                                    egui::Label::new(
+                                        RichText::new(body).size(12.5).color(TEXT_DIM),
+                                    )
+                                    .selectable(false)
+                                    .wrap(),
+                                );
+                            });
                         });
                     });
                     ui.add_space(8.0);
@@ -2746,6 +3239,7 @@ impl Hoopoe {
             ("Assignee", PropField::Assignee),
             ("Labels", PropField::Labels),
             ("Project", PropField::Project),
+            ("Cycle", PropField::Cycle),
             ("Due date", PropField::Due),
             ("Estimate", PropField::Estimate),
         ];
@@ -2764,7 +3258,7 @@ impl Hoopoe {
                     TEXT_FAINT,
                 );
                 let val_rect = Rect::from_min_max(
-                    pos2(rect.min.x + 86.0, rect.min.y + 1.0),
+                    pos2(rect.min.x + 78.0, rect.min.y + 1.0),
                     pos2(rect.max.x, rect.max.y - 1.0),
                 );
                 let mut vui = ui.new_child(
@@ -2780,6 +3274,7 @@ impl Hoopoe {
                     PropField::Assignee => "prop-assignee",
                     PropField::Labels => "prop-labels",
                     PropField::Project => "prop-project",
+                    PropField::Cycle => "prop-cycle",
                     PropField::Due => "prop-due",
                     PropField::Estimate => "prop-estimate",
                 };
@@ -2857,8 +3352,20 @@ impl Hoopoe {
                             None
                         }
                     }
+                    PropField::Cycle => {
+                        let text = issue
+                            .cycle
+                            .clone()
+                            .unwrap_or_else(|| "No cycle".into());
+                        let r = ui_row_button(&mut vui, Some(Color32::from_rgb(124, 107, 245)), &text, None);
+                        if r.1.clicked() {
+                            Some(Target::Cycle(issue.number))
+                        } else {
+                            None
+                        }
+                    }
                     PropField::Due => {
-                        let text = issue.due.map(model::short_day).unwrap_or_else(|| "Set date".into());
+                        let text = issue.due.map(model::due_label).unwrap_or_else(|| "Set date".into());
                         let r = ui_row_button(&mut vui, None, &text, Some(IconKind::Calendar));
                         if r.1.clicked() {
                             Some(Target::Due(issue.number))
@@ -2907,8 +3414,200 @@ impl Hoopoe {
         let _ = changed;
     }
 
+    /// The sub-issues of the open issue, plus a field to add one. A sub-issue
+    /// is an ordinary issue that names a parent, so clicking one opens it in
+    /// this same panel.
+    fn sub_issues(&mut self, ui: &mut Ui, issue: &Issue) {
+        let kids = self.store.children(issue.number);
+        ui.horizontal(|ui| {
+            ui.add_space(16.0);
+            ui.add(
+                egui::Label::new(RichText::new("Sub-issues").size(12.5).color(TEXT_DIM))
+                    .selectable(false),
+            );
+            if !kids.is_empty() {
+                ui.add_space(4.0);
+                let done = kids
+                    .iter()
+                    .filter(|k| matches!(k.status, Status::Done | Status::Canceled))
+                    .count();
+                ui.add(
+                    egui::Label::new(
+                        RichText::new(format!("{} of {}", done, kids.len()))
+                            .size(11.0)
+                            .color(TEXT_FAINT),
+                    )
+                    .selectable(false),
+                );
+            }
+            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                ui.add_space(16.0);
+                let add = ui.allocate_exact_size(vec2(16.0, 16.0), Sense::click());
+                self.remember("add-sub-issue", add.0);
+                let c = add.0.center();
+                let col = if add.1.hovered() { TEXT } else { TEXT_FAINT };
+                ui.painter().line_segment(
+                    [pos2(c.x - 4.0, c.y), pos2(c.x + 4.0, c.y)],
+                    Stroke::new(1.2_f32, col),
+                );
+                ui.painter().line_segment(
+                    [pos2(c.x, c.y - 4.0), pos2(c.x, c.y + 4.0)],
+                    Stroke::new(1.2_f32, col),
+                );
+                if add.1.clicked() {
+                    self.open_sub_issue(issue.number);
+                }
+            });
+        });
+        ui.add_space(4.0);
+
+        let mut open: Option<u32> = None;
+        for kid in &kids {
+            let key = kid.key(&self.prefix_for(&kid.project));
+            ui.horizontal(|ui| {
+                ui.add_space(16.0);
+                let (rect, resp) = ui.allocate_exact_size(
+                    vec2(ui.available_width() - 16.0, 24.0),
+                    Sense::click(),
+                );
+                self.remember(&format!("sub:{}", kid.number), rect);
+                if resp.hovered() {
+                    ui.painter()
+                        .rect_filled(rect, CornerRadius::same(4), BG_HOVER);
+                }
+                let cy = rect.center().y;
+                icons::paint_status(ui.painter(), pos2(rect.min.x + 7.0, cy), 13.0, kid.status);
+                let key_galley = ui.painter().layout_no_wrap(
+                    key.clone(),
+                    FontId::proportional(11.0),
+                    TEXT_FAINT,
+                );
+                let key_x = rect.min.x + 21.0;
+                ui.painter().galley(
+                    pos2(key_x, cy - key_galley.size().y / 2.0),
+                    key_galley.clone(),
+                    TEXT_FAINT,
+                );
+                let title_x = key_x + key_galley.size().x + 10.0;
+                let dim = matches!(kid.status, Status::Done | Status::Canceled);
+                let g = icons::fit_text(
+                    ui.painter(),
+                    &kid.title,
+                    FontId::proportional(12.0),
+                    if dim { TEXT_FAINT } else { TEXT_DIM },
+                    rect.width() - 130.0,
+                );
+                ui.painter().galley(
+                    pos2(title_x, cy - g.size().y / 2.0),
+                    g,
+                    if dim { TEXT_FAINT } else { TEXT_DIM },
+                );
+                if resp.clicked() {
+                    open = Some(kid.number);
+                }
+            });
+        }
+
+        // The inline field: typing here and pressing Enter files the sub-issue
+        // without a dialog, which is how a checklist actually gets written.
+        ui.horizontal(|ui| {
+            ui.add_space(16.0);
+            let w = (ui.available_width() - 16.0).max(80.0);
+            let resp = ui.add_sized(
+                vec2(w, 24.0),
+                egui::TextEdit::singleline(&mut self.sub_draft)
+                    .hint_text(if kids.is_empty() {
+                        "Add a sub-issue…"
+                    } else {
+                        "Add another sub-issue…"
+                    })
+                    .frame(false)
+                    .font(FontId::proportional(12.0))
+                    .desired_width(w),
+            );
+            if resp.has_focus() {
+                ui.painter().rect_filled(resp.rect, CornerRadius::same(4), BG_INPUT);
+            }
+            self.remember("sub-field", resp.rect);
+            let enter = ui.input(|i| i.key_pressed(egui::Key::Enter));
+            // A single line field gives up focus on Enter, so both states count.
+            if enter
+                && (resp.has_focus() || resp.lost_focus())
+                && !self.sub_draft.trim().is_empty()
+            {
+                let title = self.sub_draft.trim().to_string();
+                self.sub_draft.clear();
+                self.make_sub_issue(issue.number, &title);
+            }
+        });
+
+        if let Some(n) = open {
+            self.selected = Some(n);
+            self.sub_draft.clear();
+        }
+    }
+
+    /// Opens the new issue dialog already pointed at a parent.
+    fn open_sub_issue(&mut self, parent: u32) {
+        let project = self
+            .store
+            .issue_index(parent)
+            .map(|i| {
+                let name = self.store.issues[i].project.clone();
+                self.store
+                    .projects
+                    .iter()
+                    .position(|p| p.name == name)
+                    .unwrap_or(0)
+            })
+            .unwrap_or(0);
+        self.create_opened_frame = self.frame;
+        self.create = Some(NewIssue {
+            title: String::new(),
+            description: String::new(),
+            project,
+            parent: Some(parent),
+            status: Status::Todo,
+            priority: Priority::None,
+            assignee: Some(self.store.me.clone()),
+            labels: Vec::new(),
+            focus: true,
+        });
+    }
+
+    /// Files a sub-issue straight from the inline field.
+    fn make_sub_issue(&mut self, parent: u32, title: &str) {
+        let Some(idx) = self.store.issue_index(parent) else {
+            return;
+        };
+        let number = self.store.take_number();
+        let today = model::today_days();
+        let p = self.store.issues[idx].clone();
+        self.store.issues.insert(
+            0,
+            Issue {
+                number,
+                title: title.to_string(),
+                description: String::new(),
+                status: Status::Todo,
+                priority: Priority::None,
+                assignee: Some(self.store.me.clone()),
+                labels: Vec::new(),
+                project: p.project,
+                due: None,
+                estimate: None,
+                created: today,
+                updated: today,
+                comments: Vec::new(),
+                parent: Some(parent),
+                cycle: p.cycle,
+            },
+        );
+        self.mark_dirty();
+        self.toast = Some(("Sub-issue added".into(), 0.0));
+    }
+
     fn no_selection(&mut self, ui: &mut Ui) {
-        ui.painter().rect_filled(ui.max_rect(), CornerRadius::ZERO, BG_PANEL);
         ui.add_space(80.0);
         ui.vertical_centered(|ui| {
             ui.add(
@@ -3138,6 +3837,15 @@ impl Hoopoe {
                                 {
                                     chosen = Some(Choice::OpenWhoMenu);
                                 }
+                                let cycle_note = match self.filter.cycle.clone() {
+                                    None => "Any cycle".to_string(),
+                                    Some(c) => c,
+                                };
+                                if menu_item(ui, &format!("Cycle: {}", cycle_note), false, None)
+                                    .clicked()
+                                {
+                                    chosen = Some(Choice::OpenCycleMenu);
+                                }
                             }
                             (None, Some(Target::Status(num))) => {
                                 menu_header(ui, "Status");
@@ -3252,6 +3960,84 @@ impl Hoopoe {
                                     chosen = Some(Choice::Estimate(num, None));
                                 }
                             }
+                            (None, Some(Target::Cycle(num))) => {
+                                menu_header(ui, "Cycle");
+                                if menu_item(ui, "No cycle", false, None).clicked() {
+                                    chosen = Some(Choice::Cycle(num, None));
+                                }
+                                let cycles = self.store.cycles.clone();
+                                let current = self
+                                    .store
+                                    .issue_index(num)
+                                    .and_then(|i| self.store.issues[i].cycle.clone());
+                                for c in &cycles {
+                                    let on = current.as_deref() == Some(c.name.as_str());
+                                    if menu_item(ui, &c.name, on, None).clicked() {
+                                        chosen = Some(Choice::Cycle(num, Some(c.name.clone())));
+                                    }
+                                }
+                            }
+                            (Some(MenuKind::FilterCycle), _) => {
+                                menu_header(ui, "Filter by cycle");
+                                let cycles = self.store.cycles.clone();
+                                for c in &cycles {
+                                    let on = self.filter.cycle.as_deref() == Some(c.name.as_str());
+                                    if menu_item(ui, &c.name, on, None).clicked() {
+                                        chosen = Some(Choice::FilterCycle(c.name.clone()));
+                                    }
+                                }
+                                if self.filter.cycle.is_some()
+                                    && menu_item(ui, "Clear cycle", false, None).clicked()
+                                {
+                                    chosen = Some(Choice::FilterCycle(String::new()));
+                                }
+                            }
+                            (None, Some(Target::BulkStatus)) => {
+                                menu_header(ui, "Set status");
+                                for st in Status::ALL {
+                                    if menu_item(ui, st.label(), false, Some(st.color())).clicked() {
+                                        chosen = Some(Choice::BulkStatus(Vec::new(), st));
+                                    }
+                                }
+                            }
+                            (None, Some(Target::BulkPriority)) => {
+                                menu_header(ui, "Set priority");
+                                for pr in Priority::ALL {
+                                    if menu_item(ui, pr.label(), false, None).clicked() {
+                                        chosen = Some(Choice::BulkPriority(Vec::new(), pr));
+                                    }
+                                }
+                            }
+                            (None, Some(Target::BulkAssignee)) => {
+                                menu_header(ui, "Assign to");
+                                if menu_item(ui, "No assignee", false, None).clicked() {
+                                    chosen = Some(Choice::BulkAssignee(Vec::new(), None));
+                                }
+                                let members = self.store.members.clone();
+                                for m in &members {
+                                    if menu_item(ui, &m.name, false, Some(m.color())).clicked() {
+                                        chosen = Some(Choice::BulkAssignee(
+                                            Vec::new(),
+                                            Some(m.name.clone()),
+                                        ));
+                                    }
+                                }
+                            }
+                            (None, Some(Target::BulkCycle)) => {
+                                menu_header(ui, "Move to cycle");
+                                if menu_item(ui, "No cycle", false, None).clicked() {
+                                    chosen = Some(Choice::BulkCycle(Vec::new(), None));
+                                }
+                                let cycles = self.store.cycles.clone();
+                                for c in &cycles {
+                                    if menu_item(ui, &c.name, false, None).clicked() {
+                                        chosen = Some(Choice::BulkCycle(
+                                            Vec::new(),
+                                            Some(c.name.clone()),
+                                        ));
+                                    }
+                                }
+                            }
                             _ => {}
                         }
                     });
@@ -3307,6 +4093,14 @@ impl Hoopoe {
                     pos: self.menu.as_ref().map(|m| m.pos).unwrap_or(egui::pos2(600.0, 300.0)),
                     target: None,
                     kind: Some(MenuKind::FilterStatus),
+                });
+                self.menu_opened_frame = self.frame;
+            }
+            Choice::OpenCycleMenu => {
+                self.menu = Some(Menu {
+                    pos: self.menu.as_ref().map(|m| m.pos).unwrap_or(egui::pos2(600.0, 300.0)),
+                    target: None,
+                    kind: Some(MenuKind::FilterCycle),
                 });
                 self.menu_opened_frame = self.frame;
             }
@@ -3430,7 +4224,84 @@ impl Hoopoe {
                     self.mark_dirty();
                 }
             }
+            Choice::Cycle(num, c) => {
+                if let Some(i) = self.store.issue_index(num) {
+                    self.store.issues[i].cycle = c;
+                    self.store.issues[i].updated = model::today_days();
+                    self.mark_dirty();
+                }
+            }
+            Choice::FilterCycle(c) => {
+                if c.is_empty() {
+                    self.filter.cycle = None;
+                    self.filter.title = "All issues".into();
+                } else {
+                    self.filter.cycle = Some(c.clone());
+                    self.filter.title = c;
+                }
+            }
+            Choice::BulkStatus(nums, st) => {
+                for n in self.bulk_targets(nums) {
+                    if let Some(i) = self.store.issue_index(n) {
+                        self.store.issues[i].status = st;
+                        self.store.issues[i].updated = model::today_days();
+                    }
+                }
+                self.mark_dirty();
+                self.toast = Some((format!("Status set on {} issues", self.picked().len()), 0.0));
+            }
+            Choice::BulkPriority(nums, pr) => {
+                for n in self.bulk_targets(nums) {
+                    if let Some(i) = self.store.issue_index(n) {
+                        self.store.issues[i].priority = pr;
+                        self.store.issues[i].updated = model::today_days();
+                    }
+                }
+                self.mark_dirty();
+                self.toast = Some((format!("Priority set on {} issues", self.picked().len()), 0.0));
+            }
+            Choice::BulkAssignee(nums, who) => {
+                for n in self.bulk_targets(nums) {
+                    if let Some(i) = self.store.issue_index(n) {
+                        self.store.issues[i].assignee = who.clone();
+                        self.store.issues[i].updated = model::today_days();
+                    }
+                }
+                self.mark_dirty();
+                self.toast = Some((format!("Reassigned {} issues", self.picked().len()), 0.0));
+            }
+            Choice::BulkCycle(nums, c) => {
+                for n in self.bulk_targets(nums) {
+                    if let Some(i) = self.store.issue_index(n) {
+                        self.store.issues[i].cycle = c.clone();
+                        self.store.issues[i].updated = model::today_days();
+                    }
+                }
+                self.mark_dirty();
+                self.toast = Some((format!("Moved {} issues", self.picked().len()), 0.0));
+            }
         }
+    }
+
+    /// Every issue a bulk action applies to: the picked ones plus the open one.
+    fn picked(&self) -> Vec<u32> {
+        let mut out = self.multi.clone();
+        if let Some(s) = self.selected {
+            if !out.contains(&s) {
+                out.push(s);
+            }
+        }
+        out
+    }
+
+    fn bulk_targets(&self, extra: Vec<u32>) -> Vec<u32> {
+        let mut out = self.picked();
+        for n in extra {
+            if !out.contains(&n) {
+                out.push(n);
+            }
+        }
+        out
     }
 
     // ---------------- ui: create dialog ----------------
@@ -3649,11 +4520,13 @@ impl Hoopoe {
                             MakeKind::Project => "New project",
                             MakeKind::Label => "New label",
                             MakeKind::View => "Save current view",
+                            MakeKind::Cycle => "New cycle",
                         };
                         let hint = match draft.kind {
                             MakeKind::Project => "Project name",
                             MakeKind::Label => "Label name",
                             MakeKind::View => "View name",
+                            MakeKind::Cycle => "Cycle name",
                         };
                         ui.add(
                             egui::Label::new(RichText::new(title).size(13.0).color(TEXT_DIM))
@@ -3704,7 +4577,26 @@ impl Hoopoe {
                             });
                         }
 
-                        if draft.kind != MakeKind::View {
+                        if draft.kind == MakeKind::Cycle {
+                            // A cycle is a length of time, not a colour: say what
+                            // it will cover so the dates are never a surprise.
+                            ui.add_space(8.0);
+                            let today = model::today_days();
+                            ui.add(
+                                egui::Label::new(
+                                    RichText::new(format!(
+                                        "Two weeks, {} to {}",
+                                        model::format_day(today),
+                                        model::format_day(today + 13)
+                                    ))
+                                    .size(11.5)
+                                    .color(TEXT_FAINT),
+                                )
+                                .selectable(false),
+                            );
+                        }
+
+                        if draft.kind != MakeKind::View && draft.kind != MakeKind::Cycle {
                             ui.add_space(12.0);
                             ui.horizontal(|ui| {
                                 for (i, rgb) in SWATCHES.iter().enumerate() {
@@ -3772,6 +4664,7 @@ impl Hoopoe {
                                         MakeKind::Project => "Create project",
                                         MakeKind::Label => "Create label",
                                         MakeKind::View => "Save view",
+                                        MakeKind::Cycle => "Start cycle",
                                     })
                                     .size(12.5)
                                     .color(Color32::WHITE),
@@ -4687,6 +5580,14 @@ impl Hoopoe {
 
 // ---------------- helper widgets ----------------
 
+/// How a row was clicked: plainly, or with a modifier that extends the set.
+#[derive(Clone, Copy)]
+struct RowHit {
+    number: u32,
+    shift: bool,
+    toggle: bool,
+}
+
 /// Fixed column geometry for the issue list, measured from the row's inner left.
 struct Columns {
     pri_cx: f32,
@@ -4758,6 +5659,8 @@ enum IconKind {
     Estimate,
     Project(Color32),
     Dot(Color32),
+    /// A cycle: a ring of segments, dimmed once the cycle is closed.
+    Cycle(bool),
 }
 
 fn draw_icon(ui: &mut Ui, kind: IconKind) {
@@ -4838,6 +5741,24 @@ fn draw_icon(ui: &mut Ui, kind: IconKind) {
         }
         IconKind::Dot(color) => {
             p.circle_filled(c, 4.0, color);
+        }
+        IconKind::Cycle(closed) => {
+            // A ring of six ticks, the way a time box is drawn: open arcs while
+            // the cycle runs, a plain ring once it is closed.
+            let col = if closed {
+                Color32::from_rgb(96, 100, 108)
+            } else {
+                Color32::from_rgb(124, 107, 245)
+            };
+            let st = Stroke::new(1.4_f32, col);
+            let r = 5.0;
+            for i in 0..6 {
+                let a0 = i as f32 * std::f32::consts::TAU / 6.0 + 0.10;
+                let a1 = a0 + std::f32::consts::TAU / 6.0 - 0.20;
+                let p0 = pos2(c.x + r * a0.cos(), c.y + r * a0.sin());
+                let p1 = pos2(c.x + r * a1.cos(), c.y + r * a1.sin());
+                p.line_segment([p0, p1], st);
+            }
         }
     }
 }
@@ -4984,10 +5905,9 @@ fn ui_row_button(
 ) -> (Rect, egui::Response) {
     let font = FontId::proportional(12.5);
     let galley = ui.painter().layout_no_wrap(text.to_owned(), font, TEXT);
-    let mut w = galley.size().x + 18.0;
-    if swatch.is_some() {
-        w += 14.0;
-    }
+    // The leading slot is always reserved, whether or not a swatch fills it, so
+    // every value in the panel starts on the same vertical line.
+    let mut w = galley.size().x + 32.0;
     if trailing.is_some() {
         w += 20.0;
     }
@@ -4999,8 +5919,8 @@ fn ui_row_button(
     if let Some(c) = swatch {
         ui.painter()
             .circle_filled(pos2(x + 4.0, rect.center().y), 4.0, c);
-        x += 14.0;
     }
+    x += 14.0;
     ui.painter()
         .galley(pos2(x, rect.center().y - galley.size().y / 2.0), galley, TEXT);
     if let Some(kind) = trailing {
@@ -5087,6 +6007,7 @@ fn prop_target(field: PropField, number: u32) -> Target {
         PropField::Assignee => Target::Assignee(number),
         PropField::Labels => Target::Labels(number),
         PropField::Project => Target::Project(number),
+        PropField::Cycle => Target::Cycle(number),
         PropField::Due => Target::Due(number),
         PropField::Estimate => Target::Estimate(number),
     }
@@ -5099,6 +6020,7 @@ enum PropField {
     Assignee,
     Labels,
     Project,
+    Cycle,
     Due,
     Estimate,
 }
@@ -5115,6 +6037,7 @@ enum Choice {
     FilterAssignee(Option<String>),
     OpenStatusMenu,
     OpenWhoMenu,
+    OpenCycleMenu,
     ClearFilters,
     SaveView,
     OpenCalendar(u32),
@@ -5129,6 +6052,13 @@ enum Choice {
     ToggleLabel(u32, String),
     Due(u32, Option<i64>),
     Estimate(u32, Option<u8>),
+    Cycle(u32, Option<String>),
+    FilterCycle(String),
+    /// Bulk edits apply one value to every picked issue.
+    BulkStatus(Vec<u32>, Status),
+    BulkPriority(Vec<u32>, Priority),
+    BulkAssignee(Vec<u32>, Option<String>),
+    BulkCycle(Vec<u32>, Option<String>),
 }
 
 impl eframe::App for Hoopoe {
@@ -5157,7 +6087,7 @@ impl eframe::App for Hoopoe {
         // Panels shrink a little on a narrow window so the list keeps room.
         let win_w = ctx.screen_rect().width();
         let sidebar_w = if win_w < 1280.0 { 210.0 } else { 232.0 };
-        let detail_w = (win_w * 0.34).clamp(330.0, 470.0);
+        let detail_w = (win_w * 0.36).clamp(360.0, 520.0);
 
         if self.sidebar_open {
             egui::SidePanel::left("sidebar")
@@ -5418,6 +6348,7 @@ mod tests {
             title: "  A fresh issue  ".into(),
             description: "with a description".into(),
             project: 0,
+                parent: None,
             status: Status::Todo,
             priority: Priority::High,
             assignee: Some(a.store.me.clone()),
@@ -5440,6 +6371,7 @@ mod tests {
             title: "   ".into(),
             description: String::new(),
             project: 0,
+                parent: None,
             status: Status::Todo,
             priority: Priority::None,
             assignee: None,
@@ -5460,6 +6392,7 @@ mod tests {
                 title: format!("Issue {}", i),
                 description: String::new(),
                 project: 1,
+                parent: None,
                 status: Status::Todo,
                 priority: Priority::Low,
                 assignee: None,

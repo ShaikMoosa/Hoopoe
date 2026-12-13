@@ -8,8 +8,20 @@ pub fn paint_status(p: &egui::Painter, c: egui::Pos2, size: f32, status: Status)
     let color = status.color();
     match status {
         Status::Backlog => {
-            p.circle_stroke(c, r, Stroke::new(1.4_f32, color));
-            p.circle_stroke(c, r * 0.53, Stroke::new(1.2_f32, color.gamma_multiply(0.6)));
+            // A dashed ring: not started, and not yet shaped into work.
+            let n = 8;
+            for i in 0..n {
+                let a0 = i as f32 * std::f32::consts::TAU / n as f32;
+                let a1 = a0 + std::f32::consts::TAU / (n as f32 * 2.0);
+                p.line_segment(
+                    [
+                        pos2(c.x + r * a0.cos(), c.y + r * a0.sin()),
+                        pos2(c.x + r * a1.cos(), c.y + r * a1.sin()),
+                    ],
+                    Stroke::new(1.3_f32, color),
+                );
+            }
+            p.circle_filled(c, r * 0.30, color.gamma_multiply(0.55));
         }
         Status::Todo => {
             p.circle_stroke(c, r, Stroke::new(1.4_f32, color));
@@ -241,4 +253,14 @@ pub fn fit_text(
     }
     let clipped: String = text.chars().take(lo).collect::<String>() + "\u{2026}";
     p.layout_no_wrap(clipped, font, color)
+}
+
+/// Shortens a long line to `max` characters, ending in an ellipsis.
+pub fn elide(text: &str, max: usize) -> String {
+    let count = text.chars().count();
+    if count <= max {
+        return text.to_string();
+    }
+    let cut: String = text.chars().take(max.saturating_sub(1)).collect();
+    format!("{cut}\u{2026}")
 }

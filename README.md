@@ -1,9 +1,9 @@
 # Hoopoe
 
-A desktop issue tracker: projects, an issue list grouped by status, priority or
-project, saved views and labels, an editable issue panel with comments, an inbox
-of recent comments, and a quick-search palette. Everything is stored on this
-machine.
+A desktop issue tracker: projects, cycles, sub-issues, an issue list grouped by
+status, priority or project, saved views and labels, an editable issue panel with
+comments, an inbox of recent comments, and a quick-search palette. Everything is
+stored on this machine.
 
 ## Run it
 
@@ -28,8 +28,22 @@ target\debug\hoopoe.exe
   to change it: status, priority or project, whichever the board is grouped by.
   A card you only click opens its issue instead of moving it.
 - **Issue panel**: edit the title and description in place, and change status,
-  priority, assignee, labels, project, due date and estimate from the menus on
-  each row. The bin at the top right deletes the issue after asking once.
+  priority, assignee, labels, project, cycle, due date and estimate from the
+  menus on each row. The bin at the top right deletes the issue after asking
+  once — and takes its sub-issues with it.
+- **Sub-issues**: the panel lists what sits under an issue, with a `0 of 2`
+  progress count, and a field at the bottom files another one as you type.
+  Clicking one opens it; a small crumb at the top jumps back to the parent. In
+  the list, a sub-issue steps in under its parent and the parent's chevron folds
+  the whole run away.
+- **Cycles**: time boxes in the sidebar, each with its own count and a `+` to
+  start another (two weeks from today). Click one to see only what was committed
+  to it; the panel's Cycle row moves an issue between them. Right-click a cycle
+  to open or delete it.
+- **Picking several issues**: Ctrl-click adds a row to the set, Shift-click takes
+  a run from the last row you clicked. While more than one is picked the toolbar
+  becomes the set's toolbar: set status, priority, assignee or cycle for all of
+  them at once, or clear the set.
 - **Due dates**: the menu has quick choices (today, tomorrow, in three days, in
   a week, in two weeks) and a month calendar for any other day.
 - **New issue** (`C`, or the purple button): title, description, project,
@@ -76,7 +90,7 @@ taking a screenshot cannot change your own issues.
 | `Ctrl+K` | Search issues / commands |
 | `↑` `↓` or `J` `K` | Move through the list |
 | `/` | Jump to the text filter |
-| `Enter` | Send the comment you are typing |
+| `Enter` | Send the comment, or file the sub-issue, you are typing |
 | `Esc` | Close the menu, dialog or issue panel |
 | `Ctrl+Enter` | Create the issue from the dialog |
 

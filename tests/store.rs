@@ -98,6 +98,8 @@ fn creating_an_issue_takes_the_next_number() {
             created: today_days(),
             updated: today_days(),
             comments: Vec::new(),
+            parent: None,
+            cycle: None,
         },
     );
     assert_eq!(s.next_number, before + 1);

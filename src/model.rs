@@ -101,6 +101,21 @@ pub fn short_day(days: i64) -> String {
     }
 }
 
+/// One label for a whole due-date column: a word inside the week, a date
+/// beyond it, so the column reads as one kind of thing rather than a mix.
+pub fn due_label(days: i64) -> String {
+    let today = today_days();
+    let n = days - today;
+    match n {
+        0 => "Today".into(),
+        1 => "Tomorrow".into(),
+        -1 => "Yesterday".into(),
+        n if (2..=7).contains(&n) => format!("In {} days", n),
+        n if (-7..0).contains(&n) => format!("{} days ago", -n),
+        _ => format_day(days),
+    }
+}
+
 // ---------- domain ----------
 
 #[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Eq, Debug)]
@@ -250,6 +265,14 @@ pub struct Issue {
     pub created: i64,
     pub updated: i64,
     pub comments: Vec<Comment>,
+    /// The issue this one sits under, if any. Sub-issues are ordinary issues
+    /// that name a parent, so every list, filter and menu treats them the same
+    /// way and only the detail panel and the row indent differ.
+    #[serde(default)]
+    pub parent: Option<u32>,
+    /// The cycle this issue is committed to, if any.
+    #[serde(default)]
+    pub cycle: Option<String>,
 }
 
 impl Issue {
@@ -288,6 +311,40 @@ pub struct SavedView {
     pub mine: bool,
 }
 
+/// A time box the team commits issues into, e.g. a two week sprint. Cycles are
+/// named, have a start and an end, and every issue may name one.
+#[derive(Serialize, Deserialize, Clone, Debug)]
+pub struct Cycle {
+    pub name: String,
+    pub start: i64,
+    pub end: i64,
+    /// The state a cycle ends in, so a closed cycle keeps its dates.
+    #[serde(default)]
+    pub closed: bool,
+}
+
+impl Cycle {
+    pub fn days_left(&self) -> i64 {
+        self.end - today_days()
+    }
+    pub fn is_current(&self) -> bool {
+        let t = today_days();
+        self.start <= t && t <= self.end
+    }
+    pub fn status_label(&self) -> String {
+        let left = self.days_left();
+        if self.closed {
+            "Completed".into()
+        } else if left < 0 {
+            "Overdue".into()
+        } else if left == 0 {
+            "Ends today".into()
+        } else {
+            format!("{} days left", left)
+        }
+    }
+}
+
 #[derive(Serialize, Deserialize, Clone, Debug)]
 pub struct Store {
     pub workspace: String,
@@ -301,6 +358,10 @@ pub struct Store {
     /// The day the inbox was last opened; comments after it count as unread.
     #[serde(default)]
     pub inbox_seen: i64,
+    /// Time boxes the team works in. Missing from older files, so it defaults
+    /// to none rather than failing to load.
+    #[serde(default)]
+    pub cycles: Vec<Cycle>,
 }
 
 impl Store {
@@ -315,6 +376,80 @@ impl Store {
     }
     pub fn issue_index(&self, number: u32) -> Option<usize> {
         self.issues.iter().position(|i| i.number == number)
+    }
+
+    /// The issues that sit directly under `number`.
+    pub fn children(&self, number: u32) -> Vec<Issue> {
+        self.issues
+            .iter()
+            .filter(|i| i.parent == Some(number))
+            .cloned()
+            .collect()
+    }
+
+    /// How many issues sit under `number`, at any depth.
+    pub fn child_count(&self, number: u32) -> usize {
+        let mut seen = 0;
+        let mut stack = vec![number];
+        while let Some(n) = stack.pop() {
+            for i in &self.issues {
+                if i.parent == Some(n) {
+                    seen += 1;
+                    stack.push(i.number);
+                }
+            }
+        }
+        seen
+    }
+
+    /// Removes an issue together with everything under it, so a parent never
+    /// leaves orphans behind. Returns how many issues went.
+    pub fn remove_issue_tree(&mut self, number: u32) -> usize {
+        let mut gone = vec![number];
+        let mut i = 0;
+        while i < gone.len() {
+            let n = gone[i];
+            for issue in &self.issues {
+                if issue.parent == Some(n) && !gone.contains(&issue.number) {
+                    gone.push(issue.number);
+                }
+            }
+            i += 1;
+        }
+        let before = self.issues.len();
+        self.issues.retain(|i| !gone.contains(&i.number));
+        before - self.issues.len()
+    }
+
+    pub fn cycle(&self, name: &str) -> Option<&Cycle> {
+        self.cycles.iter().find(|c| c.name == name)
+    }
+
+    /// Adds a cycle, rejecting an empty or already used name.
+    pub fn add_cycle(&mut self, name: &str, start: i64, end: i64) -> bool {
+        let name = name.trim();
+        if name.is_empty() || self.cycles.iter().any(|c| c.name == name) {
+            return false;
+        }
+        self.cycles.push(Cycle {
+            name: name.to_string(),
+            start,
+            end,
+            closed: false,
+        });
+        true
+    }
+
+    /// Drops a cycle and takes it off every issue that was in it.
+    pub fn remove_cycle(&mut self, name: &str) -> bool {
+        let before = self.cycles.len();
+        self.cycles.retain(|c| c.name != name);
+        for issue in self.issues.iter_mut() {
+            if issue.cycle.as_deref() == Some(name) {
+                issue.cycle = None;
+            }
+        }
+        self.cycles.len() != before
     }
 
     /// Takes the next issue number, so a new issue never reuses one.
@@ -597,6 +732,8 @@ impl Store {
                 created: today - age,
                 updated: today - (age / 3).max(0),
                 comments: Vec::new(),
+                parent: None,
+                cycle: None,
             });
         };
 
@@ -866,6 +1003,42 @@ impl Store {
             6,
         );
 
+        // Two sub-issues under the first one, so the panel has a real parent
+        // with real children the moment the app opens.
+        for (n, title, status) in [
+            (130u32, "Compare the 14 px grid on three glyph pages", Status::InReview),
+            (131, "Re-measure the ligature samples after the fix", Status::Todo),
+        ] {
+            issues.push(Issue {
+                number: n,
+                title: title.into(),
+                description: String::new(),
+                status,
+                priority: Priority::Medium,
+                assignee: Some("Priya Raghavan".into()),
+                labels: vec!["Type".into()],
+                project: "Glyphs Handbook parity".into(),
+                due: Some(today + 4),
+                estimate: Some(2),
+                created: today - 3,
+                updated: today - 1,
+                comments: Vec::new(),
+                parent: Some(101),
+                cycle: Some("Cycle 12".into()),
+            });
+        }
+
+        // Commit the live work to the cycle in flight, the way a team does at
+        // the start of a sprint.
+        for issue in issues.iter_mut() {
+            if matches!(
+                issue.status,
+                Status::InProgress | Status::InReview | Status::Todo
+            ) {
+                issue.cycle = Some("Cycle 12".into());
+            }
+        }
+
         // A couple of comments so the detail view has history.
         if let Some(first) = issues.first_mut() {
             first.comments.push(Comment {
@@ -879,6 +1052,29 @@ impl Store {
                 day: today - 1,
             });
         }
+
+        // Two week cycles, the one in flight and the next one, so the sidebar
+        // has something real to show on a fresh workspace.
+        let cycles = vec![
+            Cycle {
+                name: "Cycle 12".into(),
+                start: today - 9,
+                end: today + 5,
+                closed: false,
+            },
+            Cycle {
+                name: "Cycle 13".into(),
+                start: today + 5,
+                end: today + 19,
+                closed: false,
+            },
+            Cycle {
+                name: "Cycle 11".into(),
+                start: today - 23,
+                end: today - 9,
+                closed: true,
+            },
+        ];
 
         let views = vec![
             SavedView {
@@ -919,8 +1115,9 @@ impl Store {
             labels,
             issues,
             views,
-            next_number: 130,
+            next_number: 132,
             inbox_seen: today - 3,
+            cycles,
         }
     }
 }

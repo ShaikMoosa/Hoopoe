@@ -1,26 +1,33 @@
 use eframe::egui::{self, Color32, FontFamily, FontId, TextStyle};
 
-// Core surface colours, taken from the window capture: the content area of the
-// original is a near-black (9, 9, 10) with a slightly lighter title strip.
+// Core surfaces. The original window is a very dark neutral: the content area
+// sits at (9, 9, 10), with the sidebar a touch darker and the detail panel a
+// touch lighter, so the three regions read as separate planes without the
+// dividers shouting.
 pub const BG: Color32 = Color32::from_rgb(9, 9, 10);
 pub const BG_SIDEBAR: Color32 = Color32::from_rgb(11, 11, 13);
 pub const BG_PANEL: Color32 = Color32::from_rgb(14, 14, 16);
-pub const BG_HOVER: Color32 = Color32::from_rgb(22, 22, 25);
-pub const BG_INPUT: Color32 = Color32::from_rgb(19, 19, 22);
-pub const BORDER: Color32 = Color32::from_rgb(31, 32, 35);
-pub const BORDER_SOFT: Color32 = Color32::from_rgb(24, 25, 28);
+pub const BG_HOVER: Color32 = Color32::from_rgb(21, 22, 26);
+pub const BG_INPUT: Color32 = Color32::from_rgb(17, 18, 21);
+pub const BG_SELECTED: Color32 = Color32::from_rgb(26, 27, 32);
+pub const BORDER: Color32 = Color32::from_rgb(28, 29, 33);
+pub const BORDER_SOFT: Color32 = Color32::from_rgb(22, 23, 26);
 
-pub const TEXT: Color32 = Color32::from_rgb(232, 233, 234);
-pub const TEXT_DIM: Color32 = Color32::from_rgb(140, 142, 147);
-pub const TEXT_FAINT: Color32 = Color32::from_rgb(98, 100, 105);
+pub const TEXT: Color32 = Color32::from_rgb(247, 248, 248);
+pub const TEXT_DIM: Color32 = Color32::from_rgb(138, 143, 152);
+pub const TEXT_FAINT: Color32 = Color32::from_rgb(98, 102, 109);
 pub const ACCENT: Color32 = Color32::from_rgb(94, 106, 210);
+pub const ACCENT_HOVER: Color32 = Color32::from_rgb(110, 121, 220);
 
 pub fn install(ctx: &egui::Context) {
     let mut fonts = egui::FontDefinitions::default();
 
     // Prefer a native Windows UI face when it is available, fall back to egui's
     // bundled fonts otherwise.
-    for (name, path) in [("ui", "C:/Windows/Fonts/segoeui.ttf")] {
+    for (name, path) in [
+        ("ui", "C:/Windows/Fonts/segoeui.ttf"),
+        ("ui-semibold", "C:/Windows/Fonts/seguisb.ttf"),
+    ] {
         if let Ok(bytes) = std::fs::read(path) {
             fonts.font_data.insert(
                 name.to_owned(),
@@ -36,13 +43,16 @@ pub fn install(ctx: &egui::Context) {
 
     ctx.set_fonts(fonts);
 
+    // A compact scale: the list body is 13 px and metadata 12, and only the
+    // page title and an issue's own title step above it. Nothing in the chrome
+    // is large; that is what makes a dense tracker read as calm.
     let mut style = (*ctx.style()).clone();
     style.text_styles = [
-        (TextStyle::Heading, FontId::new(19.0, FontFamily::Proportional)),
+        (TextStyle::Heading, FontId::new(15.0, FontFamily::Proportional)),
         (TextStyle::Body, FontId::new(13.0, FontFamily::Proportional)),
-        (TextStyle::Button, FontId::new(13.0, FontFamily::Proportional)),
+        (TextStyle::Button, FontId::new(12.5, FontFamily::Proportional)),
         (TextStyle::Small, FontId::new(11.5, FontFamily::Proportional)),
-        (TextStyle::Monospace, FontId::new(12.0, FontFamily::Monospace)),
+        (TextStyle::Monospace, FontId::new(11.5, FontFamily::Monospace)),
     ]
     .into();
 

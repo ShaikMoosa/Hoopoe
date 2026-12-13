@@ -250,4 +250,24 @@ impl Harness {
         self.step();
         self.step();
     }
+
+    /// Clicks with Ctrl held, the way a person picks a second row.
+    pub fn ctrl_click(&mut self, name: &str) {
+        let pos = self.at(name);
+        self.step_events(vec![Event::PointerMoved(pos)]);
+        self.step_events(vec![Event::PointerButton {
+            pos,
+            button: PointerButton::Primary,
+            pressed: true,
+            modifiers: Modifiers::COMMAND,
+        }]);
+        self.step_events(vec![Event::PointerButton {
+            pos,
+            button: PointerButton::Primary,
+            pressed: false,
+            modifiers: Modifiers::COMMAND,
+        }]);
+        self.step();
+        self.step();
+    }
 }
