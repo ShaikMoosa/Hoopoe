@@ -549,6 +549,9 @@ export function App() {
         <ProjectHeader project={project} />
         <ProjectPage
           project={project}
+          onNewIssue={() =>
+            setComposer({ open: true, fullscreen: false, preset: { project: project.name } })
+          }
           view={tab.view}
           onView={(next) => {
             const tabs: Tab[] = snap.ui.tabs.map((t, i) =>
@@ -575,6 +578,7 @@ export function App() {
           <IssueList
             team={team}
             view={view}
+            onNewIssue={() => setComposer({ open: true, fullscreen: false, preset: null })}
             onView={setView}
             onDisplay={() => setDisplayOpen((v) => !v)}
             displayOpen={displayOpen}
@@ -596,6 +600,17 @@ export function App() {
         <IssueList
           team={team}
           view="all"
+          onNewIssue={() => setComposer({ open: true, fullscreen: false, preset: null })}
+          onShowAll={() =>
+            openTab({
+              id: `issues:${team}:all`,
+              kind: "issues",
+              team,
+              target: null,
+              view: "all",
+              title: "All issues",
+            })
+          }
           onView={() => {}}
           onDisplay={() => setDisplayOpen((v) => !v)}
           displayOpen={displayOpen}
@@ -635,6 +650,7 @@ export function App() {
           <IssueList
             team={tab.team ?? ""}
             view={view}
+            onNewIssue={() => setComposer({ open: true, fullscreen: false, preset: null })}
             onView={setView}
             onDisplay={() => setDisplayOpen((v) => !v)}
             displayOpen={displayOpen}

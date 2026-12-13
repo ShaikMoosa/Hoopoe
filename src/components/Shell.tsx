@@ -1,4 +1,4 @@
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { activeTab, useApp } from "../store";
 import { inTauri } from "../backend";
 import type { Snapshot, Tab } from "../backend/types";
@@ -30,7 +30,7 @@ import {
 const RAIL = [
   { id: "inbox", label: "Inbox", icon: IconInbox },
   { id: "issues", label: "Issues", icon: IconIssues },
-  { id: "reviews", label: "Reviews", icon: IconReviews, count: 1 },
+  { id: "reviews", label: "Reviews", icon: IconReviews },
   { id: "documents", label: "Documents", icon: IconDocuments },
   { id: "agent", label: "Agent", icon: IconAgent },
 ];
@@ -146,14 +146,28 @@ function TabStrip() {
   );
 }
 
+/** The sidebar sections Customize sidebar can hide. */
+const SIDEBAR_SECTIONS = [
+  { id: "personal", label: "Personal" },
+  { id: "workspace", label: "Workspace" },
+  { id: "teams", label: "Your teams" },
+  { id: "whatsNew", label: "What's new" },
+];
+
 function Sidebar() {
   const snap = useApp((s) => s.snap);
   const openTab = useApp((s) => s.openTab);
+  const openInNewTab = useApp((s) => s.openInNewTab);
   const goBack = useApp((s) => s.goBack);
   const goForward = useApp((s) => s.goForward);
+  const setUi = useApp((s) => s.setUi);
+  const run = useApp((s) => s.run);
   const tab = activeTab(snap);
+  const [switcherOpen, setSwitcherOpen] = useState(false);
+  const [moreOpen, setMoreOpen] = useState(false);
+  const [customizing, setCustomizing] = useState(false);
+  const [teamForm, setTeamForm] = useState<{ name: string; key: string } | null>(null);
   const me = snap?.store.members.find((m) => m.name === snap.store.me);
-  const team = snap?.store.teams[0];
   // What the inbox has not been read yet: only what is addressed to me, and
   // only for issues that are still there.
   const unread = snap
@@ -164,6 +178,37 @@ function Sidebar() {
           snap.store.issues.some((i) => i.number === n.issue && !i.deleted),
       ).length
     : 0;
+  // What is waiting for review is what sits in review.
+  const reviews = snap
+    ? snap.store.issues.filter((i) => !i.deleted && i.status === "InReview").length
+    : 0;
+  const hidden = snap?.ui.sidebarHidden ?? [];
+  const shows = (id: string) => !hidden.includes(id);
+  const toggleSection = (id: string) =>
+    setUi({ sidebarHidden: shows(id) ? [...hidden, id] : hidden.filter((h) => h !== id) });
+
+  // A menu closes on Escape or a click outside it.
+  useEffect(() => {
+    if (!switcherOpen && !moreOpen) return;
+    const onDown = (e: MouseEvent) => {
+      const target = e.target as HTMLElement | null;
+      if (target?.closest("[data-side-menu]")) return;
+      setSwitcherOpen(false);
+      setMoreOpen(false);
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "Escape") return;
+      e.preventDefault();
+      setSwitcherOpen(false);
+      setMoreOpen(false);
+    };
+    window.addEventListener("mousedown", onDown);
+    window.addEventListener("keydown", onKey, true);
+    return () => {
+      window.removeEventListener("mousedown", onDown);
+      window.removeEventListener("keydown", onKey, true);
+    };
+  }, [switcherOpen, moreOpen]);
 
   if (snap && !snap.ui.sidebarOpen) return null;
 
@@ -177,11 +222,26 @@ function Sidebar() {
       title,
     });
   };
+  const openSettings = () => {
+    setSwitcherOpen(false);
+    openInNewTab({
+      id: "settings:overview",
+      kind: "settings",
+      team: null,
+      target: "overview",
+      view: null,
+      title: "Settings › Overview",
+    });
+  };
 
   return (
     <aside className="sidebar">
       <div className="sidebar-top">
-        <button className="chrome-btn" title="Toggle left sidebar">
+        <button
+          className="chrome-btn"
+          title="Toggle left sidebar"
+          onClick={() => setUi({ sidebarOpen: false })}
+        >
           <IconSidebar size={15} />
         </button>
         <button className="chrome-btn back" title="Back" onClick={goBack}>
@@ -192,86 +252,109 @@ function Sidebar() {
         </button>
       </div>
 
-      <div className="switcher">
-        {me ? <Avatar initials={me.initials} rgb={me.rgb} size={20} /> : null}
-        <span className="switcher-name">{me?.handle ?? ""}</span>
-        <IconChevronDown size={13} color="#8a8f98" />
-        <span className="switcher-actions">
-          <IconSearch size={15} color="#8a8f98" />
-          <span className="compose">
-            <IconCompose size={15} color="#c9c9c9" />
-          </span>
-        </span>
-      </div>
-
-      <nav className="rail">
-        {RAIL.map((item) => {
-          const Icon = item.icon;
-          const on = tab?.kind === item.id && tab?.team === null;
-          return (
-            <button
-              key={item.id}
-              className={`rail-item${on ? " on" : ""}`}
-              onClick={() =>
-                go(item.id as Tab["kind"], item.id === "issues" ? "assigned" : "all", item.label, null)
-              }
-            >
-              <Icon size={16} color={on ? "#ededed" : "#8a8f98"} />
-              <span>{item.label}</span>
-              {item.id === "inbox" && unread > 0 ? (
-                <span className="rail-count">{unread}</span>
-              ) : item.count ? (
-                <span className="rail-count">{item.count}</span>
-              ) : null}
-            </button>
-          );
-        })}
-      </nav>
-
-      <div className="rail-section">
-        <span>Workspace</span>
-        <IconChevronDown size={12} color="#6b6b6b" />
-      </div>
-      <nav className="rail">
-        {WORKSPACE.map((item) => {
-          const Icon = item.icon;
-          const on = tab?.kind === item.id && tab?.team === null;
-          return (
-            <button
-              key={item.id}
-              className={`rail-item${on ? " on" : ""}`}
-              onClick={() => go(item.id as Tab["kind"], null, item.label, null)}
-            >
-              <Icon size={16} color={on ? "#ededed" : "#8a8f98"} />
-              <span>{item.label}</span>
-            </button>
-          );
-        })}
-      </nav>
-
-      <div className="rail-section">
-        <span>Your teams</span>
-        <IconChevronDown size={12} color="#6b6b6b" />
-        <IconPlus size={13} color="#8a8f98" className="section-plus" />
-      </div>
-      {team ? (
-        <>
-          <div className="team-head">
-            <span className="team-glyph" style={{ background: `rgb(${team.rgb.join(",")})` }}>
-              <IconIssues size={11} color="#fff" />
+      <div className="switcher-wrap" data-side-menu>
+        <button className="switcher" onClick={() => setSwitcherOpen((v) => !v)}>
+          {me ? <Avatar initials={me.initials} rgb={me.rgb} size={20} /> : null}
+          <span className="switcher-name">{me?.handle ?? ""}</span>
+          <IconChevronDown size={13} color="#8a8f98" />
+          <span className="switcher-actions">
+            <IconSearch size={15} color="#8a8f98" />
+            <span className="compose">
+              <IconCompose size={15} color="#c9c9c9" />
             </span>
-            <span className="team-name">{team.name}</span>
+          </span>
+        </button>
+        {switcherOpen ? (
+          <div className="side-menu">
+            <button className="side-menu-item" disabled title="Not in Hoopoe yet">
+              Preferences
+            </button>
+            <button className="side-menu-item" onClick={openSettings}>
+              Workspace settings
+            </button>
+            <button className="side-menu-item" disabled title="Not in Hoopoe yet">
+              Invite and manage members
+            </button>
+            <button className="side-menu-item" disabled title="Not in Hoopoe yet">
+              Switch workspace
+            </button>
+            <button className="side-menu-item" disabled title="Not in Hoopoe yet">
+              Log out
+            </button>
+          </div>
+        ) : null}
+      </div>
+
+      {shows("personal") ? (
+        <nav className="rail">
+          {RAIL.map((item) => {
+            const Icon = item.icon;
+            const on = tab?.kind === item.id && tab?.team === null;
+            const count = item.id === "inbox" ? unread : item.id === "reviews" ? reviews : 0;
+            return (
+              <button
+                key={item.id}
+                className={`rail-item${on ? " on" : ""}`}
+                onClick={() =>
+                  go(item.id as Tab["kind"], item.id === "issues" ? "assigned" : "all", item.label, null)
+                }
+              >
+                <Icon size={16} color={on ? "#ededed" : "#8a8f98"} />
+                <span>{item.label}</span>
+                {count > 0 ? <span className="rail-count">{count}</span> : null}
+              </button>
+            );
+          })}
+        </nav>
+      ) : null}
+
+      {shows("workspace") ? (
+        <>
+          <div className="rail-section">
+            <span>Workspace</span>
             <IconChevronDown size={12} color="#6b6b6b" />
           </div>
-          <nav className="rail team-rail">
-            {TEAM.map((item) => {
+          <nav className="rail">
+            {WORKSPACE.map((item) => {
               const Icon = item.icon;
-              const on = tab?.kind === item.id && tab?.team === team.name;
+              const on = tab?.kind === item.id && tab?.team === null;
+              if (item.id === "more") {
+                return (
+                  <div className="side-menu-wrap" data-side-menu key={item.id}>
+                    <button
+                      className={`rail-item${moreOpen ? " on" : ""}`}
+                      onClick={() => setMoreOpen((v) => !v)}
+                    >
+                      <Icon size={16} color={moreOpen ? "#ededed" : "#8a8f98"} />
+                      <span>{item.label}</span>
+                    </button>
+                    {moreOpen ? (
+                      <div className="side-menu is-right">
+                        <button className="side-menu-item" disabled title="Not in Hoopoe yet">
+                          Members
+                        </button>
+                        <button className="side-menu-item" disabled title="Not in Hoopoe yet">
+                          Teams
+                        </button>
+                        <button
+                          className="side-menu-item"
+                          onClick={() => {
+                            setMoreOpen(false);
+                            setCustomizing((v) => !v);
+                          }}
+                        >
+                          Customize sidebar
+                        </button>
+                      </div>
+                    ) : null}
+                  </div>
+                );
+              }
               return (
                 <button
                   key={item.id}
                   className={`rail-item${on ? " on" : ""}`}
-                  onClick={() => go(item.id as Tab["kind"], item.view, item.label, team.name)}
+                  onClick={() => go(item.id as Tab["kind"], null, item.label, null)}
                 >
                   <Icon size={16} color={on ? "#ededed" : "#8a8f98"} />
                   <span>{item.label}</span>
@@ -279,14 +362,117 @@ function Sidebar() {
               );
             })}
           </nav>
+          {customizing ? (
+            <div className="side-customize">
+              <div className="side-customize-head">
+                <span>Customize sidebar</span>
+                <button title="Done" onClick={() => setCustomizing(false)}>
+                  ×
+                </button>
+              </div>
+              {SIDEBAR_SECTIONS.map((section) => (
+                <label className="side-customize-row" key={section.id}>
+                  <input
+                    type="checkbox"
+                    checked={shows(section.id)}
+                    onChange={() => toggleSection(section.id)}
+                  />
+                  {section.label}
+                </label>
+              ))}
+            </div>
+          ) : null}
         </>
       ) : null}
 
-      <div className="whats-new">
-        <div className="whats-new-art" />
-        <div className="whats-new-title">What&apos;s new in Hoopoe</div>
-        <div className="whats-new-body">Issues, projects and cycles, kept on this machine</div>
-      </div>
+      {shows("teams") ? (
+        <>
+          <div className="rail-section">
+            <span>Your teams</span>
+            <IconChevronDown size={12} color="#6b6b6b" />
+            <button
+              className="section-plus"
+              title="Add a team"
+              onClick={() => setTeamForm(teamForm ? null : { name: "", key: "" })}
+            >
+              <IconPlus size={13} color="#8a8f98" />
+            </button>
+          </div>
+          {teamForm ? (
+            <div className="team-form">
+              <input
+                value={teamForm.name}
+                placeholder="Team name"
+                autoFocus
+                onChange={(e) =>
+                  setTeamForm({
+                    name: e.target.value,
+                    key:
+                      teamForm.key ||
+                      e.target.value.replace(/[^a-zA-Z0-9]/g, "").slice(0, 3).toUpperCase(),
+                  })
+                }
+                onKeyDown={(e) => {
+                  if (e.key === "Escape") setTeamForm(null);
+                }}
+              />
+              <input
+                value={teamForm.key}
+                placeholder="Key"
+                onChange={(e) => setTeamForm({ ...teamForm, key: e.target.value.toUpperCase() })}
+                onKeyDown={(e) => {
+                  if (e.key === "Escape") setTeamForm(null);
+                }}
+              />
+              <button
+                className="btn-primary"
+                disabled={!teamForm.name.trim() || !teamForm.key.trim()}
+                onClick={() => {
+                  void run({ type: "CreateTeam", name: teamForm.name, key: teamForm.key });
+                  setTeamForm(null);
+                }}
+              >
+                Add
+              </button>
+            </div>
+          ) : null}
+          {(snap?.store.teams ?? []).map((team) => (
+            <div key={team.name}>
+              <div className={`team-head${tab?.team === team.name ? " on" : ""}`}>
+                <span className="team-glyph" style={{ background: `rgb(${team.rgb.join(",")})` }}>
+                  <IconIssues size={11} color="#fff" />
+                </span>
+                <span className="team-name">{team.name}</span>
+                <IconChevronDown size={12} color="#6b6b6b" />
+              </div>
+              <nav className="rail team-rail">
+                {TEAM.map((item) => {
+                  const Icon = item.icon;
+                  const on = tab?.kind === item.id && tab?.team === team.name;
+                  return (
+                    <button
+                      key={`${team.name}:${item.id}`}
+                      className={`rail-item${on ? " on" : ""}`}
+                      onClick={() => go(item.id as Tab["kind"], item.view, item.label, team.name)}
+                    >
+                      <Icon size={16} color={on ? "#ededed" : "#8a8f98"} />
+                      <span>{item.label}</span>
+                    </button>
+                  );
+                })}
+              </nav>
+            </div>
+          ))}
+        </>
+      ) : null}
+
+      {shows("whatsNew") ? (
+        <div className="whats-new">
+          <div className="whats-new-art" />
+          <div className="whats-new-title">What&apos;s new in Hoopoe</div>
+          <div className="whats-new-body">Issues, projects and cycles, kept on this machine</div>
+        </div>
+      ) : null}
     </aside>
   );
 }

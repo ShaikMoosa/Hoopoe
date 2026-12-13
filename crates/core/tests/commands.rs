@@ -1158,3 +1158,19 @@ fn a_deleted_issue_cannot_be_starred() {
     );
     assert!(!w.store.favourites.contains(&3));
 }
+
+#[test]
+fn a_team_is_added_once_and_keeps_its_key_unique() {
+    let mut w = ws();
+    let before = w.store.teams.len();
+    run(&mut w, json!({ "type": "CreateTeam", "name": "Platform", "key": "PLT" }));
+    assert_eq!(w.store.teams.len(), before + 1);
+    let team = w.store.teams.last().expect("the new team");
+    assert_eq!(team.name, "Platform");
+    assert_eq!(team.key, "PLT");
+    // the same name or key is refused
+    run(&mut w, json!({ "type": "CreateTeam", "name": "Platform", "key": "XXX" }));
+    run(&mut w, json!({ "type": "CreateTeam", "name": "Other", "key": "PLT" }));
+    run(&mut w, json!({ "type": "CreateTeam", "name": "   ", "key": "ZZZ" }));
+    assert_eq!(w.store.teams.len(), before + 1);
+}

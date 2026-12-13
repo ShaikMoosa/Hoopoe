@@ -679,6 +679,7 @@ function Activity({
 }: {
   project: Project;
   onOpenIssue: (issue: Issue) => void;
+  onNewIssue?: () => void;
 }) {
   const snap = useApp((s) => s.snap)!;
   const run = useApp((s) => s.run);
@@ -866,11 +867,13 @@ export function ProjectPage({
   view,
   onView,
   onOpenIssue,
+  onNewIssue,
 }: {
   project: Project;
   view: string | null;
   onView: (v: string) => void;
   onOpenIssue: (issue: Issue) => void;
+  onNewIssue?: () => void;
 }) {
   const snap = useApp((s) => s.snap)!;
   const setDisplay = useApp((s) => s.setDisplay);
@@ -905,6 +908,7 @@ export function ProjectPage({
             team={project.team}
             view="all"
             project={project.name}
+            onNewIssue={onNewIssue}
             viewKey={`project:${project.name}:issues`}
             onView={onView}
             onDisplay={() => setDisplayOpen((v) => !v)}
