@@ -9,10 +9,8 @@ fn snapshot(state: tauri::State<AppState>) -> Snapshot {
 }
 
 #[tauri::command]
-fn mutate(state: tauri::State<AppState>, command: Command) -> Snapshot {
-    state.apply(command);
-    state.save();
-    state.snapshot()
+fn mutate(state: tauri::State<AppState>, command: Command) -> Result<Snapshot, String> {
+    state.mutate(command)
 }
 
 /// The window's own title bar, which the web view cannot set by itself.

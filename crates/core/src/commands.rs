@@ -439,7 +439,20 @@ pub fn apply(store: &mut Store, ui: &mut UiState, command: Command) {
     let me = store.me.clone();
     let today = model::today_days();
     match command {
-        Command::UpdateIssue { number, patch } => {
+        Command::UpdateIssue {
+            number,
+            mut patch,
+        } => {
+            // A parent that is not there, the issue itself, or one of its own
+            // sub-issues would make a dangling or looping tree.
+            if let Some(Some(parent)) = patch.parent {
+                if parent == number
+                    || store.issue_index(parent).is_none()
+                    || store.under(parent, number)
+                {
+                    patch.parent = None;
+                }
+            }
             if let Some(i) = store.issue_index(number) {
                 patch.apply(&mut store.issues[i]);
             }
@@ -456,6 +469,8 @@ pub fn apply(store: &mut Store, ui: &mut UiState, command: Command) {
             assignee,
         } => {
             let number = store.take_number();
+            // A sub-issue needs a parent that is there.
+            let parent = parent.filter(|p| store.issue_index(*p).is_some());
             store.issues.insert(
                 0,
                 Issue {
@@ -486,6 +501,9 @@ pub fn apply(store: &mut Store, ui: &mut UiState, command: Command) {
         }
         Command::DeleteIssue { number } => {
             store.remove_issue_tree(number);
+            // A starred issue that is gone cannot stay starred.
+            let alive: Vec<u32> = store.issues.iter().map(|i| i.number).collect();
+            store.favourites.retain(|n| alive.contains(n));
         }
         Command::AddComment { number, body } => {
             if let Some(i) = store.issue_index(number) {
@@ -684,28 +702,28 @@ impl Workspace {
     /// Opens the workspace kept in `dir`, falling back to the sample one when
     /// there is no folder, no file, or a file that can no longer be read.
     pub fn open(dir: Option<PathBuf>) -> Self {
-        let dir = dir.or_else(model::workspace_dir);
-        let loaded = dir.as_deref().and_then(model::load_from);
+        // Without a folder the app would throw every edit away, so fall back to
+        // a temporary one: picture mode is the only workspace with no folder.
+        let dir = dir
+            .or_else(model::workspace_dir)
+            .unwrap_or_else(|| std::env::temp_dir().join("Hoopoe Workspace"));
+        let loaded = model::load_from(&dir);
         // The store the window can actually open: an earlier version's file
         // has no teams, and a damaged one does not parse at all.
         let loaded_ok = loaded.as_ref().is_some_and(|s| !s.teams.is_empty());
         let mut store = match loaded {
             Some(legacy) if !loaded_ok => {
-                if let Some(dir) = dir.as_deref() {
-                    model::archive_legacy_in(dir, &legacy);
-                }
+                model::archive_legacy_in(&dir, &legacy);
                 Store::seed()
             }
             Some(store) => store,
             None => {
-                if let Some(dir) = dir.as_deref() {
-                    model::archive_damaged(dir);
-                }
+                model::archive_damaged(&dir);
                 Store::seed()
             }
         };
-        normalise_status_since(&mut store);
-        let ui = match (loaded_ok, dir.as_deref().and_then(load_ui_from)) {
+        normalise(&mut store);
+        let ui = match (loaded_ok, load_ui_from(&dir)) {
             // The person's own workspace, opening where they left it.
             (true, Some(ui)) => ui,
             // Their workspace, saved before the window state was: open it on
@@ -722,14 +740,18 @@ impl Workspace {
             ui.tabs = UiState::for_store(&store).tabs;
         }
         ui.active = ui.active.min(ui.tabs.len() - 1);
-        Workspace { store, ui, dir }
+        Workspace {
+            store,
+            ui,
+            dir: Some(dir),
+        }
     }
 
     /// The sample workspace on its own, so a picture run can draw it without
     /// reading or writing the person's own issues.
     pub fn picture() -> Self {
         let mut store = Store::seed();
-        normalise_status_since(&mut store);
+        normalise(&mut store);
         let ui = seed_ui(&store);
         Workspace {
             store,
@@ -738,16 +760,24 @@ impl Workspace {
         }
     }
 
+    /// The folder this workspace is kept in; none for a picture run.
+    pub fn dir(&self) -> Option<&Path> {
+        self.dir.as_deref()
+    }
+
     pub fn apply(&mut self, command: Command) {
         apply(&mut self.store, &mut self.ui, command);
     }
 
     /// Writes the workspace and the window state, when there is a folder to
-    /// write them to.
-    pub fn save(&self) {
-        let Some(dir) = self.dir.as_deref() else { return };
-        model::save_to(dir, &self.store);
-        save_ui_to(dir, &self.ui);
+    /// write them to. A failure is reported, because the mutation it followed
+    /// has not really been kept until it lands.
+    pub fn save(&self) -> std::io::Result<()> {
+        let Some(dir) = self.dir.as_deref() else {
+            return Ok(());
+        };
+        model::save_to(dir, &self.store)?;
+        save_ui_to(dir, &self.ui)
     }
 
     pub fn snapshot(&self) -> Snapshot {
@@ -759,13 +789,16 @@ impl Workspace {
 }
 
 /// A workspace written before `status_since` existed has zeros; fall back to
-/// the last change so "time in status" measures something real.
-fn normalise_status_since(store: &mut Store) {
+/// the last change so "time in status" measures something real. Numbering
+/// that fell behind the issues would hand out a number already taken.
+fn normalise(store: &mut Store) {
     for issue in store.issues.iter_mut() {
         if issue.status_since == 0 {
             issue.status_since = issue.updated;
         }
     }
+    let highest = store.issues.iter().map(|i| i.number).max().unwrap_or(0);
+    store.next_number = store.next_number.max(highest + 1);
 }
 
 /// The window state the sample workspace ships with, so a first run opens
@@ -785,8 +818,7 @@ pub fn load_ui_from(dir: &Path) -> Option<UiState> {
     serde_json::from_str(&text).ok()
 }
 
-pub fn save_ui_to(dir: &Path, ui: &UiState) {
-    if let Ok(text) = serde_json::to_string(ui) {
-        model::write_atomic(&ui_file(dir), &text);
-    }
+pub fn save_ui_to(dir: &Path, ui: &UiState) -> std::io::Result<()> {
+    let text = serde_json::to_string(ui).map_err(std::io::Error::other)?;
+    model::write_atomic(&ui_file(dir), &text)
 }

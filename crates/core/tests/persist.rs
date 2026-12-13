@@ -31,7 +31,7 @@ fn a_changed_workspace_comes_back_after_a_restart() {
         json!({ "type": "CreateProject", "name": "Website refresh", "key": "WEB", "team": "Design" }),
     ));
     w.apply(command(json!({ "type": "SetUi", "patch": { "sidebarOpen": false, "viewsTab": "projects" } })));
-    w.save();
+    w.save().unwrap();
 
     assert!(dir.join("store.json").exists(), "the workspace file was written");
     assert!(dir.join("ui.json").exists(), "the window state was written beside it");
@@ -81,7 +81,7 @@ fn a_damaged_file_is_not_fatal_and_is_kept() {
     assert_eq!(kept, "{ this is not json", "what was in the file is kept beside it");
 
     // the next save replaces the file the app could not read
-    w.save();
+    w.save().unwrap();
     assert!(model::load_from(&dir).is_some());
 }
 
@@ -156,7 +156,7 @@ fn a_workspace_with_no_window_state_opens_on_its_own_team() {
     let dir = scratch_dir("no-ui");
     let mut store = Store::seed();
     store.teams[0].name = "S.moosa".into();
-    model::save_to(&dir, &store);
+    model::save_to(&dir, &store).unwrap();
 
     let w = Workspace::open(Some(dir));
     assert_eq!(w.ui.tabs.len(), 1, "one issues tab");
@@ -170,7 +170,7 @@ fn a_workspace_with_no_window_state_opens_on_its_own_team() {
 #[test]
 fn a_window_state_that_names_no_tab_is_mended() {
     let dir = scratch_dir("bad-ui");
-    model::save_to(&dir, &Store::seed());
+    model::save_to(&dir, &Store::seed()).unwrap();
     // A window state with no tabs at all, and one pointing past the end.
     std::fs::write(dir.join("ui.json"), r#"{"tabs":[],"active":9}"#).unwrap();
 
@@ -182,7 +182,7 @@ fn a_window_state_that_names_no_tab_is_mended() {
 
     // and a window state that is not JSON at all is treated as none
     let dir2 = scratch_dir("bad-ui-2");
-    model::save_to(&dir2, &Store::seed());
+    model::save_to(&dir2, &Store::seed()).unwrap();
     std::fs::write(dir2.join("ui.json"), "not json").unwrap();
     let w2 = Workspace::open(Some(dir2));
     assert_eq!(w2.ui.tabs.len(), 1);
@@ -194,7 +194,7 @@ fn a_save_never_leaves_half_a_file_behind() {
     let dir = scratch_dir("atomic");
     let mut w = Workspace::open(Some(dir.clone()));
     w.apply(command(json!({ "type": "AddLabel", "name": "Motion", "rgb": [1, 2, 3] })));
-    w.save();
+    w.save().unwrap();
 
     assert!(
         !dir.join("store.tmp").exists() && !dir.join("ui.tmp").exists(),
@@ -208,20 +208,75 @@ fn a_save_never_leaves_half_a_file_behind() {
         "the file that was already there still loads"
     );
     // and the next save puts a whole file back
-    back.save();
+    back.save().unwrap();
     assert!(model::load_from(&dir).is_some());
     assert!(!dir.join("store.tmp").exists());
+}
+
+#[test]
+fn the_open_tabs_come_back_after_a_restart() {
+    let dir = scratch_dir("tabs");
+    let mut w = Workspace::open(Some(dir.clone()));
+    let first = w.ui.tabs[0].clone();
+    w.apply(command(
+        json!({
+            "type": "SetUi",
+            "patch": {
+                "tabs": [
+                    first,
+                    { "id": "issue:2", "kind": "issue", "team": "Design", "target": "2", "view": null, "title": "DSN-2" }
+                ],
+                "active": 1
+            }
+        }),
+    ));
+    w.save().unwrap();
+
+    let back = Workspace::open(Some(dir));
+    assert_eq!(back.ui.tabs.len(), 2);
+    assert_eq!(back.ui.tabs[1].id, "issue:2");
+    assert_eq!(back.ui.tabs[1].kind, "issue");
+    assert_eq!(back.ui.active, 1, "the tab that was open is the one that opens");
+}
+
+#[test]
+fn numbering_that_fell_behind_the_issues_is_caught_up() {
+    let dir = scratch_dir("numbering");
+    let mut store = Store::seed();
+    store.next_number = 1;
+    let highest = store.issues.iter().map(|i| i.number).max().unwrap();
+    model::save_to(&dir, &store).unwrap();
+
+    let w = Workspace::open(Some(dir));
+    assert_eq!(
+        w.store.next_number,
+        highest + 1,
+        "a new issue cannot take a number that is already in use"
+    );
+}
+
+#[test]
+fn a_save_that_cannot_land_is_reported() {
+    let dir = scratch_dir("save-fails");
+    let w = Workspace::open(Some(dir.clone()));
+    // A folder where the store file should be makes the move into place fail.
+    std::fs::create_dir_all(dir.join("store.json")).unwrap();
+    let failed = w.save();
+    assert!(failed.is_err(), "a save that did not land is an error");
 }
 
 #[test]
 fn a_picture_run_never_writes() {
     let dir = scratch_dir("picture");
     let mut w = Workspace::picture();
+    assert!(w.dir().is_none(), "a picture run has no folder to write to");
     assert_eq!(w.store.issues.len(), Store::seed().issues.len(), "it shows the sample workspace");
+    let opened = Workspace::open(Some(dir.clone()));
+    assert_eq!(opened.dir(), Some(dir.as_path()), "a normal workspace does have one");
 
     w.apply(command(json!({ "type": "DeleteIssue", "number": 1 })));
     w.apply(command(json!({ "type": "SetUi", "patch": { "sidebarOpen": false } })));
-    w.save();
+    w.save().unwrap();
 
     let entries: Vec<String> = std::fs::read_dir(&dir)
         .unwrap()

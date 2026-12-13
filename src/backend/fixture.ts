@@ -99,7 +99,20 @@ function projectKey(store: Snapshot["store"], name: string, raw: string): string
   return key;
 }
 
-/** Renames a project, moving its issues and the views pinned to it. */
+/** True when `candidate` sits under `of` at any depth, guarded against a loop. */
+function under(store: Snapshot["store"], candidate: number, of: number): boolean {
+  const seen = new Set<number>();
+  let current: number | null = candidate;
+  while (current !== null) {
+    if (current === of) return true;
+    if (seen.has(current)) return false;
+    seen.add(current);
+    current = store.issues.find((i) => i.number === current)?.parent ?? null;
+  }
+  return false;
+}
+
+/** Renames a project, moving its issues, milestones and pinned views. */
 function renameProject(store: Snapshot["store"], old: string, next: string): void {
   const name = next.trim();
   if (!name || name === old || store.projects.some((p) => p.name === name)) return;
@@ -108,6 +121,7 @@ function renameProject(store: Snapshot["store"], old: string, next: string): voi
   project.name = name;
   for (const i of store.issues) if (i.project === old) i.project = name;
   for (const v of store.views) if (v.project === old) v.project = name;
+  for (const m of store.milestones) if (m.project === old) m.project = name;
 }
 
 /** Renames a label, moving it on the issues and views that use it. */
@@ -159,22 +173,32 @@ export function fixtureBackend() {
           const issue = store.issues.find((i) => i.number === command.number);
           if (issue) {
             const p = command.patch;
-            if (p.title !== undefined) issue.title = p.title;
-            if (p.description !== undefined) issue.description = p.description;
-            if (p.status !== undefined && issue.status !== p.status) {
+            if (p.title != null) issue.title = p.title;
+            if (p.description != null) issue.description = p.description;
+            if (p.status != null && issue.status !== p.status) {
               issue.status = p.status;
               issue.status_since = now;
             }
-            if (p.priority !== undefined) issue.priority = p.priority;
+            if (p.priority != null) issue.priority = p.priority;
             if (p.assignee !== undefined) issue.assignee = p.assignee;
-            if (p.labels !== undefined) issue.labels = p.labels;
-            if (p.project !== undefined) issue.project = p.project;
+            if (p.labels != null) issue.labels = p.labels;
+            if (p.project != null) issue.project = p.project;
             if (p.due !== undefined) issue.due = p.due;
             if (p.estimate !== undefined) issue.estimate = p.estimate;
-            if (p.parent !== undefined) issue.parent = p.parent;
+            // A parent that is not there, the issue itself, or one of its own
+            // sub-issues would make a dangling or looping tree.
+            if (p.parent !== undefined) {
+              const parent = p.parent;
+              const loop =
+                parent !== null &&
+                (parent === issue.number ||
+                  !store.issues.some((i) => i.number === parent) ||
+                  under(store, parent, issue.number));
+              if (!loop) issue.parent = parent;
+            }
             if (p.cycle !== undefined) issue.cycle = p.cycle;
             if (p.milestone !== undefined) issue.milestone = p.milestone;
-            if (p.team !== undefined) issue.team = p.team;
+            if (p.team != null) issue.team = p.team;
             issue.updated = now;
           }
           break;
@@ -182,6 +206,10 @@ export function fixtureBackend() {
 
         case "CreateIssue": {
           const number = store.next_number++;
+          const parent =
+            command.parent !== null && store.issues.some((i) => i.number === command.parent)
+              ? command.parent
+              : null;
           const issue: Issue = {
             number,
             title: command.title,
@@ -196,7 +224,7 @@ export function fixtureBackend() {
             created: now,
             updated: now,
             comments: [],
-            parent: command.parent,
+            parent,
             cycle: null,
             milestone: null,
             team: command.team,
@@ -223,6 +251,8 @@ export function fixtureBackend() {
             }
           }
           store.issues = store.issues.filter((i) => !doomed.has(i.number));
+          // A starred issue that is gone cannot stay starred.
+          store.favourites = store.favourites.filter((n) => store.issues.some((i) => i.number === n));
           break;
         }
 
@@ -330,7 +360,14 @@ export function fixtureBackend() {
           if (at < 0 || store.projects.length <= 1) break;
           const fallback = store.projects.find((p) => p.name !== command.name)?.name ?? "";
           store.projects.splice(at, 1);
-          for (const i of store.issues) if (i.project === command.name) i.project = fallback;
+          // Milestones belong to a project, so they go with it, and an issue
+          // that named one loses it rather than pointing at something gone.
+          const gone = store.milestones.filter((m) => m.project === command.name).map((m) => m.name);
+          store.milestones = store.milestones.filter((m) => m.project !== command.name);
+          for (const i of store.issues) {
+            if (i.project === command.name) i.project = fallback;
+            if (i.milestone !== null && gone.includes(i.milestone)) i.milestone = null;
+          }
           store.views = store.views.filter((v) => v.project !== command.name);
           break;
         }

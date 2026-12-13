@@ -34,17 +34,15 @@ impl AppState {
             .snapshot()
     }
 
-    pub fn apply(&self, command: Command) {
-        self.workspace
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .apply(command);
-    }
-
-    pub fn save(&self) {
-        self.workspace
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .save();
+    /// Applies one command and saves it under a single lock, so two commands
+    /// cannot interleave. A change that cannot be written is reported rather
+    /// than reported as kept.
+    pub fn mutate(&self, command: Command) -> Result<Snapshot, String> {
+        let mut workspace = self.workspace.lock().unwrap_or_else(|e| e.into_inner());
+        workspace.apply(command);
+        workspace
+            .save()
+            .map_err(|e| format!("The workspace could not be saved: {e}"))?;
+        Ok(workspace.snapshot())
     }
 }

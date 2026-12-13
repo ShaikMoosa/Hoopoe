@@ -53,8 +53,7 @@ fn update_issue_changes_the_fields_the_patch_names() {
                 "labels": ["Bug"],
                 "project": "Docs",
                 "cycle": "Sprint 1",
-                "milestone": "Beta",
-                "team": "Design"
+                "milestone": "Beta"
             }
         }),
     );
@@ -134,7 +133,12 @@ fn create_issue_takes_the_next_number_and_records_who_made_it() {
 #[test]
 fn delete_issue_takes_its_sub_issues_with_it() {
     let mut w = ws();
-    // 1 is the parent of 2, 3, 4 and 22 in the sample workspace.
+    // 1 is the parent of 2, 3, 4 and 22 in the sample workspace, and 2 is
+    // starred, so deleting the tree must unstar it too.
+    run(
+        &mut w,
+        json!({ "type": "SetIssueFavourite", "number": 2, "favourite": true }),
+    );
     run(&mut w, json!({ "type": "DeleteIssue", "number": 1 }));
     for gone in [1, 2, 3, 4, 22] {
         assert!(
@@ -144,6 +148,71 @@ fn delete_issue_takes_its_sub_issues_with_it() {
         );
     }
     assert!(w.store.issue_index(5).is_some(), "other issues stay");
+    assert!(w.store.favourites.is_empty(), "a deleted issue cannot stay starred");
+}
+
+#[test]
+fn a_parent_that_would_make_a_loop_is_refused() {
+    let mut w = ws();
+    // 1 is the parent of 2, so 2 cannot become 1's parent, and 1 cannot
+    // become its own parent.
+    run(
+        &mut w,
+        json!({ "type": "UpdateIssue", "number": 1, "patch": { "parent": 2 } }),
+    );
+    assert_eq!(issue(&w, 1).parent, None, "a descendant cannot become the parent");
+    run(
+        &mut w,
+        json!({ "type": "UpdateIssue", "number": 1, "patch": { "parent": 1 } }),
+    );
+    assert_eq!(issue(&w, 1).parent, None, "an issue cannot be its own parent");
+    // a parent that makes no loop is taken
+    run(
+        &mut w,
+        json!({ "type": "UpdateIssue", "number": 3, "patch": { "parent": 5 } }),
+    );
+    assert_eq!(issue(&w, 3).parent, Some(5));
+    // and one that is not there at all is not
+    run(
+        &mut w,
+        json!({ "type": "UpdateIssue", "number": 4, "patch": { "parent": 9999 } }),
+    );
+    assert_eq!(issue(&w, 4).parent, Some(1), "a missing issue cannot become the parent");
+    // and the tree walks still answer
+    assert_eq!(w.store.child_count(1), 3, "2, 4 and 22 still sit under 1");
+    assert_eq!(w.store.child_count(5), 3, "6, 7 and 3 sit under 5");
+}
+
+#[test]
+fn a_sub_issue_needs_a_parent_that_is_there() {
+    let mut w = ws();
+    let next = w.store.next_number;
+    run(
+        &mut w,
+        json!({
+            "type": "CreateIssue",
+            "title": "Under nothing",
+            "project": "Docs",
+            "team": "Design",
+            "status": "Todo",
+            "priority": "None",
+            "parent": 9999
+        }),
+    );
+    assert_eq!(issue(&w, next).parent, None);
+    run(
+        &mut w,
+        json!({
+            "type": "CreateIssue",
+            "title": "Under 5",
+            "project": "Docs",
+            "team": "Design",
+            "status": "Todo",
+            "priority": "None",
+            "parent": 5
+        }),
+    );
+    assert_eq!(issue(&w, next + 1).parent, Some(5));
 }
 
 #[test]
@@ -259,6 +328,11 @@ fn update_project_renames_it_and_moves_what_belongs_to_it() {
             "view": { "name": "Docs work", "filter_label": null, "filter_status": [], "project": "Docs", "mine": false }
         }),
     );
+    w.store.milestones.push(model::Milestone {
+        name: "Handbook draft".into(),
+        project: "Docs".into(),
+        target: None,
+    });
     run(
         &mut w,
         json!({ "type": "UpdateProject", "name": "Docs", "patch": { "name": "Handbook" } }),
@@ -268,6 +342,8 @@ fn update_project_renames_it_and_moves_what_belongs_to_it() {
     assert_eq!(issue(&w, 2).project, "Handbook");
     let view = w.store.views.iter().find(|v| v.name == "Docs work").unwrap();
     assert_eq!(view.project.as_deref(), Some("Handbook"));
+    let milestone = w.store.milestones.iter().find(|m| m.name == "Handbook draft").unwrap();
+    assert_eq!(milestone.project, "Handbook", "a milestone follows its project");
 }
 
 #[test]
@@ -404,7 +480,7 @@ fn delete_project_moves_its_issues_to_another_project() {
     let mut w = ws();
     run(
         &mut w,
-        json!({ "type": "UpdateIssue", "number": 2, "patch": { "project": "Docs" } }),
+        json!({ "type": "UpdateIssue", "number": 2, "patch": { "project": "Docs", "milestone": "Docs beta" } }),
     );
     run(
         &mut w,
@@ -414,6 +490,11 @@ fn delete_project_moves_its_issues_to_another_project() {
             "view": { "name": "Docs work", "filter_label": null, "filter_status": [], "project": "Docs", "mine": false }
         }),
     );
+    w.store.milestones.push(model::Milestone {
+        name: "Docs beta".into(),
+        project: "Docs".into(),
+        target: None,
+    });
     run(&mut w, json!({ "type": "DeleteProject", "name": "Docs" }));
     assert!(w.store.project("Docs").is_none());
     assert_ne!(issue(&w, 2).project, "Docs", "the issue is not orphaned");
@@ -421,6 +502,15 @@ fn delete_project_moves_its_issues_to_another_project() {
     assert!(
         !w.store.views.iter().any(|v| v.project.as_deref() == Some("Docs")),
         "a view pinned to a deleted project goes with it"
+    );
+    assert!(
+        !w.store.milestones.iter().any(|m| m.project == "Docs"),
+        "a milestone of a deleted project goes with it"
+    );
+    assert_eq!(
+        issue(&w, 2).milestone,
+        None,
+        "an issue cannot name a milestone that is gone"
     );
 }
 

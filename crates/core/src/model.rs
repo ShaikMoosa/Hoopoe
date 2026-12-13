@@ -545,17 +545,35 @@ impl Store {
 
     /// How many issues sit under `number`, at any depth.
     pub fn child_count(&self, number: u32) -> usize {
-        let mut seen = 0;
+        let mut seen = vec![number];
         let mut stack = vec![number];
         while let Some(n) = stack.pop() {
             for i in &self.issues {
-                if i.parent == Some(n) {
-                    seen += 1;
+                if i.parent == Some(n) && !seen.contains(&i.number) {
+                    seen.push(i.number);
                     stack.push(i.number);
                 }
             }
         }
-        seen
+        seen.len() - 1
+    }
+
+    /// True when `candidate` sits under `of` at any depth. Guarded against a
+    /// parent loop in a hand-edited store, so it always answers.
+    pub fn under(&self, candidate: u32, of: u32) -> bool {
+        let mut current = Some(candidate);
+        let mut seen = Vec::new();
+        while let Some(n) = current {
+            if n == of {
+                return true;
+            }
+            if seen.contains(&n) {
+                return false;
+            }
+            seen.push(n);
+            current = self.issue_index(n).and_then(|i| self.issues[i].parent);
+        }
+        false
     }
 
     /// Removes an issue together with everything under it, so a parent never
@@ -640,7 +658,7 @@ impl Store {
                 .take(3)
                 .collect::<String>()
                 .to_uppercase();
-            if k.len() < 2 {
+            if k.chars().count() < 2 {
                 k = "PRJ".into();
             }
             k
@@ -747,6 +765,11 @@ impl Store {
                 v.project = Some(new.to_string());
             }
         }
+        for m in &mut self.milestones {
+            if m.project == old {
+                m.project = new.to_string();
+            }
+        }
         true
     }
 
@@ -759,9 +782,21 @@ impl Store {
             return false;
         }
         self.projects.remove(i);
+        // Milestones belong to a project, so they go with it, and an issue
+        // that named one loses it rather than pointing at something gone.
+        let gone: Vec<String> = self
+            .milestones
+            .iter()
+            .filter(|m| m.project == name)
+            .map(|m| m.name.clone())
+            .collect();
+        self.milestones.retain(|m| m.project != name);
         for issue in &mut self.issues {
             if issue.project == name {
                 issue.project = fallback.to_string();
+            }
+            if issue.milestone.as_ref().is_some_and(|m| gone.contains(m)) {
+                issue.milestone = None;
             }
         }
         self.views.retain(|v| v.project.as_deref() != Some(name));
@@ -881,18 +916,15 @@ pub fn set_workspace_base(path: std::path::PathBuf) {
 
 /// Writes text so that a crash cannot leave half a file behind: the text lands
 /// in a sibling temp file first and is then moved into place, which replaces
-/// the old file in one step.
-pub fn write_atomic(path: &std::path::Path, text: &str) {
+/// the old file in one step. A failed move leaves the temp file, so what was
+/// being saved can still be recovered by hand.
+pub fn write_atomic(path: &std::path::Path, text: &str) -> std::io::Result<()> {
     if let Some(parent) = path.parent() {
-        let _ = std::fs::create_dir_all(parent);
+        std::fs::create_dir_all(parent)?;
     }
     let tmp = path.with_extension("tmp");
-    if std::fs::write(&tmp, text).is_err() {
-        return;
-    }
-    if std::fs::rename(&tmp, path).is_err() {
-        let _ = std::fs::remove_file(&tmp);
-    }
+    std::fs::write(&tmp, text)?;
+    std::fs::rename(&tmp, path)
 }
 
 fn store_file(dir: &std::path::Path) -> std::path::PathBuf {
@@ -905,10 +937,9 @@ pub fn load_from(dir: &std::path::Path) -> Option<Store> {
     serde_json::from_str(&text).ok()
 }
 
-pub fn save_to(dir: &std::path::Path, store: &Store) {
-    if let Ok(text) = serde_json::to_string_pretty(store) {
-        write_atomic(&store_file(dir), &text);
-    }
+pub fn save_to(dir: &std::path::Path, store: &Store) -> std::io::Result<()> {
+    let text = serde_json::to_string_pretty(store).map_err(std::io::Error::other)?;
+    write_atomic(&store_file(dir), &text)
 }
 
 /// Keeps a workspace written by an earlier version beside the current one
