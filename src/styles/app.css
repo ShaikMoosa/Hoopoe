@@ -1075,3 +1075,47 @@
   gap: 8px;
   margin-top: 10px;
 }
+
+/* The sidebar's rails scroll; the what's-new card stays at the foot. */
+.sidebar-body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+}
+
+.sidebar-body .rail-item,
+.sidebar-body .team-head {
+  flex: none;
+}
+
+.team-head.on {
+  background: #171717;
+  border-radius: 6px;
+}
+
+.team-form-note {
+  align-self: center;
+  font-size: 11px;
+  color: #eb5757;
+  white-space: nowrap;
+}
+
+/* A screen Hoopoe does not have yet. */
+.blank-screen {
+  padding: 64px 24px;
+  text-align: center;
+}
+
+.blank-title {
+  margin: 0 0 6px;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--text-heading);
+}
+
+.blank-body {
+  margin: 0;
+  font-size: 13px;
+  color: var(--text-dim);
+}

@@ -41,7 +41,14 @@ const HEALTH_DOT: Record<string, string> = {
   OffTrack: "#eb5757",
 };
 
-export function ProjectsScreen({ onOpenProject }: { onOpenProject: (p: Project) => void }) {
+export function ProjectsScreen({
+  team = null,
+  onOpenProject,
+}: {
+  /** A team screen shows only that team's projects. */
+  team?: string | null;
+  onOpenProject: (p: Project) => void;
+}) {
   const snap = useApp((s) => s.snap)!;
   const { store } = snap;
   const [archived, setArchived] = useState(false);
@@ -58,6 +65,7 @@ export function ProjectsScreen({ onOpenProject }: { onOpenProject: (p: Project) 
     p.health === "OffTrack" ? 0 : p.health === "AtRisk" ? 1 : p.health === "OnTrack" ? 2 : 3;
 
   const projects = store.projects
+    .filter((p) => (team ? p.team === team : true))
     .filter((p) => (archived ? true : !p.archived))
     .sort((a, b) => {
       if (!sort) return 0;

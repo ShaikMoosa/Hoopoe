@@ -579,6 +579,16 @@ export function App() {
             team={team}
             view={view}
             onNewIssue={() => setComposer({ open: true, fullscreen: false, preset: null })}
+            onShowAll={() =>
+              openTab({
+                id: `issues:${team}:all`,
+                kind: "issues",
+                team,
+                target: null,
+                view: "all",
+                title: "All issues",
+              })
+            }
             onView={setView}
             onDisplay={() => setDisplayOpen((v) => !v)}
             displayOpen={displayOpen}
@@ -651,6 +661,17 @@ export function App() {
             team={tab.team ?? ""}
             view={view}
             onNewIssue={() => setComposer({ open: true, fullscreen: false, preset: null })}
+            onShowAll={() => {
+              const scope = tab.team ?? store.teams[0]?.name ?? null;
+              openTab({
+                id: `issues:${scope ?? ""}:all`,
+                kind: "issues",
+                team: scope,
+                target: null,
+                view: "all",
+                title: "All issues",
+              });
+            }}
             onView={setView}
             onDisplay={() => setDisplayOpen((v) => !v)}
             displayOpen={displayOpen}
@@ -663,6 +684,7 @@ export function App() {
           />
         ) : tab.kind === "projects" ? (
           <ProjectsScreen
+            team={tab.team}
             onOpenProject={(p) =>
               openTab({
                 id: `project:${p.name}`,
@@ -692,7 +714,10 @@ export function App() {
         ) : tab.kind === "inbox" ? (
           <InboxScreen onOpenIssue={openIssue} />
         ) : (
-          <div className="list" />
+          <div className="blank-screen">
+            <p className="blank-title">{tab.title}</p>
+            <p className="blank-body">Hoopoe does not have this screen yet.</p>
+          </div>
         )}
       </>
     );

@@ -89,10 +89,20 @@ function TabStrip() {
   const activateTab = useApp((s) => s.activateTab);
   const closeTab = useApp((s) => s.closeTab);
   const openInNewTab = useApp((s) => s.openInNewTab);
+  const setUi = useApp((s) => s.setUi);
   const tabs = snap?.ui.tabs ?? [];
   const team = snap?.store.teams[0]?.name ?? null;
   return (
     <div className="tabstrip">
+      {snap && !snap.ui.sidebarOpen ? (
+        <button
+          className="tab-add"
+          title="Show left sidebar"
+          onClick={() => setUi({ sidebarOpen: true })}
+        >
+          <IconSidebar size={15} />
+        </button>
+      ) : null}
       {tabs.map((tab, i) => (
         <div
           key={tab.id}
@@ -163,10 +173,14 @@ function Sidebar() {
   const setUi = useApp((s) => s.setUi);
   const run = useApp((s) => s.run);
   const tab = activeTab(snap);
-  const [switcherOpen, setSwitcherOpen] = useState(false);
-  const [moreOpen, setMoreOpen] = useState(false);
+  /** Only one sidebar menu is ever open. */
+  const [openMenu, setOpenMenu] = useState<"switcher" | "more" | null>(null);
   const [customizing, setCustomizing] = useState(false);
-  const [teamForm, setTeamForm] = useState<{ name: string; key: string } | null>(null);
+  const [teamForm, setTeamForm] = useState<{
+    name: string;
+    key: string;
+    keyTouched: boolean;
+  } | null>(null);
   const me = snap?.store.members.find((m) => m.name === snap.store.me);
   // What the inbox has not been read yet: only what is addressed to me, and
   // only for issues that are still there.
@@ -180,7 +194,12 @@ function Sidebar() {
     : 0;
   // What is waiting for review is what sits in review.
   const reviews = snap
-    ? snap.store.issues.filter((i) => !i.deleted && i.status === "InReview").length
+    ? snap.store.issues.filter(
+        (i) =>
+          !i.deleted &&
+          i.status === "InReview" &&
+          !snap.store.projects.some((p) => p.archived && p.name === i.project),
+      ).length
     : 0;
   const hidden = snap?.ui.sidebarHidden ?? [];
   const shows = (id: string) => !hidden.includes(id);
@@ -189,18 +208,17 @@ function Sidebar() {
 
   // A menu closes on Escape or a click outside it.
   useEffect(() => {
-    if (!switcherOpen && !moreOpen) return;
+    if (!openMenu && !customizing) return;
     const onDown = (e: MouseEvent) => {
       const target = e.target as HTMLElement | null;
       if (target?.closest("[data-side-menu]")) return;
-      setSwitcherOpen(false);
-      setMoreOpen(false);
+      setOpenMenu(null);
     };
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== "Escape") return;
       e.preventDefault();
-      setSwitcherOpen(false);
-      setMoreOpen(false);
+      setOpenMenu(null);
+      setCustomizing(false);
     };
     window.addEventListener("mousedown", onDown);
     window.addEventListener("keydown", onKey, true);
@@ -208,7 +226,7 @@ function Sidebar() {
       window.removeEventListener("mousedown", onDown);
       window.removeEventListener("keydown", onKey, true);
     };
-  }, [switcherOpen, moreOpen]);
+  }, [openMenu, customizing]);
 
   if (snap && !snap.ui.sidebarOpen) return null;
 
@@ -223,7 +241,7 @@ function Sidebar() {
     });
   };
   const openSettings = () => {
-    setSwitcherOpen(false);
+    setOpenMenu(null);
     openInNewTab({
       id: "settings:overview",
       kind: "settings",
@@ -253,7 +271,10 @@ function Sidebar() {
       </div>
 
       <div className="switcher-wrap" data-side-menu>
-        <button className="switcher" onClick={() => setSwitcherOpen((v) => !v)}>
+        <button
+          className="switcher"
+          onClick={() => setOpenMenu((v) => (v === "switcher" ? null : "switcher"))}
+        >
           {me ? <Avatar initials={me.initials} rgb={me.rgb} size={20} /> : null}
           <span className="switcher-name">{me?.handle ?? ""}</span>
           <IconChevronDown size={13} color="#8a8f98" />
@@ -264,13 +285,22 @@ function Sidebar() {
             </span>
           </span>
         </button>
-        {switcherOpen ? (
+        {openMenu === "switcher" ? (
           <div className="side-menu">
             <button className="side-menu-item" disabled title="Not in Hoopoe yet">
               Preferences
             </button>
             <button className="side-menu-item" onClick={openSettings}>
               Workspace settings
+            </button>
+            <button
+              className="side-menu-item"
+              onClick={() => {
+                setOpenMenu(null);
+                setCustomizing(true);
+              }}
+            >
+              Customize sidebar
             </button>
             <button className="side-menu-item" disabled title="Not in Hoopoe yet">
               Invite and manage members
@@ -285,7 +315,8 @@ function Sidebar() {
         ) : null}
       </div>
 
-      {shows("personal") ? (
+      <div className="sidebar-body">
+        {shows("personal") ? (
         <nav className="rail">
           {RAIL.map((item) => {
             const Icon = item.icon;
@@ -322,13 +353,13 @@ function Sidebar() {
                 return (
                   <div className="side-menu-wrap" data-side-menu key={item.id}>
                     <button
-                      className={`rail-item${moreOpen ? " on" : ""}`}
-                      onClick={() => setMoreOpen((v) => !v)}
+                      className={`rail-item${openMenu === "more" ? " on" : ""}`}
+                      onClick={() => setOpenMenu((v) => (v === "more" ? null : "more"))}
                     >
-                      <Icon size={16} color={moreOpen ? "#ededed" : "#8a8f98"} />
+                      <Icon size={16} color={openMenu === "more" ? "#ededed" : "#8a8f98"} />
                       <span>{item.label}</span>
                     </button>
-                    {moreOpen ? (
+                    {openMenu === "more" ? (
                       <div className="side-menu is-right">
                         <button className="side-menu-item" disabled title="Not in Hoopoe yet">
                           Members
@@ -339,7 +370,7 @@ function Sidebar() {
                         <button
                           className="side-menu-item"
                           onClick={() => {
-                            setMoreOpen(false);
+                            setOpenMenu(null);
                             setCustomizing((v) => !v);
                           }}
                         >
@@ -362,26 +393,6 @@ function Sidebar() {
               );
             })}
           </nav>
-          {customizing ? (
-            <div className="side-customize">
-              <div className="side-customize-head">
-                <span>Customize sidebar</span>
-                <button title="Done" onClick={() => setCustomizing(false)}>
-                  ×
-                </button>
-              </div>
-              {SIDEBAR_SECTIONS.map((section) => (
-                <label className="side-customize-row" key={section.id}>
-                  <input
-                    type="checkbox"
-                    checked={shows(section.id)}
-                    onChange={() => toggleSection(section.id)}
-                  />
-                  {section.label}
-                </label>
-              ))}
-            </div>
-          ) : null}
         </>
       ) : null}
 
@@ -393,49 +404,67 @@ function Sidebar() {
             <button
               className="section-plus"
               title="Add a team"
-              onClick={() => setTeamForm(teamForm ? null : { name: "", key: "" })}
+              onClick={() =>
+                setTeamForm(teamForm ? null : { name: "", key: "", keyTouched: false })
+              }
             >
               <IconPlus size={13} color="#8a8f98" />
             </button>
           </div>
-          {teamForm ? (
-            <div className="team-form">
-              <input
-                value={teamForm.name}
-                placeholder="Team name"
-                autoFocus
-                onChange={(e) =>
-                  setTeamForm({
-                    name: e.target.value,
-                    key:
-                      teamForm.key ||
-                      e.target.value.replace(/[^a-zA-Z0-9]/g, "").slice(0, 3).toUpperCase(),
-                  })
-                }
-                onKeyDown={(e) => {
-                  if (e.key === "Escape") setTeamForm(null);
-                }}
-              />
-              <input
-                value={teamForm.key}
-                placeholder="Key"
-                onChange={(e) => setTeamForm({ ...teamForm, key: e.target.value.toUpperCase() })}
-                onKeyDown={(e) => {
-                  if (e.key === "Escape") setTeamForm(null);
-                }}
-              />
-              <button
-                className="btn-primary"
-                disabled={!teamForm.name.trim() || !teamForm.key.trim()}
-                onClick={() => {
-                  void run({ type: "CreateTeam", name: teamForm.name, key: teamForm.key });
-                  setTeamForm(null);
-                }}
-              >
-                Add
-              </button>
-            </div>
-          ) : null}
+          {teamForm ? (() => {
+            const name = teamForm.name.trim();
+            const key = teamForm.key.trim().toUpperCase();
+            const taken =
+              name !== "" &&
+              (snap?.store.teams ?? []).some((t) => t.name === name || t.key === key);
+            const ready = name !== "" && key !== "" && !taken;
+            const submit = () => {
+              if (!ready) return;
+              void run({ type: "CreateTeam", name, key });
+              setTeamForm(null);
+            };
+            return (
+              <div className="team-form">
+                <input
+                  value={teamForm.name}
+                  placeholder="Team name"
+                  autoFocus
+                  onChange={(e) =>
+                    setTeamForm({
+                      ...teamForm,
+                      name: e.target.value,
+                      key: teamForm.keyTouched
+                        ? teamForm.key
+                        : e.target.value.replace(/[^a-zA-Z0-9]/g, "").slice(0, 3).toUpperCase(),
+                    })
+                  }
+                  onKeyDown={(e) => {
+                    if (e.key === "Escape") setTeamForm(null);
+                    else if (e.key === "Enter") submit();
+                  }}
+                />
+                <input
+                  value={teamForm.key}
+                  placeholder="Key"
+                  onChange={(e) =>
+                    setTeamForm({
+                      ...teamForm,
+                      key: e.target.value.replace(/[^a-zA-Z0-9]/g, "").toUpperCase(),
+                      keyTouched: true,
+                    })
+                  }
+                  onKeyDown={(e) => {
+                    if (e.key === "Escape") setTeamForm(null);
+                    else if (e.key === "Enter") submit();
+                  }}
+                />
+                <button className="btn-primary" disabled={!ready} onClick={submit}>
+                  Add
+                </button>
+                {taken ? <span className="team-form-note">That name or key is taken</span> : null}
+              </div>
+            );
+          })() : null}
           {(snap?.store.teams ?? []).map((team) => (
             <div key={team.name}>
               <div className={`team-head${tab?.team === team.name ? " on" : ""}`}>
@@ -465,6 +494,28 @@ function Sidebar() {
           ))}
         </>
       ) : null}
+
+        {customizing ? (
+          <div className="side-customize">
+            <div className="side-customize-head">
+              <span>Customize sidebar</span>
+              <button title="Done" onClick={() => setCustomizing(false)}>
+                ×
+              </button>
+            </div>
+            {SIDEBAR_SECTIONS.map((section) => (
+              <label className="side-customize-row" key={section.id}>
+                <input
+                  type="checkbox"
+                  checked={shows(section.id)}
+                  onChange={() => toggleSection(section.id)}
+                />
+                {section.label}
+              </label>
+            ))}
+          </div>
+        ) : null}
+      </div>
 
       {shows("whatsNew") ? (
         <div className="whats-new">

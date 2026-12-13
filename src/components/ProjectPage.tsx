@@ -679,7 +679,6 @@ function Activity({
 }: {
   project: Project;
   onOpenIssue: (issue: Issue) => void;
-  onNewIssue?: () => void;
 }) {
   const snap = useApp((s) => s.snap)!;
   const run = useApp((s) => s.run);
