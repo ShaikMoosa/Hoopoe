@@ -3,7 +3,7 @@ import { useApp } from "../store";
 import { branchName, childProgress, handleOf, issueKey, issueUrl } from "../selectors";
 import { copyText } from "../clipboard";
 import "../styles/issue.css";
-import type { Comment, Issue, Priority, Status } from "../backend/types";
+import type { Comment, Issue, IssueEvent, Priority, Status } from "../backend/types";
 import {
   Avatar,
   IconBranch,
@@ -243,24 +243,126 @@ function SubIssueRow({
   );
 }
 
-function ActivityBlock({ issue }: { issue: Issue }) {
+/** One line of the thread: what someone did, or a comment they left. */
+function eventText(event: IssueEvent): string {
+  const to = event.to ?? "";
+  const from = event.from ?? "";
+  switch (event.kind) {
+    case "Created":
+      return "created this issue";
+    case "Status":
+      return `changed the status from ${from} to ${to}`;
+    case "Assigned":
+      return to === "No assignee" ? "removed the assignee" : `assigned this to ${to}`;
+    case "Priority":
+      return `changed the priority from ${from} to ${to}`;
+    case "Title":
+      return "renamed this issue";
+    case "Project":
+      return `moved this to ${to}`;
+    case "Due":
+      return to === "No due date" ? "removed the due date" : `set the due date to ${to}`;
+    case "Estimate":
+      return `changed the estimate from ${from} to ${to}`;
+    case "Cycle":
+      return `set the cycle to ${to}`;
+    case "Milestone":
+      return `set the milestone to ${to}`;
+    case "Labels":
+      return `changed the labels to ${to}`;
+    case "Restored":
+      return "restored this issue";
+  }
+}
+
+function ActivityBlock({
+  issue,
+  subscribersRequest,
+}: {
+  issue: Issue;
+  subscribersRequest?: { nonce: number } | null;
+}) {
   const snap = useApp((s) => s.snap)!;
   const run = useApp((s) => s.run);
+  const { store } = snap;
   const [draft, setDraft] = useState("");
-  const me = snap.store.members.find((m) => m.name === snap.store.me);
-  const subscribed = issue.subscribers.includes(snap.store.me);
+  const [attachment, setAttachment] = useState<{ name: string; size: number } | null>(null);
+  const [subsOpen, setSubsOpen] = useState(false);
+  const fileRef = useRef<HTMLInputElement>(null);
+  const me = store.members.find((m) => m.name === store.me);
+  const subscribed = issue.subscribers.includes(store.me);
+
+  // Ctrl Shift S asks for the subscriber list.
+  const lastSubs = useRef(subscribersRequest?.nonce ?? 0);
+  useEffect(() => {
+    if (!subscribersRequest || subscribersRequest.nonce === lastSubs.current) return;
+    lastSubs.current = subscribersRequest.nonce;
+    setSubsOpen(true);
+  }, [subscribersRequest?.nonce]);
+
+  useEffect(() => {
+    if (!subsOpen) return;
+    const onDown = (e: MouseEvent) => {
+      const target = e.target as HTMLElement | null;
+      if (target?.closest("[data-subs-menu]")) return;
+      setSubsOpen(false);
+    };
+    window.addEventListener("mousedown", onDown);
+    return () => window.removeEventListener("mousedown", onDown);
+  }, [subsOpen]);
 
   const send = () => {
     const body = draft.trim();
     if (!body) return;
     setDraft("");
-    void run({ type: "AddComment", number: issue.number, body });
+    const attached = attachment;
+    setAttachment(null);
+    void run({ type: "AddComment", number: issue.number, body, attachment: attached });
   };
+
+  const toggleSubscriber = (name: string) => {
+    const next = issue.subscribers.includes(name)
+      ? issue.subscribers.filter((s) => s !== name)
+      : [...issue.subscribers, name];
+    void run({ type: "SetIssueSubscribers", number: issue.number, subscribers: next });
+  };
+
+  // Events and comments read as one thread, oldest first. An issue written
+  // before the event log existed still gets its "created" line.
+  const events = issue.events.some((e) => e.kind === "Created")
+    ? issue.events
+    : [
+        { kind: "Created" as const, actor: issue.creator, day: issue.created, from: null, to: null },
+        ...issue.events,
+      ];
+  const items = [
+    ...events.map((event) => ({ day: event.day, event, comment: null as Comment | null })),
+    ...issue.comments.map((comment) => ({ day: comment.day, event: null, comment })),
+  ].sort((a, b) => a.day - b.day);
 
   return (
     <section className="activity">
       <div className="activity-head">
         <h2>Activity</h2>
+        <span className="subs-wrap" data-subs-menu>
+          <button className="unsubscribe" onClick={() => setSubsOpen((v) => !v)}>
+            {issue.subscribers.length} subscriber{issue.subscribers.length === 1 ? "" : "s"}
+          </button>
+          {subsOpen ? (
+            <div className="subs-menu">
+              {store.members.map((m) => {
+                const on = issue.subscribers.includes(m.name);
+                return (
+                  <button className="subs-row" key={m.name} onClick={() => toggleSubscriber(m.name)}>
+                    <Avatar initials={m.initials} rgb={m.rgb} size={16} />
+                    <span>{m.name}</span>
+                    {on ? <IconCheck size={13} color="#8a8f98" /> : null}
+                  </button>
+                );
+              })}
+            </div>
+          ) : null}
+        </span>
         <button
           className="unsubscribe"
           onClick={() =>
@@ -273,18 +375,39 @@ function ActivityBlock({ issue }: { issue: Issue }) {
       </div>
 
       <div className="activity-list">
-        {issue.comments.map((c: Comment, i: number) => (
-          <div className="activity-item" key={i}>
-            <span className="activity-actor">{c.author}</span> commented · {daysAgo(c.day)}
-            <p>{c.body}</p>
-          </div>
-        ))}
-        <div className="activity-item">
-          <span className="activity-actor">{issue.creator}</span> created · {daysAgo(issue.created)}
-        </div>
+        {items.map((item, i) =>
+          item.comment ? (
+            <div className="activity-item" key={`c${i}`}>
+              <span className="activity-actor">{item.comment.author}</span> commented ·{" "}
+              {daysAgo(item.comment.day)}
+              <p>{item.comment.body}</p>
+              {item.comment.attachment ? (
+                <span className="activity-attachment">
+                  <IconPaperclip size={12} color="#8a8f98" />
+                  {item.comment.attachment.name}
+                </span>
+              ) : null}
+            </div>
+          ) : (
+            <div className="activity-item" key={`e${i}`}>
+              <span className="activity-actor">{item.event!.actor}</span>{" "}
+              {eventText(item.event!)} · {daysAgo(item.event!.day)}
+            </div>
+          ),
+        )}
+        {items.length === 0 ? <div className="activity-empty">No activity yet</div> : null}
       </div>
 
       <div className="comment-box">
+        {attachment ? (
+          <span className="pending-attachment">
+            <IconPaperclip size={12} color="#8a8f98" />
+            {attachment.name}
+            <button onClick={() => setAttachment(null)} title="Remove attachment">
+              ×
+            </button>
+          </span>
+        ) : null}
         <textarea
           value={draft}
           placeholder="Leave a comment..."
@@ -297,7 +420,19 @@ function ActivityBlock({ issue }: { issue: Issue }) {
           }}
         />
         <div className="comment-actions">
-          <IconPaperclip size={15} color="#8a8f98" />
+          <button className="attach" title="Attach a file" onClick={() => fileRef.current?.click()}>
+            <IconPaperclip size={15} color="#8a8f98" />
+          </button>
+          <input
+            ref={fileRef}
+            type="file"
+            hidden
+            onChange={(e) => {
+              const file = e.target.files?.[0];
+              if (file) setAttachment({ name: file.name, size: file.size });
+              e.target.value = "";
+            }}
+          />
           <button className="send" onClick={send} title="Send comment">
             <IconSend size={14} color="#8a8f98" />
           </button>
@@ -312,6 +447,7 @@ export function IssueDetail({
   onOpenIssue,
   menuRequest,
   focusRequest,
+  subscribersRequest,
 }: {
   issue: Issue;
   onOpenIssue: (n: number) => void;
@@ -319,6 +455,8 @@ export function IssueDetail({
   menuRequest?: { field: string; nonce: number } | null;
   /** A shortcut asked to edit the title or the description. */
   focusRequest?: { what: "title" | "body"; nonce: number } | null;
+  /** Ctrl Shift S asked for the subscriber list. */
+  subscribersRequest?: { nonce: number } | null;
 }) {
   const snap = useApp((s) => s.snap)!;
   const { store } = snap;
@@ -827,7 +965,7 @@ export function IssueDetail({
               ))}
         </section>
 
-        <ActivityBlock issue={issue} />
+        <ActivityBlock issue={issue} subscribersRequest={subscribersRequest} />
       </div>
 
       <aside className={snap.ui.railOpen ? "issue-rail" : "issue-rail is-closed"}>

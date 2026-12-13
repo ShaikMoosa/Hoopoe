@@ -139,6 +139,10 @@ fn a_file_that_predates_the_new_fields_loads_with_defaults() {
     assert!(store.issues[0].subscribers.is_empty());
     assert!(store.issues[0].relations.is_empty());
     assert_eq!(store.issues[0].status_since, 0);
+    assert!(store.issues[0].events.is_empty(), "an old issue has no event log");
+    assert!(!store.issues[0].deleted);
+    assert_eq!(store.last_deleted, None);
+    assert_eq!(store.notifications.len(), 0);
 
     // The window cannot open a workspace with no teams, so it keeps the old
     // file beside the sample workspace it starts instead.
@@ -289,4 +293,42 @@ fn a_picture_run_never_writes() {
     assert_eq!(fresh.ui.tabs.len(), 1);
     assert_eq!(fresh.ui.tabs[0].id, "issues:Design:all");
     assert_eq!(UiState::for_store(&fresh.store).tabs[0].id, "issues:Design:all");
+}
+
+#[test]
+fn a_comment_its_attachment_and_its_notification_survive_a_restart() {
+    let dir = scratch_dir("activity");
+    let mut w = Workspace::open(Some(dir.clone()));
+    w.apply(command(
+        json!({ "type": "SetIssueSubscribers", "number": 2, "subscribers": ["Sam Rivera"] }),
+    ));
+    w.apply(command(
+        json!({
+            "type": "AddComment",
+            "number": 2,
+            "body": "Attached the outline",
+            "attachment": { "name": "outline.svg", "size": 512 }
+        }),
+    ));
+    w.apply(command(json!({ "type": "UpdateIssue", "number": 2, "patch": { "status": "Done" } })));
+    w.save().unwrap();
+
+    let back = Workspace::open(Some(dir));
+    let issue = back.store.issues.iter().find(|i| i.number == 2).unwrap();
+    let comment = issue.comments.last().expect("the comment");
+    assert_eq!(comment.body, "Attached the outline");
+    assert_eq!(comment.attachment.as_ref().map(|a| a.name.as_str()), Some("outline.svg"));
+    assert!(
+        back.store
+            .notifications
+            .iter()
+            .any(|n| n.to == "Sam Rivera" && n.body == "Attached the outline"),
+        "the notification was saved with the workspace"
+    );
+    let status = issue
+        .events
+        .iter()
+        .find(|e| e.kind == model::IssueEventKind::Status)
+        .expect("the status event was saved too");
+    assert_eq!(status.to.as_deref(), Some("Done"));
 }

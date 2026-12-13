@@ -435,10 +435,11 @@ export function groupIssues(issues: Issue[], ctx: GroupContext): Group[] {
   return groups;
 }
 
-/** Issues whose project is archived stay out of every list. */
+/** Issues whose project is archived, or that are in the trash, stay out of
+ *  every list. */
 export function visibleIssues(store: Store): Issue[] {
   const hidden = new Set(store.projects.filter((p) => p.archived).map((p) => p.name));
-  return hidden.size === 0 ? store.issues : store.issues.filter((i) => !hidden.has(i.project));
+  return store.issues.filter((i) => !i.deleted && !hidden.has(i.project));
 }
 
 /** The issues a saved view shows: its status and label filters, its project

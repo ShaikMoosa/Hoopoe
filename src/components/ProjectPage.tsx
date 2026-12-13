@@ -228,7 +228,7 @@ export function ProjectRail({
       ) : null}
     </div>
   );
-  const issues = store.issues.filter((i) => i.project === project.name);
+  const issues = store.issues.filter((i) => i.project === project.name && !i.deleted);
   const done = issues.filter((i) => i.status === "Done").length;
   const lead = store.members.find((m) => m.name === project.lead);
   const members = project.members

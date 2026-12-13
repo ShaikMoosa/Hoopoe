@@ -5,10 +5,15 @@ import "../styles/screens.css";
 import type { Issue, Project, SavedView, Status } from "../backend/types";
 import {
   Avatar,
+  IconAt,
+  IconComment,
   IconCube,
   IconGear,
   IconInbox,
+  IconPerson,
   IconPlus,
+  IconReview,
+  IconStatusChange,
   IconViews,
   PriorityIcon,
   ProgressRing,
@@ -42,7 +47,7 @@ export function ProjectsScreen({ onOpenProject }: { onOpenProject: (p: Project) 
   const [archived, setArchived] = useState(false);
   const [sort, setSort] = useState<{ key: SortKey; dir: 1 | -1 } | null>(null);
 
-  const issuesOf = (p: Project) => store.issues.filter((i) => i.project === p.name);
+  const issuesOf = (p: Project) => store.issues.filter((i) => i.project === p.name && !i.deleted);
   const progressOf = (p: Project) => {
     const issues = issuesOf(p);
     const done = issues.filter((i) => i.status === "Done").length;
@@ -343,10 +348,31 @@ export function InboxScreen({ onOpenIssue }: { onOpenIssue: (issue: Issue) => vo
   const { store } = snap;
   const [selected, setSelected] = useState<number | null>(null);
 
-  const rows = [...store.notifications].sort((a, b) => b.day - a.day || b.id - a.id);
+  // A notification is read by one person; a file written before it carried a
+  // recipient counts as the current person's.
+  const mine = (n: { to: string }) => n.to === "" || n.to === store.me;
+  const rows = [...store.notifications]
+    .filter((n) => mine(n))
+    .filter((n) => {
+      const issue = store.issues.find((i) => i.number === n.issue);
+      return !issue || !issue.deleted;
+    })
+    .sort((a, b) => b.day - a.day || b.id - a.id);
   const current = rows.find((n) => n.id === selected) ?? null;
   const issueOf = (n: { issue: number }) => store.issues.find((i) => i.number === n.issue);
   const unread = rows.filter((n) => !n.read).length;
+  const kindIcon = (kind: string, size = 15) =>
+    kind === "Mention" ? (
+      <IconAt size={size} color="#8a8f98" />
+    ) : kind === "Assigned" ? (
+      <IconPerson size={size} color="#8a8f98" />
+    ) : kind === "StatusChange" ? (
+      <IconStatusChange size={size} color="#8a8f98" />
+    ) : kind === "Review" ? (
+      <IconReview size={size} color="#8a8f98" />
+    ) : (
+      <IconComment size={size} color="#8a8f98" />
+    );
 
   const verb = (kind: string) =>
     kind === "Comment"
@@ -362,6 +388,14 @@ export function InboxScreen({ onOpenIssue }: { onOpenIssue: (issue: Issue) => vo
   return (
     <div className="inbox">
       <div className="inbox-list">
+        <div className="inbox-head">
+          <span className="inbox-head-title">Inbox</span>
+          {unread > 0 ? (
+            <button className="inbox-mark" onClick={() => void run({ type: "MarkNotificationsRead" })}>
+              Mark all as read
+            </button>
+          ) : null}
+        </div>
         {rows.map((n) => {
           const issue = issueOf(n);
           const identifier = issue
@@ -377,11 +411,12 @@ export function InboxScreen({ onOpenIssue }: { onOpenIssue: (issue: Issue) => vo
               }}
             >
               <span className="inbox-dot" />
-              <IconInbox size={15} color="#8a8f98" />
+              {kindIcon(n.kind)}
               <span className="inbox-text">
                 <b>{n.actor}</b>
                 <span className="inbox-preview">
-                  {verb(n.kind)} {identifier} · {n.body}
+                  {verb(n.kind)} {identifier}
+                  {n.body ? ` · ${n.body}` : ""}
                 </span>
                 <span className="inbox-when">{daysAgo(n.day)}</span>
               </span>
@@ -394,7 +429,7 @@ export function InboxScreen({ onOpenIssue }: { onOpenIssue: (issue: Issue) => vo
         {current ? (
           <div className="inbox-card">
             <div className="inbox-card-head">
-              <IconInbox size={18} color="#8a8f98" />
+              {kindIcon(current.kind, 18)}
               <b>{current.actor}</b>
               <span className="inbox-card-when">{daysAgo(current.day)}</span>
             </div>
@@ -407,7 +442,7 @@ export function InboxScreen({ onOpenIssue }: { onOpenIssue: (issue: Issue) => vo
                   : "an issue";
               })()}
             </p>
-            <p>{current.body}</p>
+            {current.body ? <p>{current.body}</p> : null}
             {(() => {
               const issue = issueOf(current);
               if (!issue) return null;

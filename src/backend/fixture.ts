@@ -1,5 +1,13 @@
 import seed from "../../seed/workspace.json";
-import type { Command, Issue, Project, SavedView, Snapshot } from "./types";
+import type {
+  Command,
+  Issue,
+  IssueEvent,
+  Notification,
+  Project,
+  SavedView,
+  Snapshot,
+} from "./types";
 
 /**
  * The browser stand-in for the Rust core. It exists so a screen can be drawn
@@ -20,6 +28,8 @@ function normalise(state: Snapshot): void {
   store.favourites ??= [];
   store.inbox_seen ??= 0;
   store.views ??= [];
+  store.last_deleted ??= null;
+  for (const n of store.notifications) n.to ??= "";
   for (const m of store.members) m.handle ??= "";
   for (const l of store.labels) {
     l.description ??= "";
@@ -42,6 +52,9 @@ function normalise(state: Snapshot): void {
     p.archived ??= false;
   }
   for (const i of store.issues) {
+    i.events ??= [];
+    i.deleted ??= false;
+    for (const c of i.comments) c.attachment ??= null;
     i.parent ??= null;
     i.cycle ??= null;
     i.milestone ??= null;
@@ -112,6 +125,160 @@ function under(store: Snapshot["store"], candidate: number, of: number): boolean
   return false;
 }
 
+const STATUS_LABEL: Record<string, string> = {
+  Backlog: "Backlog",
+  Todo: "Todo",
+  InProgress: "In Progress",
+  InReview: "In Review",
+  Done: "Done",
+  Canceled: "Canceled",
+  Duplicate: "Duplicate",
+};
+
+const PRIORITY_LABEL: Record<string, string> = {
+  None: "No priority",
+  Urgent: "Urgent",
+  High: "High",
+  Medium: "Medium",
+  Low: "Low",
+};
+
+const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+
+function dayText(day: number): string {
+  const d = new Date(day * 86400000);
+  return `${MONTHS[d.getUTCMonth()]} ${d.getUTCDate()}`;
+}
+
+/** The members a piece of text mentions, by `@handle` or `@Name`. */
+function mentions(store: Snapshot["store"], text: string): string[] {
+  const lower = text.toLowerCase();
+  const out: string[] = [];
+  for (const member of store.members) {
+    const byHandle = member.handle !== "" && lower.includes(`@${member.handle.toLowerCase()}`);
+    const byName = lower.includes(`@${member.name.toLowerCase()}`);
+    if ((byHandle || byName) && !out.includes(member.name)) out.push(member.name);
+  }
+  return out;
+}
+
+/** Writes one notification for each recipient other than the actor. */
+function notify(
+  store: Snapshot["store"],
+  kind: Notification["kind"],
+  issue: number,
+  actor: string,
+  body: string,
+  day: number,
+  to: string[],
+): void {
+  for (const person of to) {
+    if (person === actor) continue;
+    const id = Math.max(0, ...store.notifications.map((n) => n.id)) + 1;
+    store.notifications.push({ id, kind, issue, actor, body, day, to: person, read: false });
+  }
+}
+
+/** Records what an edit changed, so the activity block can say who did what. */
+function recordEvents(
+  store: Snapshot["store"],
+  number: number,
+  before: Issue,
+  day: number,
+  actor: string,
+): void {
+  const after = store.issues.find((i) => i.number === number);
+  if (!after) return;
+  const events: IssueEvent[] = [];
+  const value = (v: string | null) => v ?? "No value";
+  if (after.status !== before.status) {
+    events.push({ kind: "Status", actor, day, from: STATUS_LABEL[before.status], to: STATUS_LABEL[after.status] });
+  }
+  if (after.assignee !== before.assignee) {
+    events.push({ kind: "Assigned", actor, day, from: before.assignee ?? "No assignee", to: after.assignee ?? "No assignee" });
+  }
+  if (after.priority !== before.priority) {
+    events.push({ kind: "Priority", actor, day, from: PRIORITY_LABEL[before.priority], to: PRIORITY_LABEL[after.priority] });
+  }
+  if (after.title !== before.title) {
+    events.push({ kind: "Title", actor, day, from: before.title, to: after.title });
+  }
+  if (after.project !== before.project) {
+    events.push({ kind: "Project", actor, day, from: before.project, to: after.project });
+  }
+  if (after.due !== before.due) {
+    events.push({ kind: "Due", actor, day, from: before.due === null ? "No due date" : dayText(before.due), to: after.due === null ? "No due date" : dayText(after.due) });
+  }
+  if (after.estimate !== before.estimate) {
+    events.push({ kind: "Estimate", actor, day, from: before.estimate === null ? "No estimate" : String(before.estimate), to: after.estimate === null ? "No estimate" : String(after.estimate) });
+  }
+  if (after.cycle !== before.cycle) {
+    events.push({ kind: "Cycle", actor, day, from: value(before.cycle), to: value(after.cycle) });
+  }
+  if (after.milestone !== before.milestone) {
+    events.push({ kind: "Milestone", actor, day, from: value(before.milestone), to: value(after.milestone) });
+  }
+  if (after.labels.join(",") !== before.labels.join(",")) {
+    events.push({
+      kind: "Labels",
+      actor,
+      day,
+      from: before.labels.length === 0 ? "No labels" : before.labels.join(", "),
+      to: after.labels.length === 0 ? "No labels" : after.labels.join(", "),
+    });
+  }
+  after.events.push(...events);
+}
+
+/** Applies one patch to one issue: guards the parent, records the change and
+ *  tells whoever follows the issue. */
+function applyPatchTo(
+  store: Snapshot["store"],
+  number: number,
+  patch: Partial<Issue>,
+  actor: string,
+  day: number,
+): void {
+  const issue = store.issues.find((i) => i.number === number);
+  if (!issue) return;
+  const before = structuredClone(issue) as Issue;
+  if (patch.title != null) issue.title = patch.title;
+  if (patch.description != null) issue.description = patch.description;
+  if (patch.status != null && issue.status !== patch.status) {
+    issue.status = patch.status;
+    issue.status_since = day;
+  }
+  if (patch.priority != null) issue.priority = patch.priority;
+  if (patch.assignee !== undefined) issue.assignee = patch.assignee;
+  if (patch.labels != null) issue.labels = patch.labels;
+  if (patch.project != null) issue.project = patch.project;
+  if (patch.due !== undefined) issue.due = patch.due;
+  if (patch.estimate !== undefined) issue.estimate = patch.estimate;
+  if (patch.parent !== undefined) {
+    const parent = patch.parent;
+    const loop =
+      parent !== null &&
+      (parent === issue.number ||
+        !store.issues.some((i) => i.number === parent) ||
+        under(store, parent, issue.number));
+    if (!loop) issue.parent = parent;
+  }
+  if (patch.cycle !== undefined) issue.cycle = patch.cycle;
+  if (patch.milestone !== undefined) issue.milestone = patch.milestone;
+  if (patch.team != null) issue.team = patch.team;
+  issue.updated = day;
+  recordEvents(store, number, before, day, actor);
+  if (issue.status !== before.status) {
+    notify(store, "StatusChange", number, actor, `from ${STATUS_LABEL[before.status]} to ${STATUS_LABEL[issue.status]}`, day, issue.subscribers);
+  }
+  if (issue.assignee !== before.assignee && issue.assignee) {
+    notify(store, "Assigned", number, actor, "", day, [issue.assignee]);
+  }
+  if (issue.description !== before.description) {
+    notify(store, "Mention", number, actor, "mentioned you in the description", day, mentions(store, issue.description));
+  }
+}
+
 /** Renames a project, moving its issues, milestones and pinned views. */
 function renameProject(store: Snapshot["store"], old: string, next: string): void {
   const name = next.trim();
@@ -170,73 +337,21 @@ export function fixtureBackend() {
         }
 
         case "UpdateIssue": {
-          const issue = store.issues.find((i) => i.number === command.number);
-          if (issue) {
-            const p = command.patch;
-            if (p.title != null) issue.title = p.title;
-            if (p.description != null) issue.description = p.description;
-            if (p.status != null && issue.status !== p.status) {
-              issue.status = p.status;
-              issue.status_since = now;
-            }
-            if (p.priority != null) issue.priority = p.priority;
-            if (p.assignee !== undefined) issue.assignee = p.assignee;
-            if (p.labels != null) issue.labels = p.labels;
-            if (p.project != null) issue.project = p.project;
-            if (p.due !== undefined) issue.due = p.due;
-            if (p.estimate !== undefined) issue.estimate = p.estimate;
-            // A parent that is not there, the issue itself, or one of its own
-            // sub-issues would make a dangling or looping tree.
-            if (p.parent !== undefined) {
-              const parent = p.parent;
-              const loop =
-                parent !== null &&
-                (parent === issue.number ||
-                  !store.issues.some((i) => i.number === parent) ||
-                  under(store, parent, issue.number));
-              if (!loop) issue.parent = parent;
-            }
-            if (p.cycle !== undefined) issue.cycle = p.cycle;
-            if (p.milestone !== undefined) issue.milestone = p.milestone;
-            if (p.team != null) issue.team = p.team;
-            issue.updated = now;
-          }
+          applyPatchTo(store, command.number, command.patch, store.me, now);
           break;
         }
 
         case "UpdateIssues": {
           for (const number of command.numbers) {
-            const issue = store.issues.find((i) => i.number === number);
-            if (!issue) continue;
-            const p = command.patch;
-            if (p.title != null) issue.title = p.title;
-            if (p.description != null) issue.description = p.description;
-            if (p.status != null && issue.status !== p.status) {
-              issue.status = p.status;
-              issue.status_since = now;
+            const patch: Partial<Issue> = { ...command.patch };
+            if ((command.labels_add ?? []).length > 0) {
+              const labels = [...(store.issues.find((i) => i.number === number)?.labels ?? [])];
+              for (const label of command.labels_add ?? []) {
+                if (!labels.includes(label)) labels.push(label);
+              }
+              patch.labels = labels;
             }
-            if (p.priority != null) issue.priority = p.priority;
-            if (p.assignee !== undefined) issue.assignee = p.assignee;
-            if (p.labels != null) issue.labels = p.labels;
-            if (p.project != null) issue.project = p.project;
-            if (p.due !== undefined) issue.due = p.due;
-            if (p.estimate !== undefined) issue.estimate = p.estimate;
-            if (p.parent !== undefined) {
-              const parent = p.parent;
-              const loop =
-                parent !== null &&
-                (parent === issue.number ||
-                  !store.issues.some((i) => i.number === parent) ||
-                  under(store, parent, issue.number));
-              if (!loop) issue.parent = parent;
-            }
-            if (p.cycle !== undefined) issue.cycle = p.cycle;
-            if (p.milestone !== undefined) issue.milestone = p.milestone;
-            if (p.team != null) issue.team = p.team;
-            for (const label of command.labels_add ?? []) {
-              if (!issue.labels.includes(label)) issue.labels.push(label);
-            }
-            issue.updated = now;
+            applyPatchTo(store, number, patch, store.me, now);
           }
           break;
         }
@@ -270,34 +385,83 @@ export function fixtureBackend() {
             subscribers: [store.me],
             relations: [],
             status_since: now,
+            events: [{ kind: "Created", actor: store.me, day: now, from: null, to: null }],
+            deleted: false,
           };
           store.issues.unshift(issue);
           break;
         }
 
         case "DeleteIssue": {
-          const doomed = new Set<number>([command.number]);
+          const tree = new Set<number>([command.number]);
           let grew = true;
           while (grew) {
             grew = false;
             for (const i of store.issues) {
-              if (i.parent !== null && doomed.has(i.parent) && !doomed.has(i.number)) {
-                doomed.add(i.number);
+              if (i.parent !== null && tree.has(i.parent) && !tree.has(i.number)) {
+                tree.add(i.number);
                 grew = true;
               }
             }
           }
-          store.issues = store.issues.filter((i) => !doomed.has(i.number));
-          // A starred issue that is gone cannot stay starred.
-          store.favourites = store.favourites.filter((n) => store.issues.some((i) => i.number === n));
+          let gone = 0;
+          for (const i of store.issues) {
+            if (tree.has(i.number) && !i.deleted) {
+              i.deleted = true;
+              gone += 1;
+            }
+          }
+          if (gone > 0) store.last_deleted = command.number;
+          break;
+        }
+
+        case "RestoreIssue": {
+          const tree = new Set<number>([command.number]);
+          let grew = true;
+          while (grew) {
+            grew = false;
+            for (const i of store.issues) {
+              if (i.parent !== null && tree.has(i.parent) && !tree.has(i.number)) {
+                tree.add(i.number);
+                grew = true;
+              }
+            }
+          }
+          let back = 0;
+          for (const i of store.issues) {
+            if (tree.has(i.number) && i.deleted) {
+              i.deleted = false;
+              back += 1;
+            }
+          }
+          if (back > 0) {
+            const issue = store.issues.find((i) => i.number === command.number);
+            issue?.events.push({ kind: "Restored", actor: store.me, day: now, from: null, to: null });
+            if (store.last_deleted === command.number) store.last_deleted = null;
+          }
+          break;
+        }
+
+        case "SetIssueSubscribers": {
+          const issue = store.issues.find((i) => i.number === command.number);
+          if (issue) issue.subscribers = command.subscribers;
           break;
         }
 
         case "AddComment": {
           const issue = store.issues.find((i) => i.number === command.number);
           if (issue) {
-            issue.comments.push({ author: store.me, body: command.body, day: now });
+            issue.comments.push({
+              author: store.me,
+              body: command.body,
+              day: now,
+              attachment: command.attachment ?? null,
+            });
             issue.updated = now;
+            const mentioned = mentions(store, command.body);
+            const commentTo = issue.subscribers.filter((s) => !mentioned.includes(s));
+            notify(store, "Comment", command.number, store.me, command.body, now, commentTo);
+            notify(store, "Mention", command.number, store.me, command.body, now, mentioned);
           }
           break;
         }

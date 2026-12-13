@@ -306,6 +306,10 @@ pub struct Notification {
     pub actor: String,
     pub body: String,
     pub day: i64,
+    /// Who the notification is for. A file written before this field existed
+    /// has none, and those are read as the current person's.
+    #[serde(default)]
+    pub to: String,
     #[serde(default)]
     pub read: bool,
 }
@@ -346,6 +350,45 @@ pub struct Comment {
     pub author: String,
     pub body: String,
     pub day: i64,
+    /// The file attached to the comment. The store keeps its name and size;
+    /// the file itself stays where the person picked it from.
+    #[serde(default)]
+    pub attachment: Option<Attachment>,
+}
+
+#[derive(Serialize, Deserialize, Clone, Debug)]
+pub struct Attachment {
+    pub name: String,
+    #[serde(default)]
+    pub size: u64,
+}
+
+/// One thing that happened to an issue, with who did it and when.
+#[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Eq, Debug)]
+pub enum IssueEventKind {
+    Created,
+    Status,
+    Assigned,
+    Priority,
+    Title,
+    Project,
+    Due,
+    Estimate,
+    Cycle,
+    Milestone,
+    Labels,
+    Restored,
+}
+
+#[derive(Serialize, Deserialize, Clone, Debug)]
+pub struct IssueEvent {
+    pub kind: IssueEventKind,
+    pub actor: String,
+    pub day: i64,
+    #[serde(default)]
+    pub from: Option<String>,
+    #[serde(default)]
+    pub to: Option<String>,
 }
 
 /// One line of the inbox: a comment on some issue, with enough context to read
@@ -400,6 +443,12 @@ pub struct Issue {
     /// measures something the store actually knows.
     #[serde(default)]
     pub status_since: i64,
+    /// What happened to the issue, oldest first.
+    #[serde(default)]
+    pub events: Vec<IssueEvent>,
+    /// A deleted issue stays in the file so it can be restored.
+    #[serde(default)]
+    pub deleted: bool,
 }
 
 impl Issue {
@@ -518,6 +567,9 @@ pub struct Store {
     /// Label groups, so a group exists before it holds any label.
     #[serde(default)]
     pub label_groups: Vec<String>,
+    /// The issue deleted last, so `#` can bring it back.
+    #[serde(default)]
+    pub last_deleted: Option<u32>,
 }
 
 impl Store {
@@ -574,6 +626,48 @@ impl Store {
             current = self.issue_index(n).and_then(|i| self.issues[i].parent);
         }
         false
+    }
+
+    /// The issue and everything under it, at any depth.
+    pub fn issue_tree(&self, number: u32) -> Vec<u32> {
+        let mut seen = vec![number];
+        let mut i = 0;
+        while i < seen.len() {
+            let n = seen[i];
+            for issue in &self.issues {
+                if issue.parent == Some(n) && !seen.contains(&issue.number) {
+                    seen.push(issue.number);
+                }
+            }
+            i += 1;
+        }
+        seen
+    }
+
+    /// Marks an issue and everything under it deleted. Returns how many.
+    pub fn mark_deleted_tree(&mut self, number: u32) -> usize {
+        let tree = self.issue_tree(number);
+        let mut gone = 0;
+        for issue in self.issues.iter_mut() {
+            if tree.contains(&issue.number) && !issue.deleted {
+                issue.deleted = true;
+                gone += 1;
+            }
+        }
+        gone
+    }
+
+    /// Brings a deleted issue and everything under it back.
+    pub fn restore_issue_tree(&mut self, number: u32) -> usize {
+        let tree = self.issue_tree(number);
+        let mut back = 0;
+        for issue in self.issues.iter_mut() {
+            if tree.contains(&issue.number) && issue.deleted {
+                issue.deleted = false;
+                back += 1;
+            }
+        }
+        back
     }
 
     /// Removes an issue together with everything under it, so a parent never

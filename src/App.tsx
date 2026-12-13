@@ -85,6 +85,7 @@ export function App() {
   const [focusRequest, setFocusRequest] = useState<{ what: "title" | "body"; nonce: number } | null>(
     null,
   );
+  const [subscribersRequest, setSubscribersRequest] = useState<{ nonce: number } | null>(null);
   const requestSeq = useRef(0);
   const keyboard = useRef(new Keyboard());
 
@@ -327,6 +328,14 @@ export function App() {
         return patchIssue({ assignee: state.snap!.store.me });
       case "remove-due-date":
         return patchIssue({ due: null });
+      case "manage-subscribers":
+        if (!issue) return;
+        return setSubscribersRequest({ nonce: nextRequest() });
+      case "restore-issue": {
+        const last = state.snap?.store.last_deleted;
+        if (last == null) return;
+        return void state.run({ type: "RestoreIssue", number: last });
+      }
       case "mark-favourite": {
         if (!issue) return;
         const starred = state.snap!.store.favourites.includes(issue.number);
@@ -516,6 +525,7 @@ export function App() {
           onOpenIssue={openRelated}
           menuRequest={railMenu}
           focusRequest={focusRequest}
+          subscribersRequest={subscribersRequest}
         />
       </>
     ) : null;

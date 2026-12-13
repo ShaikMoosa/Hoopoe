@@ -134,7 +134,7 @@ fn create_issue_takes_the_next_number_and_records_who_made_it() {
 fn delete_issue_takes_its_sub_issues_with_it() {
     let mut w = ws();
     // 1 is the parent of 2, 3, 4 and 22 in the sample workspace, and 2 is
-    // starred, so deleting the tree must unstar it too.
+    // starred: the star waits for a restore rather than being thrown away.
     run(
         &mut w,
         json!({ "type": "SetIssueFavourite", "number": 2, "favourite": true }),
@@ -142,13 +142,153 @@ fn delete_issue_takes_its_sub_issues_with_it() {
     run(&mut w, json!({ "type": "DeleteIssue", "number": 1 }));
     for gone in [1, 2, 3, 4, 22] {
         assert!(
-            w.store.issue_index(gone).is_none(),
+            issue(&w, gone).deleted,
             "{} went with its parent",
             gone
         );
     }
-    assert!(w.store.issue_index(5).is_some(), "other issues stay");
-    assert!(w.store.favourites.is_empty(), "a deleted issue cannot stay starred");
+    assert!(!issue(&w, 5).deleted, "other issues stay");
+    assert_eq!(w.store.last_deleted, Some(1));
+    assert!(w.store.favourites.contains(&2), "the star waits for the restore");
+
+    // and the whole tree comes back
+    run(&mut w, json!({ "type": "RestoreIssue", "number": 1 }));
+    for back in [1, 2, 3, 4, 22] {
+        assert!(!issue(&w, back).deleted, "{} came back", back);
+    }
+    assert_eq!(w.store.last_deleted, None);
+    assert!(
+        issue(&w, 1).events.iter().any(|e| e.kind == model::IssueEventKind::Restored),
+        "the restore is on the activity line"
+    );
+}
+
+#[test]
+fn an_edit_records_what_changed() {
+    let mut w = ws();
+    let today = model::today_days();
+    run(
+        &mut w,
+        json!({ "type": "UpdateIssue", "number": 2, "patch": { "status": "Done", "assignee": "Sam Rivera" } }),
+    );
+    let events = &issue(&w, 2).events;
+    let status = events
+        .iter()
+        .find(|e| e.kind == model::IssueEventKind::Status)
+        .expect("a status event");
+    assert_eq!(status.from.as_deref(), Some("Todo"));
+    assert_eq!(status.to.as_deref(), Some("Done"));
+    assert_eq!(status.actor, w.store.me);
+    assert_eq!(status.day, today);
+    let assigned = events
+        .iter()
+        .find(|e| e.kind == model::IssueEventKind::Assigned)
+        .expect("an assignment event");
+    assert_eq!(assigned.to.as_deref(), Some("Sam Rivera"));
+    // an edit that changes nothing adds nothing
+    let before = events.len();
+    run(&mut w, json!({ "type": "UpdateIssue", "number": 2, "patch": { "status": "Done" } }));
+    assert_eq!(issue(&w, 2).events.len(), before);
+}
+
+#[test]
+fn a_comment_notifies_subscribers_and_mentions() {
+    let mut w = ws();
+    run(
+        &mut w,
+        json!({ "type": "SetIssueSubscribers", "number": 2, "subscribers": ["Avery Quinn", "Sam Rivera"] }),
+    );
+    let me = w.store.me.clone();
+    run(
+        &mut w,
+        json!({ "type": "AddComment", "number": 2, "body": "Have a look @jo" }),
+    );
+    // Sam follows the issue: one comment notification, addressed to Sam.
+    // The sample workspace already holds one comment notification, so the
+    // newest is the one this test made.
+    let comment = w
+        .store
+        .notifications
+        .iter()
+        .rev()
+        .find(|n| n.kind == model::NotificationKind::Comment)
+        .expect("a comment notification");
+    assert_eq!(comment.to, "Sam Rivera");
+    assert_eq!(comment.actor, me);
+    assert_eq!(comment.body, "Have a look @jo");
+    // Jo was mentioned.
+    let mention = w
+        .store
+        .notifications
+        .iter()
+        .find(|n| n.kind == model::NotificationKind::Mention)
+        .expect("a mention notification");
+    assert_eq!(mention.to, "Jo Okafor");
+    // The author is never told about their own comment.
+    assert!(
+        w.store.notifications.iter().all(|n| n.to != me),
+        "nothing addressed to the author"
+    );
+}
+
+#[test]
+fn assigning_and_changing_status_notify_the_right_people() {
+    let mut w = ws();
+    run(
+        &mut w,
+        json!({ "type": "SetIssueSubscribers", "number": 2, "subscribers": ["Sam Rivera"] }),
+    );
+    run(
+        &mut w,
+        json!({ "type": "UpdateIssue", "number": 2, "patch": { "assignee": "Jo Okafor" } }),
+    );
+    let assigned = w
+        .store
+        .notifications
+        .iter()
+        .find(|n| n.kind == model::NotificationKind::Assigned)
+        .expect("an assignment notification");
+    assert_eq!(assigned.to, "Jo Okafor");
+    run(
+        &mut w,
+        json!({ "type": "UpdateIssue", "number": 2, "patch": { "status": "InReview" } }),
+    );
+    let status = w
+        .store
+        .notifications
+        .iter()
+        .find(|n| n.kind == model::NotificationKind::StatusChange)
+        .expect("a status notification");
+    assert_eq!(status.to, "Sam Rivera");
+    assert_eq!(status.body, "from Todo to In Review");
+}
+
+#[test]
+fn a_comment_can_carry_an_attachment() {
+    let mut w = ws();
+    run(
+        &mut w,
+        json!({
+            "type": "AddComment",
+            "number": 2,
+            "body": "The outline is attached",
+            "attachment": { "name": "outline.svg", "size": 2048 }
+        }),
+    );
+    let comment = issue(&w, 2).comments.last().expect("the comment");
+    let attachment = comment.attachment.as_ref().expect("the attachment");
+    assert_eq!(attachment.name, "outline.svg");
+    assert_eq!(attachment.size, 2048);
+}
+
+#[test]
+fn subscribers_are_set_as_a_list() {
+    let mut w = ws();
+    run(
+        &mut w,
+        json!({ "type": "SetIssueSubscribers", "number": 2, "subscribers": ["Jo Okafor", "Avery Quinn"] }),
+    );
+    assert_eq!(issue(&w, 2).subscribers, vec!["Jo Okafor".to_string(), "Avery Quinn".to_string()]);
 }
 
 #[test]
@@ -735,6 +875,7 @@ fn set_notification_read_marks_one_as_read() {
             actor: "Sam Rivera".into(),
             body: "A comment".into(),
             day: 20800,
+            to: "Avery Quinn".into(),
             read: false,
         },
         Notification {
@@ -744,6 +885,7 @@ fn set_notification_read_marks_one_as_read() {
             actor: "Jo Okafor".into(),
             body: "A mention".into(),
             day: 20801,
+            to: "Avery Quinn".into(),
             read: false,
         },
     ];
@@ -763,6 +905,7 @@ fn mark_notifications_read_marks_them_all_and_stamps_the_inbox() {
             actor: "Sam Rivera".into(),
             body: "Assigned to you".into(),
             day: 20800,
+            to: "Avery Quinn".into(),
             read: false,
         },
         Notification {
@@ -772,6 +915,7 @@ fn mark_notifications_read_marks_them_all_and_stamps_the_inbox() {
             actor: "Jo Okafor".into(),
             body: "Moved to In Review".into(),
             day: 20801,
+            to: "Avery Quinn".into(),
             read: false,
         },
     ];
