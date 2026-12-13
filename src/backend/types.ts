@@ -214,8 +214,9 @@ export interface UiState {
   viewsTab: "issues" | "projects";
   /** Issues whose sub-issues block is folded away. */
   foldedSubIssues: number[];
-  /** Display options per view, keyed by the view's own key. */
-  display: Record<string, DisplayOptions>;
+  /** Display options per view, keyed by the view's own key. Only what was set
+   *  is stored, so the window fills the rest from its own defaults. */
+  display: Record<string, Partial<DisplayOptions>>;
 }
 
 export interface Snapshot {

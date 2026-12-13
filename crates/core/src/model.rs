@@ -545,17 +545,35 @@ impl Store {
 
     /// How many issues sit under `number`, at any depth.
     pub fn child_count(&self, number: u32) -> usize {
-        let mut seen = 0;
+        let mut seen = vec![number];
         let mut stack = vec![number];
         while let Some(n) = stack.pop() {
             for i in &self.issues {
-                if i.parent == Some(n) {
-                    seen += 1;
+                if i.parent == Some(n) && !seen.contains(&i.number) {
+                    seen.push(i.number);
                     stack.push(i.number);
                 }
             }
         }
-        seen
+        seen.len() - 1
+    }
+
+    /// True when `candidate` sits under `of` at any depth. Guarded against a
+    /// parent loop in a hand-edited store, so it always answers.
+    pub fn under(&self, candidate: u32, of: u32) -> bool {
+        let mut current = Some(candidate);
+        let mut seen = Vec::new();
+        while let Some(n) = current {
+            if n == of {
+                return true;
+            }
+            if seen.contains(&n) {
+                return false;
+            }
+            seen.push(n);
+            current = self.issue_index(n).and_then(|i| self.issues[i].parent);
+        }
+        false
     }
 
     /// Removes an issue together with everything under it, so a parent never
@@ -640,7 +658,7 @@ impl Store {
                 .take(3)
                 .collect::<String>()
                 .to_uppercase();
-            if k.len() < 2 {
+            if k.chars().count() < 2 {
                 k = "PRJ".into();
             }
             k
@@ -651,7 +669,10 @@ impl Store {
         let mut key = key;
         let mut bump = 2;
         while self.projects.iter().any(|p| p.key == key) {
-            key = format!("{}{}", &key[..key.len().min(2)], bump);
+            // by characters, so a key with an accent in it cannot split a
+            // character in half
+            let head: String = key.chars().take(2).collect();
+            key = format!("{}{}", head, bump);
             bump += 1;
         }
         let today = today_days();
@@ -744,6 +765,11 @@ impl Store {
                 v.project = Some(new.to_string());
             }
         }
+        for m in &mut self.milestones {
+            if m.project == old {
+                m.project = new.to_string();
+            }
+        }
         true
     }
 
@@ -756,9 +782,21 @@ impl Store {
             return false;
         }
         self.projects.remove(i);
+        // Milestones belong to a project, so they go with it, and an issue
+        // that named one loses it rather than pointing at something gone.
+        let gone: Vec<String> = self
+            .milestones
+            .iter()
+            .filter(|m| m.project == name)
+            .map(|m| m.name.clone())
+            .collect();
+        self.milestones.retain(|m| m.project != name);
         for issue in &mut self.issues {
             if issue.project == name {
                 issue.project = fallback.to_string();
+            }
+            if issue.milestone.as_ref().is_some_and(|m| gone.contains(m)) {
+                issue.milestone = None;
             }
         }
         self.views.retain(|v| v.project.as_deref() != Some(name));
@@ -876,32 +914,52 @@ pub fn set_workspace_base(path: std::path::PathBuf) {
     let _ = WORKSPACE_BASE.set(path);
 }
 
+/// Writes text so that a crash cannot leave half a file behind: the text lands
+/// in a sibling temp file first and is then moved into place, which replaces
+/// the old file in one step. A failed move leaves the temp file, so what was
+/// being saved can still be recovered by hand.
+pub fn write_atomic(path: &std::path::Path, text: &str) -> std::io::Result<()> {
+    if let Some(parent) = path.parent() {
+        std::fs::create_dir_all(parent)?;
+    }
+    let tmp = path.with_extension("tmp");
+    std::fs::write(&tmp, text)?;
+    std::fs::rename(&tmp, path)
+}
+
+fn store_file(dir: &std::path::Path) -> std::path::PathBuf {
+    dir.join("store.json")
+}
+
+/// Reads the workspace kept in `dir`, when it has one that still parses.
+pub fn load_from(dir: &std::path::Path) -> Option<Store> {
+    let text = std::fs::read_to_string(store_file(dir)).ok()?;
+    serde_json::from_str(&text).ok()
+}
+
+pub fn save_to(dir: &std::path::Path, store: &Store) -> std::io::Result<()> {
+    let text = serde_json::to_string_pretty(store).map_err(std::io::Error::other)?;
+    write_atomic(&store_file(dir), &text)
+}
+
 /// Keeps a workspace written by an earlier version beside the current one
 /// rather than opening it into a window that needs fields it does not have.
-pub fn archive_legacy(store: &Store) {
-    let Some(dir) = workspace_dir() else { return };
-    let _ = std::fs::create_dir_all(&dir);
+pub fn archive_legacy_in(dir: &std::path::Path, store: &Store) {
+    let _ = std::fs::create_dir_all(dir);
     if let Ok(text) = serde_json::to_string(store) {
         let _ = std::fs::write(dir.join("store.legacy.json"), text);
     }
 }
 
-fn store_path() -> Option<std::path::PathBuf> {
-    Some(workspace_dir()?.join("store.json"))
-}
-
-pub fn load() -> Option<Store> {
-    let path = store_path()?;
-    let text = std::fs::read_to_string(path).ok()?;
-    serde_json::from_str(&text).ok()
-}
-
-pub fn save(store: &Store) {
-    let Some(path) = store_path() else { return };
-    if let Some(parent) = path.parent() {
-        let _ = std::fs::create_dir_all(parent);
+/// Keeps a store file that no longer parses beside the current one, so the
+/// save that follows cannot destroy whatever was still in it.
+pub fn archive_damaged(dir: &std::path::Path) {
+    let Ok(text) = std::fs::read_to_string(store_file(dir)) else {
+        return;
+    };
+    if serde_json::from_str::<Store>(&text).is_ok() {
+        return;
     }
-    if let Ok(text) = serde_json::to_string_pretty(store) {
-        let _ = std::fs::write(path, text);
-    }
+    let _ = std::fs::create_dir_all(dir);
+    let _ = std::fs::write(dir.join("store.damaged.json"), text);
 }

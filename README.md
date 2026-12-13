@@ -67,20 +67,29 @@ target\debug\hoopoe.exe
 ## Take a picture of the window
 
 ```
-target\debug\hoopoe.exe --screenshot shots\now.png
+target\debug\hoopoe.exe --screenshot
 ```
 
-The window opens without taking focus (and on Windows behind other windows),
-draws about 120 frames, saves the picture and exits. Started without the option
-it opens normally.
+The window opens on the sample workspace and writes nothing, so a picture run
+cannot change your own issues. The picture itself is taken by the screenshot
+tool — Playwright against the browser build, or a window capture — because the
+Tauri shell has no capture command of its own. Started without the option the
+app opens your own workspace normally.
+
+`HOOPOE_SIZE=1920x1009` opens the window at a given size, so a picture can be
+compared with a capture taken at that size.
 
 ## Where your issues are kept
 
-`%LOCALAPPDATA%\Hoopoe Workspace\store.json`
+`%LOCALAPPDATA%\Hoopoe Workspace\store.json` holds your issues, and `ui.json`
+beside it holds the open tabs and the display options of each view.
 
-Delete that file to go back to the starting sample workspace, or use the
+Delete the folder to go back to the starting sample workspace, or use the
 workspace menu. Picture runs read the sample workspace and never write, so
-taking a screenshot cannot change your own issues.
+taking a screenshot cannot change your own issues. Each save lands in a temp
+file first and is moved into place, so a crash mid-write cannot leave a file
+that will not open; a file that no longer parses is kept beside the workspace
+as `store.damaged.json` rather than overwritten.
 
 ## Keyboard
 
@@ -100,8 +109,9 @@ taking a screenshot cannot change your own issues.
 cargo test
 ```
 
-Three groups run: the domain rules, the workspace on disk (save, reopen, a
-damaged file), and `tests/e2e.rs`, which opens the real window offscreen and
-clicks it — every button, menu, dialog, filter and the calendar — checking what
-the window actually did afterwards.
+Four groups run: the domain rules (`tests/store.rs`), the workspace on disk
+(`tests/persist.rs` — save, reopen, an old file, a damaged file, a picture run
+that never writes), every command the window sends (`tests/commands.rs`, one
+check per command through the same JSON the window uses), and the PNG helper.
+A test that drives the real window end to end is still to come.
 

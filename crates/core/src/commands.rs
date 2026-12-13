@@ -1,0 +1,824 @@
+//! Every change the window asks for, applied to the workspace it is made in.
+//!
+//! The shell holds one [`Workspace`] and hands it to the commands the web view
+//! calls. Keeping the rules here means they can be tested without a window.
+
+use crate::model::{self, Issue, Priority, Project, Status, Store};
+use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
+use std::path::{Path, PathBuf};
+
+/// What the UI keeps about itself: open tabs, and the display options of each
+/// view. It is saved beside the workspace so the app opens where it left off.
+#[derive(Serialize, Deserialize, Clone, Debug)]
+pub struct UiState {
+    pub tabs: Vec<Tab>,
+    pub active: usize,
+    #[serde(default = "yes", rename = "sidebarOpen")]
+    pub sidebar_open: bool,
+    #[serde(default = "yes", rename = "railOpen")]
+    pub rail_open: bool,
+    #[serde(default = "views_tab", rename = "viewsTab")]
+    pub views_tab: String,
+    /// Issues whose sub-issues block is folded away.
+    #[serde(default, rename = "foldedSubIssues")]
+    pub folded_sub_issues: Vec<u32>,
+    #[serde(default)]
+    pub display: BTreeMap<String, DisplayOptions>,
+}
+
+fn views_tab() -> String {
+    "issues".into()
+}
+
+fn yes() -> bool {
+    true
+}
+
+impl UiState {
+    /// The window a workspace opens in when nothing was saved for it: one
+    /// issues tab on the workspace's own first team, or the workspace-wide
+    /// list when it has no teams at all.
+    pub fn for_store(store: &Store) -> UiState {
+        let team = store.teams.first().map(|t| t.name.clone());
+        let view = if team.is_some() { "all" } else { "assigned" };
+        let title = if team.is_some() { "All issues" } else { "Assigned" };
+        UiState {
+            tabs: vec![Tab {
+                id: format!("issues:{}:{}", team.clone().unwrap_or_default(), view),
+                kind: "issues".into(),
+                team,
+                target: None,
+                view: Some(view.into()),
+                title: title.into(),
+            }],
+            active: 0,
+            sidebar_open: true,
+            rail_open: true,
+            views_tab: "issues".into(),
+            folded_sub_issues: Vec::new(),
+            display: BTreeMap::new(),
+        }
+    }
+}
+
+#[derive(Serialize, Deserialize, Clone, Debug)]
+pub struct Tab {
+    pub id: String,
+    pub kind: String,
+    #[serde(default)]
+    pub team: Option<String>,
+    #[serde(default)]
+    pub target: Option<String>,
+    #[serde(default)]
+    pub view: Option<String>,
+    pub title: String,
+}
+
+/// Only what was set is stored, so the window keeps its own defaults for the
+/// rest and a view can carry just the one thing that differs.
+#[derive(Serialize, Deserialize, Clone, Debug, Default)]
+#[serde(default)]
+pub struct DisplayOptions {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub layout: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub group: Option<String>,
+    #[serde(rename = "subGroup", skip_serializing_if = "Option::is_none")]
+    pub sub_group: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub order: Option<String>,
+    #[serde(rename = "orderCompletedByRecency", skip_serializing_if = "Option::is_none")]
+    pub order_completed_by_recency: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub completed: Option<String>,
+    #[serde(rename = "showSubIssues", skip_serializing_if = "Option::is_none")]
+    pub show_sub_issues: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub nested: Option<String>,
+    #[serde(rename = "showEmptyGroups", skip_serializing_if = "Option::is_none")]
+    pub show_empty_groups: Option<bool>,
+    #[serde(rename = "showEmptyColumns", skip_serializing_if = "Option::is_none")]
+    pub show_empty_columns: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub properties: Option<Vec<String>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub collapsed: Option<Vec<String>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub hidden: Option<Vec<String>>,
+}
+
+/// What the window draws: the workspace and the state of the window itself.
+#[derive(Serialize, Clone)]
+pub struct Snapshot {
+    pub store: Store,
+    pub ui: UiState,
+}
+
+/// A field that is absent leaves the value alone, `null` clears it.
+fn some_or_null<'de, D, T>(d: D) -> Result<Option<Option<T>>, D::Error>
+where
+    D: serde::Deserializer<'de>,
+    T: Deserialize<'de>,
+{
+    Option::<T>::deserialize(d).map(Some)
+}
+
+#[derive(Deserialize, Default, Debug)]
+pub struct IssuePatch {
+    #[serde(default)]
+    pub title: Option<String>,
+    #[serde(default)]
+    pub description: Option<String>,
+    #[serde(default)]
+    pub status: Option<Status>,
+    #[serde(default)]
+    pub priority: Option<Priority>,
+    #[serde(default, deserialize_with = "some_or_null")]
+    pub assignee: Option<Option<String>>,
+    #[serde(default)]
+    pub labels: Option<Vec<String>>,
+    #[serde(default)]
+    pub project: Option<String>,
+    #[serde(default, deserialize_with = "some_or_null")]
+    pub due: Option<Option<i64>>,
+    #[serde(default, deserialize_with = "some_or_null")]
+    pub estimate: Option<Option<u8>>,
+    #[serde(default, deserialize_with = "some_or_null")]
+    pub parent: Option<Option<u32>>,
+    #[serde(default, deserialize_with = "some_or_null")]
+    pub cycle: Option<Option<String>>,
+    #[serde(default, deserialize_with = "some_or_null")]
+    pub milestone: Option<Option<String>>,
+    #[serde(default)]
+    pub team: Option<String>,
+}
+
+impl IssuePatch {
+    fn apply(self, issue: &mut Issue) {
+        if let Some(v) = self.title {
+            issue.title = v;
+        }
+        if let Some(v) = self.description {
+            issue.description = v;
+        }
+        if let Some(v) = self.status {
+            if issue.status != v {
+                issue.status = v;
+                issue.status_since = model::today_days();
+            }
+        }
+        if let Some(v) = self.priority {
+            issue.priority = v;
+        }
+        if let Some(v) = self.assignee {
+            issue.assignee = v;
+        }
+        if let Some(v) = self.labels {
+            issue.labels = v;
+        }
+        if let Some(v) = self.project {
+            issue.project = v;
+        }
+        if let Some(v) = self.due {
+            issue.due = v;
+        }
+        if let Some(v) = self.estimate {
+            issue.estimate = v;
+        }
+        if let Some(v) = self.parent {
+            issue.parent = v;
+        }
+        if let Some(v) = self.cycle {
+            issue.cycle = v;
+        }
+        if let Some(v) = self.milestone {
+            issue.milestone = v;
+        }
+        if let Some(v) = self.team {
+            issue.team = v;
+        }
+        issue.updated = model::today_days();
+    }
+}
+
+/// What can change about a label. A rename moves the label on every issue.
+#[derive(Deserialize, Default, Debug)]
+pub struct LabelPatch {
+    #[serde(default)]
+    pub name: Option<String>,
+    #[serde(default)]
+    pub description: Option<String>,
+    #[serde(default, deserialize_with = "some_or_null")]
+    pub group: Option<Option<String>>,
+    #[serde(default)]
+    pub rgb: Option<(u8, u8, u8)>,
+}
+
+impl LabelPatch {
+    fn apply(self, store: &mut Store, name: &str) {
+        let Some(index) = store.labels.iter().position(|l| l.name == name) else {
+            return;
+        };
+        if let Some(v) = self.description {
+            store.labels[index].description = v;
+        }
+        if let Some(v) = self.group {
+            store.labels[index].group = v;
+        }
+        if let Some(v) = self.rgb {
+            store.labels[index].rgb = v;
+        }
+        if let Some(new_name) = self.name {
+            store.rename_label(name, &new_name);
+        }
+    }
+}
+
+#[derive(Deserialize, Default, Debug)]
+pub struct ProjectPatch {
+    #[serde(default)]
+    pub name: Option<String>,
+    #[serde(default)]
+    pub description: Option<String>,
+    #[serde(default, deserialize_with = "some_or_null")]
+    pub lead: Option<Option<String>>,
+    #[serde(default, deserialize_with = "some_or_null")]
+    pub target: Option<Option<i64>>,
+    #[serde(default, deserialize_with = "some_or_null")]
+    pub start: Option<Option<i64>>,
+    #[serde(default)]
+    pub status: Option<model::ProjectStatus>,
+    #[serde(default, deserialize_with = "some_or_null")]
+    pub health: Option<Option<model::ProjectHealth>>,
+    #[serde(default)]
+    pub priority: Option<Priority>,
+    #[serde(default)]
+    pub members: Option<Vec<String>>,
+    #[serde(default)]
+    pub archived: Option<bool>,
+}
+
+impl ProjectPatch {
+    fn apply(self, project: &mut Project) {
+        if let Some(v) = self.description {
+            project.description = v;
+        }
+        if let Some(v) = self.lead {
+            project.lead = v;
+        }
+        if let Some(v) = self.target {
+            project.target = v;
+        }
+        if let Some(v) = self.start {
+            project.start = v;
+        }
+        if let Some(v) = self.status {
+            project.status = v;
+        }
+        if let Some(v) = self.health {
+            project.health = v;
+        }
+        if let Some(v) = self.priority {
+            project.priority = v;
+        }
+        if let Some(v) = self.members {
+            project.members = v;
+        }
+        if let Some(v) = self.archived {
+            project.archived = v;
+        }
+    }
+}
+
+#[derive(Deserialize, Debug)]
+pub struct UiPatch {
+    #[serde(default)]
+    pub tabs: Option<Vec<Tab>>,
+    #[serde(default)]
+    pub active: Option<usize>,
+    #[serde(default, rename = "sidebarOpen")]
+    pub sidebar_open: Option<bool>,
+    #[serde(default, rename = "railOpen")]
+    pub rail_open: Option<bool>,
+    #[serde(rename = "viewsTab", default)]
+    pub views_tab: Option<String>,
+    #[serde(rename = "foldedSubIssues", default)]
+    pub folded_sub_issues: Option<Vec<u32>>,
+    #[serde(default)]
+    pub display: Option<BTreeMap<String, DisplayOptions>>,
+}
+
+/// What the window can ask for. A command the core does not know fails to
+/// deserialise, so the window gets an error rather than a crash.
+#[derive(Deserialize, Debug)]
+#[serde(tag = "type")]
+pub enum Command {
+    UpdateIssue {
+        number: u32,
+        patch: IssuePatch,
+    },
+    CreateIssue {
+        title: String,
+        #[serde(default)]
+        description: String,
+        project: String,
+        team: String,
+        status: Status,
+        priority: Priority,
+        #[serde(default)]
+        labels: Vec<String>,
+        #[serde(default)]
+        parent: Option<u32>,
+        #[serde(default)]
+        assignee: Option<String>,
+    },
+    DeleteIssue {
+        number: u32,
+    },
+    AddComment {
+        number: u32,
+        body: String,
+    },
+    SetIssueSubscribed {
+        number: u32,
+        subscribed: bool,
+    },
+    SetIssueFavourite {
+        number: u32,
+        favourite: bool,
+    },
+    UpdateProject {
+        name: String,
+        patch: ProjectPatch,
+    },
+    AddProjectUpdate {
+        project: String,
+        body: String,
+        #[serde(default)]
+        via: Option<String>,
+    },
+    AddProjectResource {
+        project: String,
+        label: String,
+        #[serde(default)]
+        url: String,
+    },
+    RemoveProjectResource {
+        project: String,
+        label: String,
+    },
+    CreateProject {
+        name: String,
+        key: String,
+        team: String,
+        #[serde(default)]
+        description: String,
+        #[serde(default)]
+        lead: Option<String>,
+        #[serde(default)]
+        start: Option<i64>,
+        #[serde(default)]
+        target: Option<i64>,
+    },
+    DeleteProject {
+        name: String,
+    },
+    AddLabel {
+        name: String,
+        rgb: (u8, u8, u8),
+        #[serde(default)]
+        description: String,
+        #[serde(default)]
+        group: Option<String>,
+    },
+    UpdateLabel {
+        name: String,
+        patch: LabelPatch,
+    },
+    AddLabelGroup {
+        name: String,
+    },
+    RemoveLabelGroup {
+        name: String,
+    },
+    DeleteLabel {
+        name: String,
+    },
+    CreateView {
+        name: String,
+        view: model::SavedView,
+    },
+    DeleteView {
+        name: String,
+    },
+    RenameView {
+        name: String,
+        new_name: String,
+    },
+    CreateCycle {
+        name: String,
+        start: i64,
+        end: i64,
+    },
+    DeleteCycle {
+        name: String,
+    },
+    SetNotificationRead {
+        id: u32,
+    },
+    MarkNotificationsRead,
+    SetUi {
+        patch: UiPatch,
+    },
+}
+
+/// Applies one command. The window's own state is changed in `ui`, everything
+/// else in `store`.
+pub fn apply(store: &mut Store, ui: &mut UiState, command: Command) {
+    let me = store.me.clone();
+    let today = model::today_days();
+    match command {
+        Command::UpdateIssue {
+            number,
+            mut patch,
+        } => {
+            // A parent that is not there, the issue itself, or one of its own
+            // sub-issues would make a dangling or looping tree.
+            if let Some(Some(parent)) = patch.parent {
+                if parent == number
+                    || store.issue_index(parent).is_none()
+                    || store.under(parent, number)
+                {
+                    patch.parent = None;
+                }
+            }
+            if let Some(i) = store.issue_index(number) {
+                patch.apply(&mut store.issues[i]);
+            }
+        }
+        Command::CreateIssue {
+            title,
+            description,
+            project,
+            team,
+            status,
+            priority,
+            labels,
+            parent,
+            assignee,
+        } => {
+            let number = store.take_number();
+            // A sub-issue needs a parent that is there.
+            let parent = parent.filter(|p| store.issue_index(*p).is_some());
+            store.issues.insert(
+                0,
+                Issue {
+                    number,
+                    title,
+                    description,
+                    status,
+                    priority,
+                    assignee,
+                    labels,
+                    project,
+                    due: None,
+                    estimate: None,
+                    created: today,
+                    updated: today,
+                    comments: Vec::new(),
+                    parent,
+                    cycle: None,
+                    milestone: None,
+                    status_since: today,
+                    team,
+                    creator: me.clone(),
+                    links: Vec::new(),
+                    subscribers: vec![me.clone()],
+                    relations: Vec::new(),
+                },
+            );
+        }
+        Command::DeleteIssue { number } => {
+            store.remove_issue_tree(number);
+            // A starred issue that is gone cannot stay starred.
+            let alive: Vec<u32> = store.issues.iter().map(|i| i.number).collect();
+            store.favourites.retain(|n| alive.contains(n));
+        }
+        Command::AddComment { number, body } => {
+            if let Some(i) = store.issue_index(number) {
+                store.issues[i].comments.push(model::Comment {
+                    author: me.clone(),
+                    body,
+                    day: today,
+                });
+                store.issues[i].updated = today;
+            }
+        }
+        Command::SetIssueSubscribed {
+            number,
+            subscribed,
+        } => {
+            if let Some(i) = store.issue_index(number) {
+                let subs = &mut store.issues[i].subscribers;
+                subs.retain(|s| s != &me);
+                if subscribed {
+                    subs.push(me.clone());
+                }
+            }
+        }
+        Command::SetIssueFavourite { number, favourite } => {
+            store.favourites.retain(|n| *n != number);
+            if favourite && store.issue_index(number).is_some() {
+                store.favourites.push(number);
+            }
+        }
+        Command::UpdateProject { name, patch } => {
+            let rename = patch.name.clone();
+            if let Some(p) = store.projects.iter_mut().find(|p| p.name == name) {
+                patch.apply(p);
+            }
+            if let Some(new_name) = rename {
+                store.rename_project(&name, &new_name);
+            }
+        }
+        Command::AddProjectUpdate { project, body, via } => {
+            if let Some(p) = store.projects.iter_mut().find(|p| p.name == project) {
+                p.updates.push(model::ProjectUpdate {
+                    author: me.clone(),
+                    body,
+                    day: today,
+                    via,
+                });
+            }
+        }
+        Command::AddProjectResource {
+            project,
+            label,
+            url,
+        } => {
+            if let Some(p) = store.projects.iter_mut().find(|p| p.name == project) {
+                let label = label.trim().to_string();
+                if !label.is_empty() && !p.resources.iter().any(|r| r.label == label) {
+                    p.resources.push(model::ProjectResource {
+                        label,
+                        url: url.trim().to_string(),
+                    });
+                }
+            }
+        }
+        Command::RemoveProjectResource { project, label } => {
+            if let Some(p) = store.projects.iter_mut().find(|p| p.name == project) {
+                p.resources.retain(|r| r.label != label);
+            }
+        }
+        Command::CreateProject {
+            name,
+            key,
+            team,
+            description,
+            lead,
+            start,
+            target,
+        } => {
+            if store.add_project(&name, &key, (124, 108, 255)) {
+                if let Some(p) = store.projects.iter_mut().find(|p| p.name == name.trim()) {
+                    p.team = team;
+                    p.description = description;
+                    if lead.is_some() {
+                        p.lead = lead;
+                    }
+                    if start.is_some() {
+                        p.start = start;
+                    }
+                    if target.is_some() {
+                        p.target = target;
+                    }
+                }
+            }
+        }
+        Command::DeleteProject { name } => {
+            let fallback = store
+                .projects
+                .iter()
+                .find(|p| p.name != name)
+                .map(|p| p.name.clone())
+                .unwrap_or_default();
+            store.remove_project(&name, &fallback);
+        }
+        Command::AddLabel {
+            name,
+            rgb,
+            description,
+            group,
+        } => {
+            if store.add_label(&name, rgb) {
+                if let Some(l) = store.labels.iter_mut().find(|l| l.name == name.trim()) {
+                    l.description = description;
+                    l.group = group;
+                }
+            }
+        }
+        Command::UpdateLabel { name, patch } => {
+            patch.apply(store, &name);
+        }
+        Command::AddLabelGroup { name } => {
+            store.add_label_group(&name);
+        }
+        Command::RemoveLabelGroup { name } => {
+            store.remove_label_group(&name);
+        }
+        Command::DeleteLabel { name } => {
+            store.remove_label(&name);
+        }
+        Command::CreateView { name, mut view } => {
+            view.name = name;
+            store.add_view(view);
+        }
+        Command::DeleteView { name } => {
+            store.remove_view(&name);
+        }
+        Command::RenameView { name, new_name } => {
+            let new_name = new_name.trim().to_string();
+            if !new_name.is_empty() && !store.views.iter().any(|v| v.name == new_name) {
+                if let Some(v) = store.views.iter_mut().find(|v| v.name == name) {
+                    v.name = new_name;
+                }
+            }
+        }
+        Command::CreateCycle { name, start, end } => {
+            store.add_cycle(&name, start, end);
+        }
+        Command::DeleteCycle { name } => {
+            store.remove_cycle(&name);
+        }
+        Command::SetNotificationRead { id } => {
+            if let Some(n) = store.notifications.iter_mut().find(|n| n.id == id) {
+                n.read = true;
+            }
+        }
+        Command::MarkNotificationsRead => {
+            for n in store.notifications.iter_mut() {
+                n.read = true;
+            }
+            store.inbox_seen = today;
+        }
+        Command::SetUi { patch } => {
+            if let Some(tabs) = patch.tabs {
+                ui.tabs = tabs;
+            }
+            if let Some(active) = patch.active {
+                ui.active = active;
+            }
+            if let Some(v) = patch.sidebar_open {
+                ui.sidebar_open = v;
+            }
+            if let Some(v) = patch.rail_open {
+                ui.rail_open = v;
+            }
+            if let Some(v) = patch.views_tab {
+                ui.views_tab = v;
+            }
+            if let Some(v) = patch.folded_sub_issues {
+                ui.folded_sub_issues = v;
+            }
+            if let Some(display) = patch.display {
+                ui.display = display;
+            }
+        }
+    }
+}
+
+/// The workspace the app is working in, and the folder it is kept in. A
+/// workspace with no folder is the sample one used for a picture run: nothing
+/// done to it is ever written.
+pub struct Workspace {
+    pub store: Store,
+    pub ui: UiState,
+    dir: Option<PathBuf>,
+}
+
+impl Workspace {
+    /// Opens the workspace kept in `dir`, falling back to the sample one when
+    /// there is no folder, no file, or a file that can no longer be read.
+    pub fn open(dir: Option<PathBuf>) -> Self {
+        // Without a folder the app would throw every edit away, so fall back to
+        // a temporary one: picture mode is the only workspace with no folder.
+        let dir = dir
+            .or_else(model::workspace_dir)
+            .unwrap_or_else(|| std::env::temp_dir().join("Hoopoe Workspace"));
+        let loaded = model::load_from(&dir);
+        // The store the window can actually open: an earlier version's file
+        // has no teams, and a damaged one does not parse at all.
+        let loaded_ok = loaded.as_ref().is_some_and(|s| !s.teams.is_empty());
+        let mut store = match loaded {
+            Some(legacy) if !loaded_ok => {
+                model::archive_legacy_in(&dir, &legacy);
+                Store::seed()
+            }
+            Some(store) => store,
+            None => {
+                model::archive_damaged(&dir);
+                Store::seed()
+            }
+        };
+        normalise(&mut store);
+        let ui = match (loaded_ok, load_ui_from(&dir)) {
+            // The person's own workspace, opening where they left it.
+            (true, Some(ui)) => ui,
+            // Their workspace, saved before the window state was: open it on
+            // its own team rather than on the sample's.
+            (true, None) => UiState::for_store(&store),
+            // The sample workspace replaces what was there, so it opens the
+            // way the sample opens rather than on a tab that no longer exists.
+            (false, _) => seed_ui(&store),
+        };
+        let mut ui = ui;
+        // A window state that names no tab, or an active tab past the end of
+        // the list, would open a blank window with no way back.
+        if ui.tabs.is_empty() {
+            ui.tabs = UiState::for_store(&store).tabs;
+        }
+        ui.active = ui.active.min(ui.tabs.len() - 1);
+        Workspace {
+            store,
+            ui,
+            dir: Some(dir),
+        }
+    }
+
+    /// The sample workspace on its own, so a picture run can draw it without
+    /// reading or writing the person's own issues.
+    pub fn picture() -> Self {
+        let mut store = Store::seed();
+        normalise(&mut store);
+        let ui = seed_ui(&store);
+        Workspace {
+            store,
+            ui,
+            dir: None,
+        }
+    }
+
+    /// The folder this workspace is kept in; none for a picture run.
+    pub fn dir(&self) -> Option<&Path> {
+        self.dir.as_deref()
+    }
+
+    pub fn apply(&mut self, command: Command) {
+        apply(&mut self.store, &mut self.ui, command);
+    }
+
+    /// Writes the workspace and the window state, when there is a folder to
+    /// write them to. A failure is reported, because the mutation it followed
+    /// has not really been kept until it lands.
+    pub fn save(&self) -> std::io::Result<()> {
+        let Some(dir) = self.dir.as_deref() else {
+            return Ok(());
+        };
+        model::save_to(dir, &self.store)?;
+        save_ui_to(dir, &self.ui)
+    }
+
+    pub fn snapshot(&self) -> Snapshot {
+        Snapshot {
+            store: self.store.clone(),
+            ui: self.ui.clone(),
+        }
+    }
+}
+
+/// A workspace written before `status_since` existed has zeros; fall back to
+/// the last change so "time in status" measures something real. Numbering
+/// that fell behind the issues would hand out a number already taken.
+fn normalise(store: &mut Store) {
+    for issue in store.issues.iter_mut() {
+        if issue.status_since == 0 {
+            issue.status_since = issue.updated;
+        }
+    }
+    let highest = store.issues.iter().map(|i| i.number).max().unwrap_or(0);
+    store.next_number = store.next_number.max(highest + 1);
+}
+
+/// The window state the sample workspace ships with, so a first run opens
+/// exactly where the reference capture was taken.
+fn seed_ui(store: &Store) -> UiState {
+    model::seed_ui()
+        .and_then(|v| serde_json::from_value(v).ok())
+        .unwrap_or_else(|| UiState::for_store(store))
+}
+
+fn ui_file(dir: &Path) -> PathBuf {
+    dir.join("ui.json")
+}
+
+pub fn load_ui_from(dir: &Path) -> Option<UiState> {
+    let text = std::fs::read_to_string(ui_file(dir)).ok()?;
+    serde_json::from_str(&text).ok()
+}
+
+pub fn save_ui_to(dir: &Path, ui: &UiState) -> std::io::Result<()> {
+    let text = serde_json::to_string(ui).map_err(std::io::Error::other)?;
+    model::write_atomic(&ui_file(dir), &text)
+}
