@@ -187,6 +187,10 @@ export class Keyboard {
 /** Typing in a field must not fire shortcuts. */
 export function isTyping(target: EventTarget | null): boolean {
   if (!(target instanceof HTMLElement)) return false;
+  // A field that has been taken off the page is not being typed into. The
+  // focus can stay on one after a dialog closes, and it would otherwise
+  // swallow every shortcut until something else took focus.
+  if (!target.isConnected) return false;
   const tag = target.tagName;
   return tag === "INPUT" || tag === "TEXTAREA" || target.isContentEditable;
 }

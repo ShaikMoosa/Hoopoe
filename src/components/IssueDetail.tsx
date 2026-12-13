@@ -1,6 +1,7 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useApp } from "../store";
 import { childProgress } from "../selectors";
+import { isTyping } from "../keyboard";
 import "../styles/issue.css";
 import type { Comment, Issue } from "../backend/types";
 import {
@@ -41,10 +42,17 @@ function daysAgo(day: number): string {
 
 /** Renders the plain-text description: blank lines start a paragraph, and
  *  backticks mark inline code. */
-function Body({ text }: { text: string }) {
+function Body({ text, onEdit }: { text: string; onEdit: () => void }) {
   const paragraphs = text.split(/\n\s*\n/).filter((p) => p.trim().length > 0);
+  if (paragraphs.length === 0) {
+    return (
+      <div className="issue-body empty" onClick={onEdit}>
+        Add description...
+      </div>
+    );
+  }
   return (
-    <div className="issue-body">
+    <div className="issue-body" onClick={onEdit}>
       {paragraphs.map((p, i) => (
         <p key={i}>
           {p.split(/(`[^`]+`)/).map((part, j) =>
@@ -184,12 +192,127 @@ export function IssueDetail({
     .map((n) => store.labels.find((l) => l.name === n))
     .filter((l): l is NonNullable<typeof l> => Boolean(l));
   const assignee = store.members.find((m) => m.name === issue.assignee);
+  const run = useApp((s) => s.run);
+  const setUi = useApp((s) => s.setUi);
+  const [editingTitle, setEditingTitle] = useState(false);
+  const [titleDraft, setTitleDraft] = useState(issue.title);
+  const [editingBody, setEditingBody] = useState(false);
+  const [bodyDraft, setBodyDraft] = useState(issue.description);
+
+  // Opening another issue starts the drafts again.
+  useEffect(() => {
+    setEditingTitle(false);
+    setEditingBody(false);
+    setTitleDraft(issue.title);
+    setBodyDraft(issue.description);
+  }, [issue.number, issue.title, issue.description]);
+
+  const commitTitle = () => {
+    const next = titleDraft.trim();
+    setEditingTitle(false);
+    if (!next || next === issue.title) {
+      setTitleDraft(issue.title);
+      return;
+    }
+    void run({ type: "UpdateIssue", number: issue.number, patch: { title: next } });
+    // the tab and the window title both carry the issue title
+    const key = store.teams.find((t) => t.name === issue.team)?.key ?? "ISS";
+    const tabs = snap.ui.tabs.map((t) =>
+      t.kind === "issue" && t.target === String(issue.number)
+        ? { ...t, title: `${key}-${issue.number} ${next}` }
+        : t,
+    );
+    setUi({ tabs });
+  };
+
+  const commitBody = () => {
+    setEditingBody(false);
+    if (bodyDraft === issue.description) return;
+    void run({ type: "UpdateIssue", number: issue.number, patch: { description: bodyDraft } });
+  };
+
+  // Ctrl Shift I puts the cursor in the description, Shift R renames the issue.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (isTyping(e.target)) return;
+      // the uppercase key is itself proof of Shift, which covers events that
+      // report the letter without the modifier
+      const rename =
+        (e.key === "R" || (e.key.toLowerCase() === "r" && e.shiftKey)) &&
+        !e.ctrlKey &&
+        !e.metaKey &&
+        !e.altKey;
+      const focusBody = e.key.toLowerCase() === "i" && e.shiftKey && (e.ctrlKey || e.metaKey);
+      if (!rename && !focusBody) return;
+      e.preventDefault();
+      if (rename) {
+        setTitleDraft(issue.title);
+        setEditingTitle(true);
+      } else {
+        setBodyDraft(issue.description);
+        setEditingBody(true);
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [issue.title, issue.description]);
 
   return (
     <div className="issue-page">
       <div className="issue-main">
-        <h1 className="issue-title">{issue.title}</h1>
-        <Body text={issue.description} />
+        {editingTitle ? (
+          <input
+            className="issue-title-input"
+            value={titleDraft}
+            autoFocus
+            onChange={(e) => setTitleDraft(e.target.value)}
+            onBlur={commitTitle}
+            onKeyDown={(e) => {
+              if (e.key === "Enter") {
+                e.preventDefault();
+                commitTitle();
+              } else if (e.key === "Escape") {
+                e.preventDefault();
+                setTitleDraft(issue.title);
+                setEditingTitle(false);
+              }
+            }}
+          />
+        ) : (
+          <h1
+            className="issue-title"
+            onClick={() => {
+              setTitleDraft(issue.title);
+              setEditingTitle(true);
+            }}
+          >
+            {issue.title}
+          </h1>
+        )}
+        {editingBody ? (
+          <textarea
+            className="issue-body-input"
+            value={bodyDraft}
+            autoFocus
+            onChange={(e) => setBodyDraft(e.target.value)}
+            onBlur={commitBody}
+            onKeyDown={(e) => {
+              if (e.key === "Escape") {
+                e.preventDefault();
+                setBodyDraft(issue.description);
+                setEditingBody(false);
+              }
+            }}
+          />
+        ) : (
+          <Body
+            text={issue.description}
+            onEdit={() => {
+              setBodyDraft(issue.description);
+              setEditingBody(true);
+            }}
+          />
+        )}
 
         <section className="sub-issues">
           <div className="sub-head">
