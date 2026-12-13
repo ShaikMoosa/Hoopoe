@@ -194,6 +194,8 @@ export interface DisplayOptions {
   properties: string[];
   /** Group keys the person has folded away in this view. */
   collapsed: string[];
+  /** Column keys the person hid from the board's column menus. */
+  hidden: string[];
 }
 
 export interface UiState {
