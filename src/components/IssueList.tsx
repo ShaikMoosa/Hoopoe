@@ -1,4 +1,4 @@
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
 import { displayFor, useApp } from "../store";
 import { childProgress, groupIssues, issuesForSavedView, issuesForView } from "../selectors";
 import { Board } from "./Board";
@@ -93,6 +93,9 @@ function Row({
   teamKey,
   onOpen,
   options,
+  canFold,
+  folded,
+  onToggleFold,
 }: {
   issue: Issue;
   depth: number;
@@ -100,6 +103,9 @@ function Row({
   teamKey: string;
   onOpen: (issue: Issue) => void;
   options: DisplayOptions;
+  canFold: boolean;
+  folded: boolean;
+  onToggleFold: (n: number) => void;
 }) {
   const snap = useApp((s) => s.snap)!;
   const { store } = snap;
@@ -133,6 +139,22 @@ function Row({
         >
           <path d="M0.5 0.5L11.5 7.5" stroke="#282828" strokeWidth="1" fill="none" />
         </svg>
+      ) : null}
+      {canFold ? (
+        <button
+          className="row-fold"
+          title={folded ? "Expand sub-issues" : "Fold sub-issues"}
+          onClick={(e) => {
+            e.stopPropagation();
+            onToggleFold(issue.number);
+          }}
+        >
+          {folded ? (
+            <IconChevronRight size={11} color="#8a8f98" />
+          ) : (
+            <IconChevronDown size={11} color="#8a8f98" />
+          )}
+        </button>
       ) : null}
       {show("Priority") ? (
         <span className="row-priority">
@@ -236,6 +258,19 @@ export function IssueList({
   const issues = project ? scoped.filter((i) => i.project === project) : scoped;
   const groups = groupIssues(issues, { all: store.issues, options, team });
   const teamKey = store.teams.find((t) => t.name === team)?.key ?? "ISS";
+  // Parents fold their run away; the fold lasts while the list is open.
+  const [folded, setFolded] = useState<number[]>([]);
+  const toggleFold = (n: number) =>
+    setFolded((current) => (current.includes(n) ? current.filter((x) => x !== n) : [...current, n]));
+  const hiddenUnderFold = (rows: { issue: Issue }[], index: number) => {
+    let parent = rows[index].issue.parent;
+    while (parent !== null) {
+      if (folded.includes(parent)) return true;
+      const row = rows.find((r) => r.issue.number === parent);
+      parent = row ? row.issue.parent : null;
+    }
+    return false;
+  };
 
   return (
     <>
@@ -298,31 +333,41 @@ export function IssueList({
                         <span className="group-name">{sub.label}</span>
                         <span className="group-count">{sub.count}</span>
                       </div>
-                      {sub.rows.map((row) => (
-                        <Row
-                          key={`${group.key}-${sub.key}-${row.issue.number}-${row.depth}`}
-                          issue={row.issue}
-                          depth={row.depth}
-                          ancestor={row.ancestor}
-                          teamKey={teamKey}
-                          onOpen={onOpenIssue}
-                          options={options}
-                        />
-                      ))}
+                      {sub.rows.map((row, index) =>
+                        hiddenUnderFold(sub.rows, index) ? null : (
+                          <Row
+                            key={`${group.key}-${sub.key}-${row.issue.number}-${row.depth}`}
+                            issue={row.issue}
+                            depth={row.depth}
+                            ancestor={row.ancestor}
+                            teamKey={teamKey}
+                            onOpen={onOpenIssue}
+                            options={options}
+                            canFold={sub.rows.some((r) => r.issue.parent === row.issue.number)}
+                            folded={folded.includes(row.issue.number)}
+                            onToggleFold={toggleFold}
+                          />
+                        ),
+                      )}
                     </div>
                   ))
                 ) : (
-                  group.rows.map((row) => (
-                    <Row
-                      key={`${group.key}-${row.issue.number}-${row.depth}`}
-                      issue={row.issue}
-                      depth={row.depth}
-                      ancestor={row.ancestor}
-                      teamKey={teamKey}
-                      onOpen={onOpenIssue}
-                      options={options}
-                    />
-                  ))
+                  group.rows.map((row, index) =>
+                    hiddenUnderFold(group.rows, index) ? null : (
+                      <Row
+                        key={`${group.key}-${row.issue.number}-${row.depth}`}
+                        issue={row.issue}
+                        depth={row.depth}
+                        ancestor={row.ancestor}
+                        teamKey={teamKey}
+                        onOpen={onOpenIssue}
+                        options={options}
+                        canFold={group.rows.some((r) => r.issue.parent === row.issue.number)}
+                        folded={folded.includes(row.issue.number)}
+                        onToggleFold={toggleFold}
+                      />
+                    ),
+                  )
                 )}
               </section>
             );
