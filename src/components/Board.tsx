@@ -1,6 +1,14 @@
 import { useMemo, useRef, useState } from "react";
 import { useApp } from "../store";
-import { BOARD_STATUS_ORDER, STATUS_LABEL, STATUS_ORDER, bucketOf, groupIssues } from "../selectors";
+import {
+  BOARD_STATUS_ORDER,
+  STATUS_LABEL,
+  STATUS_ORDER,
+  STATUS_TYPE,
+  STATUS_TYPE_REP,
+  bucketOf,
+  groupIssues,
+} from "../selectors";
 import "../styles/board.css";
 import type { DisplayOptions, Issue, Priority, Status } from "../backend/types";
 import {
@@ -149,7 +157,8 @@ export function Board({
   const [menuFor, setMenuFor] = useState<string | null>(null);
   /** The card being dragged, and the column it came from. */
   const drag = useRef<{ number: number; from: string } | null>(null);
-  const dragged = useRef(false);
+  const dragAt = useRef(0);
+  const [draggingId, setDraggingId] = useState<number | null>(null);
   const [dropKey, setDropKey] = useState<string | null>(null);
 
   /** What dropping a card into a column changes, given the board's grouping. */
@@ -162,15 +171,10 @@ export function Board({
       case "Status":
         return group.status && group.status !== issue.status ? { status: group.status } : null;
       case "Status type": {
-        const representative: Record<string, Status> = {
-          Backlog: "Backlog",
-          Unstarted: "Todo",
-          Started: "InProgress",
-          Completed: "Done",
-          Canceled: "Canceled",
-        };
-        const next = representative[group.key];
-        return next && next !== issue.status ? { status: next } : null;
+        // Dropping a card back into its own type changes nothing.
+        if (STATUS_TYPE[issue.status] === group.key) return null;
+        const next = STATUS_TYPE_REP[group.key];
+        return next ? { status: next } : null;
       }
       case "Priority":
         return group.key !== issue.priority ? { priority: group.key as Priority } : null;
@@ -181,9 +185,13 @@ export function Board({
       case "Project":
         return group.key !== issue.project ? { project: group.key } : null;
       case "Label": {
-        const labels = issue.labels.filter((l) => l !== from);
-        if (group.key !== "No label" && !labels.includes(group.key)) labels.push(group.key);
-        return { labels };
+        // Dropping on a label the issue already carries changes nothing.
+        if (group.key !== "No label" && issue.labels.includes(group.key)) return null;
+        if (group.key === "No label") {
+          if (!from || !issue.labels.includes(from)) return null;
+          return { labels: issue.labels.filter((l) => l !== from) };
+        }
+        return { labels: [...issue.labels.filter((l) => l !== from), group.key] };
       }
       default:
         return null;
@@ -211,28 +219,27 @@ export function Board({
     const patch = dropPatch(issue, group, from);
     if (patch) void run({ type: "UpdateIssue", number: issue.number, patch });
   };
-  // A click after a drag is the drag's, not the card's.
+  // A click just after a drag is the drag's, not the card's. The window is
+  // timed, so a lost dragend cannot swallow a later click.
   const openUnlessDragged = (issue: Issue) => {
-    if (dragged.current) return;
+    if (Date.now() - dragAt.current < 400) return;
     onOpenIssue(issue);
   };
   const startDrag = (issue: Issue, from: string) => {
-    dragged.current = true;
+    dragAt.current = Date.now();
     drag.current = { number: issue.number, from };
+    setDraggingId(issue.number);
   };
   const endDrag = () => {
     drag.current = null;
-    window.setTimeout(() => {
-      dragged.current = false;
-    }, 0);
+    setDraggingId(null);
   };
-  /** A hidden column in the panel comes back: hand-hidden, or empty. */
+  /** A hidden column in the panel comes back: hand-hidden, empty, or both. */
   const reveal = (key: string) => {
-    if ((options.hidden ?? []).includes(key)) {
-      onChange?.({ ...options, hidden: (options.hidden ?? []).filter((k) => k !== key) });
-    } else if (!options.showEmptyColumns) {
-      onChange?.({ ...options, showEmptyColumns: true });
-    }
+    const hidden = (options.hidden ?? []).filter((k) => k !== key);
+    const emptyStatus = byStatus && !shown.has(key as Status);
+    const showEmpty = options.showEmptyColumns || (emptyStatus && !options.showEmptyColumns);
+    onChange?.({ ...options, hidden, showEmptyColumns: showEmpty });
   };
   const teamKeyOf = (issue: Issue) =>
     store.teams.find((t) => t.name === issue.team)?.key ?? "ISS";
@@ -273,7 +280,7 @@ export function Board({
   // What the hidden-columns panel lists: the statuses that have no column when
   // the board groups by status, plus whatever the person hid by hand.
   const hiddenPanel: { key: string; label: string; status: Status | null }[] = byStatus
-    ? STATUS_ORDER.filter(
+    ? BOARD_STATUS_ORDER.filter(
         (s) => (!shown.has(s) && !options.showEmptyColumns) || (options.hidden ?? []).includes(s),
       ).map((s) => ({ key: s, label: STATUS_LABEL[s], status: s as Status }))
     : (options.hidden ?? []).map((k) => ({ key: k, label: k, status: null }));
@@ -335,6 +342,26 @@ export function Board({
     </header>
   );
 
+  const hiddenPanelJsx =
+    hiddenPanel.length > 0 ? (
+      <aside className="hidden-columns">
+        <div className="hidden-head">
+          <span>Hidden columns</span>
+        </div>
+        {hiddenPanel.map((h) => (
+          <button
+            className="hidden-row"
+            key={h.key}
+            title={`Show ${h.label}`}
+            onClick={() => reveal(h.key)}
+          >
+            {h.status ? <StatusIcon status={h.status} /> : null}
+            <span>{h.label}</span>
+          </button>
+        ))}
+      </aside>
+    ) : null;
+
   if (lanes) {
     return (
       <div className="board is-lanes">
@@ -370,7 +397,7 @@ export function Board({
                         teamKey={teamKeyOf(issue)}
                         options={options}
                         columnKey={group.key}
-                        dragging={drag.current?.number === issue.number}
+                        dragging={draggingId === issue.number}
                         onOpen={openUnlessDragged}
                         onOpenParent={onOpenIssue}
                         onDragStart={startDrag}
@@ -382,6 +409,7 @@ export function Board({
             </div>
           </section>
         ))}
+        {hiddenPanelJsx}
       </div>
     );
   }
@@ -404,7 +432,7 @@ export function Board({
               teamKey={teamKeyOf(issue)}
               options={options}
               columnKey={group.key}
-              dragging={drag.current?.number === issue.number}
+              dragging={draggingId === issue.number}
               onOpen={openUnlessDragged}
               onOpenParent={onOpenIssue}
               onDragStart={startDrag}
@@ -421,24 +449,7 @@ export function Board({
         </section>
       ))}
 
-      {hiddenPanel.length > 0 ? (
-        <aside className="hidden-columns">
-          <div className="hidden-head">
-            <span>Hidden columns</span>
-          </div>
-          {hiddenPanel.map((h) => (
-            <button
-              className="hidden-row"
-              key={h.key}
-              title={`Show ${h.label}`}
-              onClick={() => reveal(h.key)}
-            >
-              {h.status ? <StatusIcon status={h.status} /> : null}
-              <span>{h.label}</span>
-            </button>
-          ))}
-        </aside>
-      ) : null}
+      {hiddenPanelJsx}
     </div>
   );
 }

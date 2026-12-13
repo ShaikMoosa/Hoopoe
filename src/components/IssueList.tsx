@@ -14,7 +14,7 @@ import {
 import { Board } from "./Board";
 import { GroupIcon } from "./GroupIcon";
 import { DisplayOptionsPopover } from "./DisplayOptions";
-import { isTyping } from "../keyboard";
+import { isOverlayOpen, isTyping } from "../keyboard";
 import type { DisplayOptions, Issue, Priority, SavedView, Status } from "../backend/types";
 import {
   Avatar,
@@ -140,29 +140,19 @@ function memoryFor(key: string) {
 function BulkMenu({
   label,
   options,
+  open,
+  onToggle,
   onPick,
 }: {
   label: string;
   options: { label: string; value: string }[];
+  open: boolean;
+  onToggle: () => void;
   onPick: (value: string) => void;
 }) {
-  const [open, setOpen] = useState(false);
-  useEffect(() => {
-    if (!open) return;
-    const onDown = (e: MouseEvent) => {
-      const target = e.target as HTMLElement | null;
-      if (target?.closest("[data-bulk-menu]")) return;
-      setOpen(false);
-    };
-    window.addEventListener("mousedown", onDown);
-    return () => window.removeEventListener("mousedown", onDown);
-  }, [open]);
   return (
     <span className="bulk-menu-wrap" data-bulk-menu>
-      <button
-        className={`bulk-btn${open ? " on" : ""}`}
-        onClick={() => setOpen((v) => !v)}
-      >
+      <button className={`bulk-btn${open ? " on" : ""}`} onClick={onToggle}>
         {label}
         <IconChevronDown size={11} color="#8a8f98" />
       </button>
@@ -173,10 +163,7 @@ function BulkMenu({
               className="bulk-item"
               key={option.value}
               role="menuitem"
-              onClick={() => {
-                setOpen(false);
-                onPick(option.value);
-              }}
+              onClick={() => onPick(option.value)}
             >
               {option.label}
             </button>
@@ -419,11 +406,12 @@ export function IssueList({
   const [gearOpen, setGearOpen] = useState(false);
   const [viewName, setViewName] = useState(savedView?.name ?? "");
   /** The row the keyboard is on, and the rows picked with Ctrl and Shift. */
-  const [cursor, setCursor] = useState<number | null>(null);
+  const [cursor, setCursor] = useState<string | null>(null);
+  const [openBulk, setOpenBulk] = useState<string | null>(null);
   const [selected, setSelected] = useState<number[]>(() => memoryFor(key).selected);
   const [anchor, setAnchor] = useState<number | null>(() => memoryFor(key).anchor);
   const listRef = useRef<HTMLDivElement | null>(null);
-  const rowRefs = useRef(new Map<number, HTMLDivElement>());
+  const rowRefs = useRef(new Map<string, HTMLDivElement>());
 
   useEffect(() => {
     const memory = memoryFor(key);
@@ -436,8 +424,9 @@ export function IssueList({
 
   // The picked set outlives leaving the list for an issue, as the folds do.
   const pick = (next: number[]) => {
-    memoryFor(key).selected = next;
-    setSelected(next);
+    const unique = Array.from(new Set(next));
+    memoryFor(key).selected = unique;
+    setSelected(unique);
   };
   const pickAnchor = (next: number | null) => {
     memoryFor(key).anchor = next;
@@ -461,15 +450,28 @@ export function IssueList({
   };
 
   // Every row on screen, in the order the eye reads them: what the cursor
-  // steps through and what Shift-click ranges over.
+  // steps through and what Shift-click ranges over. Each row has the key the
+  // render uses, so one copy of an issue can carry the cursor on its own.
   const flat = useMemo(() => {
-    const out: Issue[] = [];
+    const out: { key: string; issue: Issue }[] = [];
     for (const group of groups) {
       if (options.collapsed.includes(group.key)) continue;
-      const strips = group.subGroups.length > 0 ? group.subGroups.map((sub) => sub.rows) : [group.rows];
-      for (const rows of strips) {
-        rows.forEach((row, index) => {
-          if (!hiddenUnderFold(rows, index)) out.push(row.issue);
+      if (group.subGroups.length > 0) {
+        for (const sub of group.subGroups) {
+          sub.rows.forEach((row, index) => {
+            if (!hiddenUnderFold(sub.rows, index)) {
+              out.push({
+                key: `${group.key}-${sub.key}-${row.issue.number}-${row.depth}`,
+                issue: row.issue,
+              });
+            }
+          });
+        }
+      } else {
+        group.rows.forEach((row, index) => {
+          if (!hiddenUnderFold(group.rows, index)) {
+            out.push({ key: `${group.key}-${row.issue.number}-${row.depth}`, issue: row.issue });
+          }
         });
       }
     }
@@ -482,11 +484,35 @@ export function IssueList({
     rowRefs.current.get(cursor)?.scrollIntoView({ block: "nearest" });
   }, [cursor]);
 
+  // One bulk menu at a time; Escape and a click outside close it.
+  useEffect(() => {
+    if (!openBulk) return;
+    const onDown = (e: MouseEvent) => {
+      const target = e.target as HTMLElement | null;
+      if (target?.closest("[data-bulk-menu]")) return;
+      setOpenBulk(null);
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        e.preventDefault();
+        setOpenBulk(null);
+      }
+    };
+    window.addEventListener("mousedown", onDown);
+    window.addEventListener("keydown", onKey, true);
+    return () => {
+      window.removeEventListener("mousedown", onDown);
+      window.removeEventListener("keydown", onKey, true);
+    };
+  }, [openBulk]);
+
   // Arrow keys and J/K walk the list; Enter opens the row under the cursor.
   useEffect(() => {
     if (options.layout === "board") return;
     const onKey = (e: KeyboardEvent) => {
       if (e.defaultPrevented || isTyping(e.target)) return;
+      // A dialog or menu owns the keyboard while it is up.
+      if (openBulk || isOverlayOpen()) return;
       if (e.ctrlKey || e.metaKey || e.altKey) return;
       const step = (delta: number) => {
         if (flat.length === 0) return;
@@ -495,14 +521,14 @@ export function IssueList({
         // clicked, so Enter opens the row instead of pressing that control.
         const active = document.activeElement;
         if (active instanceof HTMLElement && active !== document.body) active.blur();
-        const at = cursor === null ? -1 : flat.findIndex((i) => i.number === cursor);
+        const at = cursor === null ? -1 : flat.findIndex((r) => r.key === cursor);
         const next =
           at < 0
             ? delta > 0
               ? 0
               : flat.length - 1
             : Math.max(0, Math.min(flat.length - 1, at + delta));
-        setCursor(flat[next].number);
+        setCursor(flat[next].key);
       };
       if (e.key === "ArrowDown" || e.key === "j") return step(1);
       if (e.key === "ArrowUp" || e.key === "k") return step(-1);
@@ -510,16 +536,16 @@ export function IssueList({
         const target = e.target as HTMLElement | null;
         // Enter on a button is that button's, not the list's.
         if (target?.closest("button, a, input, textarea, select")) return;
-        const issue = cursor === null ? null : flat.find((i) => i.number === cursor);
-        if (issue) {
+        const row = cursor === null ? null : flat.find((r) => r.key === cursor);
+        if (row) {
           e.preventDefault();
-          onOpenIssue(issue);
+          onOpenIssue(row.issue);
         }
       }
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [flat, cursor, onOpenIssue, options.layout]);
+  }, [flat, cursor, onOpenIssue, options.layout, openBulk]);
 
   const onRowClick = (issue: Issue, e: React.MouseEvent) => {
     if (e.ctrlKey || e.metaKey) {
@@ -532,19 +558,23 @@ export function IssueList({
       pickAnchor(issue.number);
       return;
     }
-    if (e.shiftKey && anchor !== null) {
+    if (e.shiftKey) {
       e.preventDefault();
-      const from = flat.findIndex((i) => i.number === anchor);
-      const to = flat.findIndex((i) => i.number === issue.number);
+      if (anchor === null) {
+        pick([issue.number]);
+        pickAnchor(issue.number);
+        return;
+      }
+      const from = flat.findIndex((r) => r.issue.number === anchor);
+      const to = flat.findIndex((r) => r.issue.number === issue.number);
       if (from >= 0 && to >= 0) {
         const [lo, hi] = from < to ? [from, to] : [to, from];
-        pick(flat.slice(lo, hi + 1).map((i) => i.number));
+        pick(flat.slice(lo, hi + 1).map((r) => r.issue.number));
       }
       return;
     }
     // A plain click opens the issue and leaves the picked set alone.
     pickAnchor(issue.number);
-    setCursor(issue.number);
     onOpenIssue(issue);
   };
 
@@ -685,7 +715,12 @@ export function IssueList({
               key={menu.label}
               label={menu.label}
               options={menu.options}
-              onPick={menu.apply}
+              open={openBulk === menu.label}
+              onToggle={() => setOpenBulk((v) => (v === menu.label ? null : menu.label))}
+              onPick={(value) => {
+                setOpenBulk(null);
+                menu.apply(value);
+              }}
             />
           ))}
           <button className="bulk-clear" title="Clear selection" onClick={() => pick([])}>
@@ -762,10 +797,11 @@ export function IssueList({
                             depth={row.depth}
                             ancestor={row.ancestor}
                             selected={selected.includes(row.issue.number)}
-                            cursor={cursor === row.issue.number}
+                            cursor={cursor === `${group.key}-${sub.key}-${row.issue.number}-${row.depth}`}
                             innerRef={(el) => {
-                              if (el) rowRefs.current.set(row.issue.number, el);
-                              else rowRefs.current.delete(row.issue.number);
+                              const id = `${group.key}-${sub.key}-${row.issue.number}-${row.depth}`;
+                              if (el) rowRefs.current.set(id, el);
+                              else rowRefs.current.delete(id);
                             }}
                             onClick={(e) => onRowClick(row.issue, e)}
                             options={options}
@@ -786,10 +822,11 @@ export function IssueList({
                         depth={row.depth}
                         ancestor={row.ancestor}
                         selected={selected.includes(row.issue.number)}
-                        cursor={cursor === row.issue.number}
+                        cursor={cursor === `${group.key}-${row.issue.number}-${row.depth}`}
                         innerRef={(el) => {
-                          if (el) rowRefs.current.set(row.issue.number, el);
-                          else rowRefs.current.delete(row.issue.number);
+                          const id = `${group.key}-${row.issue.number}-${row.depth}`;
+                          if (el) rowRefs.current.set(id, el);
+                          else rowRefs.current.delete(id);
                         }}
                         onClick={(e) => onRowClick(row.issue, e)}
                         options={options}

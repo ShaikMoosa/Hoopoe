@@ -887,3 +887,22 @@ fn update_issues_can_add_a_label_without_losing_the_others() {
         1
     );
 }
+
+#[test]
+fn a_bulk_parent_is_judged_for_each_issue_separately() {
+    let mut w = ws();
+    // 1 is the parent of 2, so 2 refuses 1 as its parent while 4 accepts it.
+    run(
+        &mut w,
+        json!({ "type": "UpdateIssues", "numbers": [2, 4], "patch": { "parent": 1 } }),
+    );
+    assert_eq!(issue(&w, 2).parent, Some(1), "2 keeps its parent: 1 is already its parent");
+    assert_eq!(issue(&w, 4).parent, Some(1), "4 takes the parent 1");
+    // and a parent that would loop for one issue is still taken by the other
+    run(
+        &mut w,
+        json!({ "type": "UpdateIssues", "numbers": [1, 5], "patch": { "parent": 2 } }),
+    );
+    assert_eq!(issue(&w, 1).parent, None, "1 cannot sit under its own sub-issue");
+    assert_eq!(issue(&w, 5).parent, Some(2), "5 takes it");
+}

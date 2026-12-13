@@ -42,6 +42,15 @@ export const STATUS_TYPE: Record<Status, string> = {
   Duplicate: "Canceled",
 };
 
+/** The status a "status type" column stands for when a card lands in it. */
+export const STATUS_TYPE_REP: Record<string, Status> = {
+  Backlog: "Backlog",
+  Unstarted: "Todo",
+  Started: "InProgress",
+  Completed: "Done",
+  Canceled: "Canceled",
+};
+
 export const PRIORITY_ORDER: Priority[] = ["Urgent", "High", "Medium", "Low", "None"];
 
 export const PRIORITY_LABEL: Record<Priority, string> = {

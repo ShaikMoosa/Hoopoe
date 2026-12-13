@@ -256,7 +256,6 @@
 
 /* The hidden-columns panel rows bring their column back. */
 .hidden-row {
-  padding: 0 8px;
   border-radius: 6px;
   text-align: left;
 }

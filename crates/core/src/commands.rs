@@ -471,14 +471,17 @@ pub fn apply(store: &mut Store, ui: &mut UiState, command: Command) {
         }
         Command::UpdateIssues {
             numbers,
-            mut patch,
+            patch,
             labels_add,
         } => {
-            // One change over a picked set, so it is one save.
+            // One change over a picked set, so it is one save. Each issue
+            // guards its own parent against the patch it is given, so one
+            // issue refusing a parent cannot take it from the others.
             for number in numbers {
-                patch.guard_parent(store, number);
+                let mut own = patch.clone();
+                own.guard_parent(store, number);
                 if let Some(i) = store.issue_index(number) {
-                    patch.apply(&mut store.issues[i]);
+                    own.apply(&mut store.issues[i]);
                     for label in &labels_add {
                         if !store.issues[i].labels.contains(label) {
                             store.issues[i].labels.push(label.clone());

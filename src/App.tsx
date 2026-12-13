@@ -18,8 +18,9 @@ import {
   ViewPicker,
 } from "./components/Picker";
 import { HelpMenu } from "./components/HelpMenu";
-import { Keyboard, isTyping } from "./keyboard";
+import { Keyboard, isTyping, setOverlayOpen } from "./keyboard";
 import {
+  STATUS_TYPE_REP,
   branchName,
   handleOf,
   issueKey,
@@ -112,6 +113,15 @@ export function App() {
       help: helpOpen,
       picker: picker !== null,
     };
+    setOverlayOpen(
+      quickCreate !== null ||
+        composer.open ||
+        displayOpen ||
+        commandOpen ||
+        shortcutsOpen ||
+        helpOpen ||
+        picker !== null,
+    );
   });
 
   /** Closes the topmost thing that is open; false when nothing was open. */
@@ -452,10 +462,14 @@ export function App() {
           : group === "Project"
             ? { project: value }
             : group === "Label"
-              ? { labels: [value] }
-            : group === "Status"
-              ? { status: value as Status }
-              : null;
+              ? value === "No label"
+                ? null
+                : { labels: [value] }
+              : group === "Status"
+                ? { status: value as Status }
+                : group === "Status type" && STATUS_TYPE_REP[value]
+                  ? { status: STATUS_TYPE_REP[value] }
+                  : null;
     setComposer({ open: true, fullscreen: false, preset });
   };
 
