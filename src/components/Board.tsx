@@ -121,6 +121,7 @@ export function Board({
       key: s,
       label: STATUS_LABEL[s],
       status: s as Status | null,
+      kind: "status" as const,
       rows: [],
       issues: [] as Issue[],
       count: 0,

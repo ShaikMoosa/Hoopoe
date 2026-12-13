@@ -3,7 +3,7 @@ import { displayFor, useApp } from "../store";
 import { childProgress, groupIssues, issuesForSavedView, issuesForView } from "../selectors";
 import { Board } from "./Board";
 import { DisplayOptionsPopover } from "./DisplayOptions";
-import type { DisplayOptions, Issue, SavedView } from "../backend/types";
+import type { DisplayOptions, Issue, Priority, SavedView, Status } from "../backend/types";
 import {
   Avatar,
   IconChevronDown,
@@ -13,6 +13,7 @@ import {
   IconPerson,
   IconPlus,
   IconSliders,
+  IconTag,
   PriorityIcon,
   ProgressRing,
   StatusIcon,
@@ -83,6 +84,47 @@ function LabelChip({ name, rgb }: { name: string; rgb: [number, number, number] 
       {name}
     </span>
   );
+}
+
+/** The icon a group strip carries, by what the list is grouped by. */
+function GroupIcon({
+  kind,
+  groupKey,
+  status,
+}: {
+  kind: string;
+  groupKey: string;
+  status: Status | null;
+}) {
+  const snap = useApp((s) => s.snap)!;
+  const { store } = snap;
+  switch (kind) {
+    case "status":
+    case "statusType":
+      return status ? <StatusIcon status={status} /> : null;
+    case "priority":
+      return <PriorityIcon priority={groupKey as Priority} />;
+    case "assignee": {
+      const member = store.members.find((m) => m.name === groupKey);
+      return member ? (
+        <Avatar initials={member.initials} rgb={member.rgb} size={16} />
+      ) : (
+        <IconPerson size={16} color="#6b6b6b" />
+      );
+    }
+    case "project":
+      return <IconCube size={15} color="#8a8f98" />;
+    case "label": {
+      const label = store.labels.find((l) => l.name === groupKey);
+      return label ? (
+        <i className="chip-dot" style={{ background: `rgb(${label.rgb.join(",")})` }} />
+      ) : (
+        <IconTag size={15} color="#6b6b6b" />
+      );
+    }
+    default:
+      return <IconPerson size={16} color="#6b6b6b" />;
+  }
 }
 
 function Row({
@@ -271,7 +313,7 @@ export function IssueList({
                     ) : (
                       <IconChevronDown size={13} color="#8a8f98" />
                     )}
-                    {group.status ? <StatusIcon status={group.status} /> : null}
+                    <GroupIcon kind={group.kind} groupKey={group.key} status={group.status} />
                     <span className="group-name">{group.label}</span>
                     <span className="group-count">{group.count}</span>
                     <button className="group-add">
@@ -283,7 +325,7 @@ export function IssueList({
                   group.subGroups.map((sub) => (
                     <div className="sub-group" key={`${group.key}-${sub.key}`}>
                       <div className="group-head is-sub">
-                        {sub.status ? <StatusIcon status={sub.status} /> : null}
+                        <GroupIcon kind={sub.kind} groupKey={sub.key} status={sub.status} />
                         <span className="group-name">{sub.label}</span>
                         <span className="group-count">{sub.count}</span>
                       </div>
