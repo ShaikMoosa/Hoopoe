@@ -13,7 +13,7 @@ import {
   IconCube,
   IconDisplay,
   IconFilter,
-  IconHash,
+  IconTarget,
   IconMore,
   IconPerson,
   IconPlus,
@@ -26,6 +26,30 @@ import {
 } from "./Icons";
 import { IssueList } from "./IssueList";
 import { DisplayOptionsPopover } from "./DisplayOptions";
+
+const PROJECT_STATUS_ICON: Record<ProjectStatus, Status> = {
+  Backlog: "Backlog",
+  Planned: "Todo",
+  InProgress: "InProgress",
+  Completed: "Done",
+  Canceled: "Canceled",
+};
+
+const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+
+function formatDay(day: number): string {
+  const d = new Date(day * 86400000);
+  return `${MONTHS[d.getUTCMonth()]} ${d.getUTCDate()}`;
+}
+
+function datesText(project: Project): string {
+  if (project.start !== null && project.target !== null) {
+    return `${formatDay(project.start)} → ${formatDay(project.target)}`;
+  }
+  if (project.target !== null) return formatDay(project.target);
+  if (project.start !== null) return `${formatDay(project.start)} →`;
+  return "Target date";
+}
 
 function RailCard({
   title,
@@ -57,25 +81,43 @@ function PropRow({ label, children }: { label: string; children: React.ReactNode
   );
 }
 
-export function ProjectRail({ project }: { project: Project }) {
+export function ProjectRail({
+  project,
+  onSeeAll,
+}: {
+  project: Project;
+  onSeeAll: () => void;
+}) {
   const snap = useApp((s) => s.snap)!;
   const { store } = snap;
+  const [by, setBy] = useState<"assignees" | "labels">("assignees");
   const issues = store.issues.filter((i) => i.project === project.name);
   const done = issues.filter((i) => i.status === "Done").length;
-  const byAssignee = useMemo(() => {
+  const lead = store.members.find((m) => m.name === project.lead);
+  const members = project.members
+    .map((n) => store.members.find((m) => m.name === n))
+    .filter((m): m is NonNullable<typeof m> => Boolean(m));
+  const milestones = store.milestones.filter((m) => m.project === project.name);
+
+  const breakdown = useMemo(() => {
     const counts = new Map<string, number>();
     for (const i of issues) {
-      const k = i.assignee ?? "No assignee";
-      counts.set(k, (counts.get(k) ?? 0) + 1);
+      const keys = by === "assignees" ? [i.assignee ?? "No assignee"] : i.labels.length ? i.labels : ["No label"];
+      for (const k of keys) counts.set(k, (counts.get(k) ?? 0) + 1);
     }
     return [...counts.entries()].sort((a, b) => b[1] - a[1]);
-  }, [issues]);
+  }, [issues, by]);
+
+  const fmt = (day: number | null) =>
+    day === null ? "—" : new Date(day * 86400000).toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" });
+
+  if (!snap.ui.railOpen) return null;
 
   return (
     <aside className="project-rail">
       <RailCard title="Properties" action={<IconPlus size={13} color="#8a8f98" />}>
         <PropRow label="Status">
-          <StatusIcon status="Backlog" size={14} />
+          <StatusIcon status={PROJECT_STATUS_ICON[project.status]} size={14} />
           {project.status}
         </PropRow>
         <PropRow label="Priority">
@@ -83,35 +125,53 @@ export function ProjectRail({ project }: { project: Project }) {
           {project.priority}
         </PropRow>
         <PropRow label="Lead">
-          <IconPerson size={14} color="#6b6b6b" />
-          <span className="dim">{project.lead ?? "Add lead"}</span>
+          {lead ? <Avatar initials={lead.initials} rgb={lead.rgb} size={14} /> : <IconPerson size={14} color="#6b6b6b" />}
+          <span className={lead ? "" : "dim"}>{lead ? lead.name : "Add lead"}</span>
         </PropRow>
         <PropRow label="Members">
-          <IconPerson size={14} color="#6b6b6b" />
-          <span className="dim">{project.members.length ? `${project.members.length} members` : "Add members"}</span>
+          {members.length ? (
+            <span className="chip-avatars">
+              {members.slice(0, 3).map((m) => (
+                <Avatar key={m.name} initials={m.initials} rgb={m.rgb} size={14} />
+              ))}
+            </span>
+          ) : (
+            <IconPerson size={14} color="#6b6b6b" />
+          )}
+          <span className={members.length ? "" : "dim"}>
+            {members.length ? `${members.length}` : "Add members"}
+          </span>
         </PropRow>
         <PropRow label="Dates">
           <IconCalendar size={14} color="#8a8f98" />
-          <span className="dim">Start</span>
+          <span className={project.start === null ? "dim" : ""}>{fmt(project.start)}</span>
           <IconArrowRight size={12} color="#6b6b6b" />
           <IconCalendar size={14} color="#8a8f98" />
-          <span className="dim">Target</span>
-        </PropRow>
-        <PropRow label="Slack">
-          <IconHash size={14} color="#6b6b6b" />
-          <span className="dim">Slack channel</span>
+          <span className={project.target === null ? "dim" : ""}>{fmt(project.target)}</span>
         </PropRow>
         <PropRow label="Labels">
           <IconTag size={14} color="#6b6b6b" />
-          <span className="dim">Add label</span>
+          <span className="dim">No labels</span>
         </PropRow>
       </RailCard>
 
       <RailCard title="Milestones" action={<IconPlus size={13} color="#8a8f98" />}>
-        <p className="rail-note">
-          Add milestones to organize work within your project and break it into more granular
-          stages. <span className="link">Learn more</span>
-        </p>
+        {milestones.length ? (
+          <div className="progress-list">
+            {milestones.map((m) => (
+              <div className="progress-row" key={m.name}>
+                <IconTarget size={14} color="#8a8f98" />
+                <span>{m.name}</span>
+                <span className="count">{fmt(m.target)}</span>
+              </div>
+            ))}
+          </div>
+        ) : (
+          <p className="rail-note">
+            Add milestones to organize work within your project and break it into more granular
+            stages.
+          </p>
+        )}
       </RailCard>
 
       <RailCard title="Progress">
@@ -126,65 +186,54 @@ export function ProjectRail({ project }: { project: Project }) {
           </div>
         </div>
         <div className="segmented">
-          <span className="on">Assignees</span>
-          <span>Labels</span>
+          <button className={by === "assignees" ? "on" : ""} onClick={() => setBy("assignees")}>
+            Assignees
+          </button>
+          <button className={by === "labels" ? "on" : ""} onClick={() => setBy("labels")}>
+            Labels
+          </button>
         </div>
         <div className="progress-list">
-          {byAssignee.slice(0, 4).map(([name, count]) => {
-            const member = store.members.find((m) => m.name === name);
+          {breakdown.slice(0, 4).map(([name, count]) => {
+            const member = by === "assignees" ? store.members.find((m) => m.name === name) : null;
+            const label = by === "labels" ? store.labels.find((l) => l.name === name) : null;
             return (
               <div className="progress-row" key={name}>
                 {member ? (
                   <Avatar initials={member.initials} rgb={member.rgb} size={16} />
+                ) : label ? (
+                  <i className="chip-dot" style={{ background: `rgb(${label.rgb.join(",")})` }} />
                 ) : (
                   <IconPerson size={16} color="#6b6b6b" />
                 )}
-                <span className={member ? "" : "dim"}>{name}</span>
+                <span className={member || label ? "" : "dim"}>{name}</span>
                 <span className="count">{count}</span>
               </div>
             );
           })}
+          {breakdown.length === 0 ? <p className="rail-note">No issues in this project yet</p> : null}
         </div>
       </RailCard>
 
-      <RailCard title="Activity" action={<span className="see-all">See all</span>}>
+      <RailCard
+        title="Activity"
+        action={
+          <button className="see-all" onClick={onSeeAll}>
+            See all
+          </button>
+        }
+      >
         <div className="rail-activity">
-          {project.updates.slice(0, 2).map((u, i) => (
+          {project.updates.slice(-2).map((u, i) => (
             <p key={i}>
-              <b>{u.author}</b> commented &ldquo;{u.body}&rdquo; · Nov 21
+              <b>{u.author}</b> commented &ldquo;{u.body}&rdquo;
             </p>
           ))}
-          <p>
-            <b>{store.me}</b> created the project · Nov 21
-          </p>
+          {project.updates.length === 0 ? <p>No updates yet</p> : null}
         </div>
       </RailCard>
     </aside>
   );
-}
-
-const PROJECT_STATUS_ICON: Record<ProjectStatus, Status> = {
-  Backlog: "Backlog",
-  Planned: "Todo",
-  InProgress: "InProgress",
-  Completed: "Done",
-  Canceled: "Canceled",
-};
-
-const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
-
-function formatDay(day: number): string {
-  const d = new Date(day * 86400000);
-  return `${MONTHS[d.getUTCMonth()]} ${d.getUTCDate()}`;
-}
-
-function datesText(project: Project): string {
-  if (project.start !== null && project.target !== null) {
-    return `${formatDay(project.start)} → ${formatDay(project.target)}`;
-  }
-  if (project.target !== null) return formatDay(project.target);
-  if (project.start !== null) return `${formatDay(project.start)} →`;
-  return "Target date";
 }
 
 function Overview({ project }: { project: Project }) {
@@ -621,7 +670,7 @@ export function ProjectPage({
           />
         )}
       </div>
-      <ProjectRail project={project} />
+      <ProjectRail project={project} onSeeAll={() => onView("activity")} />
     </div>
   );
 }

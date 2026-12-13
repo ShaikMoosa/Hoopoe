@@ -289,6 +289,8 @@
 .build {
   height: 28px;
   width: 98px;
+  border: 0;
+  padding: 0 8px;
   display: flex;
   align-items: center;
   gap: 7px;
@@ -505,4 +507,8 @@
 
 .rail-chip-add:hover {
   background: #262628;
+}
+
+.issue-rail.is-closed {
+  display: none;
 }

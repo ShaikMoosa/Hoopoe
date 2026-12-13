@@ -823,13 +823,17 @@ export function IssueDetail({
         <ActivityBlock issue={issue} />
       </div>
 
-      <aside className="issue-rail">
-        <div className="build">
+      <aside className={snap.ui.railOpen ? "issue-rail" : "issue-rail is-closed"}>
+        <button
+          className="build"
+          title="Copy the branch name for this issue"
+          onClick={() => void copyText(branchName(issue, store.teams, handleOf(store)))}
+        >
           <IconSliders size={14} color="#c9c9c9" />
           <span>Build</span>
           <i className="build-sep" />
           <IconChevronDown size={13} color="#8a8f98" />
-        </div>
+        </button>
 
         <div className="rail-group">
           <div className="rail-heading">Properties</div>

@@ -104,21 +104,41 @@ function TabStrip() {
         >
           <span className="tab-icon">{tabIcon(tab, snap)}</span>
           <span className="tab-title">{tab.title}</span>
+          <button
+            className="tab-close"
+            title={`Close ${tab.title}`}
+            onClick={(e) => {
+              e.stopPropagation();
+              closeTab(tab.id);
+            }}
+          >
+            ×
+          </button>
         </div>
       ))}
       <button
         className="tab-add"
         title="New tab"
-        onClick={() =>
+        onClick={() => {
+          // A new tab always opens, even when the issues screen is already
+          // open, so it takes an id nothing else holds.
+          const base = `issues:${team ?? ""}:all`;
+          const taken = new Set(tabs.map((t) => t.id));
+          let id = base;
+          let n = 2;
+          while (taken.has(id)) {
+            id = `${base}:${n}`;
+            n += 1;
+          }
           openInNewTab({
-            id: `issues:${team ?? ""}:all`,
+            id,
             kind: "issues",
             team,
             target: null,
             view: "all",
             title: "All issues",
-          })
-        }
+          });
+        }}
       >
         <IconPlus size={14} />
       </button>
@@ -129,9 +149,13 @@ function TabStrip() {
 function Sidebar() {
   const snap = useApp((s) => s.snap);
   const openTab = useApp((s) => s.openTab);
+  const goBack = useApp((s) => s.goBack);
+  const goForward = useApp((s) => s.goForward);
   const tab = activeTab(snap);
   const me = snap?.store.members.find((m) => m.name === snap.store.me);
   const team = snap?.store.teams[0];
+
+  if (snap && !snap.ui.sidebarOpen) return null;
 
   const go = (kind: Tab["kind"], view: string | null, title: string, scope: string | null) => {
     openTab({
@@ -150,10 +174,10 @@ function Sidebar() {
         <button className="chrome-btn" title="Toggle left sidebar">
           <IconSidebar size={15} />
         </button>
-        <button className="chrome-btn back" title="Back">
+        <button className="chrome-btn back" title="Back" onClick={goBack}>
           <IconArrowLeft size={15} />
         </button>
-        <button className="chrome-btn forward" title="Forward">
+        <button className="chrome-btn forward" title="Forward" onClick={goForward}>
           <IconArrowRight size={15} />
         </button>
       </div>

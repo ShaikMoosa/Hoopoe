@@ -43,6 +43,7 @@ export function IssueComposer({
     priority?: Priority;
     assignee?: string | null;
     project?: string;
+    labels?: string[];
   } | null;
   onClose: () => void;
 }) {
@@ -72,7 +73,7 @@ export function IssueComposer({
     setStatus(preset?.status ?? "Todo");
     setPriority(preset?.priority ?? "None");
     setAssignee(preset?.assignee ?? null);
-    setLabels([]);
+    setLabels(preset?.labels ?? []);
     setProjectName(preset?.project ?? project ?? projects[0]?.name ?? "");
     setMenu(null);
     titleRef.current?.focus();

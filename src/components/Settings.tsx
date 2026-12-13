@@ -2,6 +2,7 @@ import { useMemo, useState } from "react";
 import { useApp } from "../store";
 import { ShellFrame } from "./Shell";
 import { IconSearch } from "./Icons";
+import { SettingsLabels } from "./SettingsLabels";
 import "../styles/settings.css";
 
 export type SettingsPage = { id: string; label: string; group: string; blurb: string };
@@ -87,6 +88,14 @@ export function SettingsScreen({
     </aside>
   );
 
+  if (current.id === "issue-labels") {
+    return (
+      <ShellFrame title={`Settings › ${current.label}`} sidebar={sidebar}>
+        <SettingsLabels />
+      </ShellFrame>
+    );
+  }
+
   return (
     <ShellFrame title={`Settings › ${current.label}`} sidebar={sidebar}>
       <div className="set-page">
@@ -97,18 +106,6 @@ export function SettingsScreen({
     </ShellFrame>
   );
 }
-
-const SWATCHES: [number, number, number][] = [
-  [255, 91, 99],
-  [248, 154, 67],
-  [242, 201, 76],
-  [73, 179, 130],
-  [49, 182, 201],
-  [92, 106, 211],
-  [182, 134, 255],
-  [232, 82, 152],
-  [148, 163, 182],
-];
 
 function Empty({ what }: { what: string }) {
   return (
@@ -124,10 +121,7 @@ function Empty({ what }: { what: string }) {
 function SettingsBody({ page: current }: { page: SettingsPage }) {
   const page = current.id;
   const snap = useApp((s) => s.snap)!;
-  const run = useApp((s) => s.run);
   const { store } = snap;
-  const [name, setName] = useState("");
-  const [rgb, setRgb] = useState<[number, number, number]>(SWATCHES[5]);
 
   switch (page) {
     case "overview": {
@@ -161,66 +155,6 @@ function SettingsBody({ page: current }: { page: SettingsPage }) {
             </ul>
           </section>
         </>
-      );
-    }
-    case "issue-labels": {
-      const used = (label: string) =>
-        store.issues.filter((i) => i.labels.includes(label)).length;
-      return (
-        <section className="set-card">
-          <h2>Issue labels</h2>
-          <div className="set-create">
-            <input
-              value={name}
-              placeholder="Label name"
-              onChange={(e) => setName(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === "Enter" && name.trim()) {
-                  void run({ type: "AddLabel", name: name.trim(), rgb });
-                  setName("");
-                }
-              }}
-            />
-            <span className="set-swatches">
-              {SWATCHES.map((s) => (
-                <button
-                  key={s.join(",")}
-                  className={s.join() === rgb.join() ? "set-swatch on" : "set-swatch"}
-                  style={{ background: `rgb(${s.join(",")})` }}
-                  aria-label={`Colour ${s.join(",")}`}
-                  onClick={() => setRgb(s)}
-                />
-              ))}
-            </span>
-            <button
-              className="btn-primary"
-              disabled={!name.trim()}
-              onClick={() => {
-                void run({ type: "AddLabel", name: name.trim(), rgb });
-                setName("");
-              }}
-            >
-              Create label
-            </button>
-          </div>
-          <ul className="set-rows">
-            {store.labels.map((l) => (
-              <li key={l.name}>
-                <i className="chip-dot" style={{ background: `rgb(${l.rgb.join(",")})` }} />
-                <span className="set-row-name">{l.name}</span>
-                <span className="set-row-count">{used(l.name)}</span>
-                <button
-                  className="set-row-remove"
-                  title={`Delete ${l.name}`}
-                  onClick={() => void run({ type: "DeleteLabel", name: l.name })}
-                >
-                  Delete
-                </button>
-              </li>
-            ))}
-            {store.labels.length === 0 ? <li className="set-row-empty">No labels yet</li> : null}
-          </ul>
-        </section>
       );
     }
     case "project-statuses": {

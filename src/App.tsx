@@ -43,7 +43,13 @@ export function App() {
   const [composer, setComposer] = useState({
     open: false,
     fullscreen: false,
-    preset: null as { status?: Status; priority?: Priority; assignee?: string | null; project?: string } | null,
+    preset: null as {
+      status?: Status;
+      priority?: Priority;
+      assignee?: string | null;
+      project?: string;
+      labels?: string[];
+    } | null,
   });
   const [quickCreate, setQuickCreate] = useState<"label" | "project" | null>(null);
   const keyboard = useRef(new Keyboard());
@@ -114,6 +120,8 @@ export function App() {
         return state.setUi({ sidebarOpen: !state.snap?.ui.sidebarOpen });
       case "display-options":
         return setDisplayOpen((v) => !v);
+      case "toggle-right-sidebar":
+        return state.setUi({ railOpen: !state.snap?.ui.railOpen });
       case "go-workspace-settings":
         return state.openInNewTab({
           id: "settings:overview",
@@ -253,6 +261,8 @@ export function App() {
           ? { assignee: value === "Unassigned" ? null : value }
           : group === "Project"
             ? { project: value }
+            : group === "Label"
+              ? { labels: [value] }
             : group === "Status" || group === "No grouping"
               ? { status: value as Status }
               : null;
@@ -368,6 +378,7 @@ export function App() {
             displayOpen={displayOpen}
             onOpenIssue={openIssue}
             onNewInColumn={newInColumn}
+            onNewInGroup={newInColumn}
             onDisplayChange={(next) =>
               setDisplay(`issues:${team}:${view}`, next)
             }
@@ -422,38 +433,52 @@ export function App() {
     const pageId = tab.target ?? "overview";
     const page = SETTINGS_PAGES.find((p) => p.id === pageId) ?? SETTINGS_PAGES[0];
     return (
-      <SettingsScreen
-        page={page.id}
-        onPage={(id) => {
-          const next = SETTINGS_PAGES.find((p) => p.id === id) ?? SETTINGS_PAGES[0];
-          const tabs = snap.ui.tabs.map((t, i) =>
-            i === snap.ui.active
-              ? { ...t, target: next.id, title: `Settings › ${next.label}` }
-              : t,
-          );
-          setUi({ tabs });
-        }}
-        onBack={() => {
-          if (snap.ui.tabs.length > 1) {
-            closeTab(tab.id);
-            return;
-          }
-          const teamName = store.teams[0]?.name ?? null;
-          setUi({
-            tabs: [
-              {
-                id: `issues:${teamName ?? ""}:all`,
-                kind: "issues",
-                team: teamName,
-                target: null,
-                view: "all",
-                title: "All issues",
-              },
-            ],
-            active: 0,
-          });
-        }}
-      />
+      <>
+        <SettingsScreen
+          page={page.id}
+          onPage={(id) => {
+            const next = SETTINGS_PAGES.find((p) => p.id === id) ?? SETTINGS_PAGES[0];
+            const tabs = snap.ui.tabs.map((t, i) =>
+              i === snap.ui.active
+                ? { ...t, target: next.id, title: `Settings › ${next.label}` }
+                : t,
+            );
+            setUi({ tabs });
+          }}
+          onBack={() => {
+            if (snap.ui.tabs.length > 1) {
+              closeTab(tab.id);
+              return;
+            }
+            const teamName = store.teams[0]?.name ?? null;
+            setUi({
+              tabs: [
+                {
+                  id: `issues:${teamName ?? ""}:all`,
+                  kind: "issues",
+                  team: teamName,
+                  target: null,
+                  view: "all",
+                  title: "All issues",
+                },
+              ],
+              active: 0,
+            });
+          }}
+        />
+        <CommandMenu
+          open={commandOpen}
+          onClose={() => setCommandOpen(false)}
+          contextLabel={`Settings › ${page.label}`}
+          onRun={(action) => {
+            setCommandOpen(false);
+            if (action.kind === "openShortcuts") setShortcutsOpen(true);
+            else if (action.kind === "createIssue")
+              setComposer({ open: true, fullscreen: action.fullscreen, preset: null });
+          }}
+        />
+        <ShortcutsDrawer open={shortcutsOpen} onClose={() => setShortcutsOpen(false)} />
+      </>
     );
   }
 

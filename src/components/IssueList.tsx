@@ -20,6 +20,8 @@ import {
   ChipIcon,
   IconBranch,
   IconCube,
+  IconLink,
+  IconTarget,
 } from "./Icons";
 
 const VIEW_TABS = [
@@ -117,8 +119,11 @@ function Row({
     .map((name) => store.labels.find((l) => l.name === name))
     .filter((l): l is NonNullable<typeof l> => Boolean(l));
   const assignee = store.members.find((m) => m.name === issue.assignee);
+  const creator = store.members.find((m) => m.name === issue.creator);
   const prs = issue.links.filter((l) => l.kind === "PullRequest");
+  const links = issue.links.filter((l) => l.kind !== "PullRequest");
   const show = (name: string) => options.properties.includes(name);
+  const today = Math.floor(Date.now() / 86400000);
 
   return (
     <div
@@ -204,6 +209,34 @@ function Row({
             <IconPerson size={16} color="#6b6b6b" />
           )
         ) : null}
+        {show("Milestone") && issue.milestone ? (
+          <span className="chip">
+            <ChipIcon>
+              <IconTarget size={12} color="#8a8f98" />
+            </ChipIcon>
+            {issue.milestone}
+          </span>
+        ) : null}
+        {show("Links") && links.length > 0 ? (
+          <span className="chip pr">
+            <ChipIcon>
+              <IconLink size={12} color="#8a8f98" />
+            </ChipIcon>
+            {links.length === 1 ? links[0].label : `${links.length} links`}
+          </span>
+        ) : null}
+        {show("Creator") ? (
+          creator ? (
+            <Avatar initials={creator.initials} rgb={creator.rgb} size={16} />
+          ) : (
+            <IconPerson size={16} color="#6b6b6b" />
+          )
+        ) : null}
+        {show("Time in status") ? (
+          <span className="row-meta">{Math.max(0, today - issue.status_since)}d</span>
+        ) : null}
+        {show("Created") ? <span className="row-meta">{formatShort(issue.created)}</span> : null}
+        {show("Updated") ? <span className="row-meta">{formatShort(issue.updated)}</span> : null}
         {show("Due date") && issue.due !== null ? (
           <span className="row-date">{formatShort(issue.due)}</span>
         ) : null}
@@ -232,6 +265,7 @@ export function IssueList({
   onDisplayChange,
   savedView,
   onNewInColumn,
+  onNewInGroup,
 }: {
   team: string;
   view: string | null;
@@ -248,6 +282,8 @@ export function IssueList({
   savedView?: SavedView;
   /** Opens the composer with a board column's value already set. */
   onNewInColumn?: (group: string, value: string) => void;
+  /** Opens the composer with a group strip's value already set. */
+  onNewInGroup?: (group: string, value: string) => void;
 }) {
   const snap = useApp((s) => s.snap)!;
   const { store } = snap;
@@ -321,7 +357,14 @@ export function IssueList({
                     <GroupIcon kind={group.kind} groupKey={group.key} status={group.status} />
                     <span className="group-name">{group.label}</span>
                     <span className="group-count">{group.count}</span>
-                    <button className="group-add">
+                    <button
+                      className="group-add"
+                      title={`New issue in ${group.label}`}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        onNewInGroup?.(options.group, group.key);
+                      }}
+                    >
                       <IconPlus size={14} color="#8a8f98" />
                     </button>
                   </div>

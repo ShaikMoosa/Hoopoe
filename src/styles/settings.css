@@ -261,3 +261,196 @@
 .set-row-empty {
   color: var(--text-muted);
 }
+
+/* Issue labels table */
+
+.labels-page {
+  padding: 40px 60px 80px;
+}
+
+.labels-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 18px;
+}
+
+.labels-head h1 {
+  margin: 0;
+  font-size: 20px;
+  font-weight: 600;
+  color: #ffffff;
+}
+
+.labels-head-actions {
+  display: flex;
+  gap: 8px;
+}
+
+.labels-tools {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 14px;
+}
+
+.labels-filter {
+  width: 220px;
+  height: 26px;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  color: #e6e6e6;
+  font: inherit;
+  font-size: 13px;
+}
+
+.labels-filter::placeholder {
+  color: #6b6b6b;
+}
+
+.labels-tools-icons {
+  display: flex;
+  gap: 6px;
+}
+
+.labels-form {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 12px;
+  flex-wrap: wrap;
+}
+
+.labels-form input,
+.labels-form select,
+.labels-row.is-edit input,
+.labels-row.is-edit select {
+  height: 28px;
+  padding: 0 8px;
+  border-radius: 6px;
+  border: 1px solid #2a2a2c;
+  background: #1c1c1e;
+  color: #e6e6e6;
+  font: inherit;
+  font-size: 13px;
+  outline: 0;
+}
+
+.labels-swatches {
+  display: flex;
+  gap: 4px;
+  align-items: center;
+}
+
+.labels-groups {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.labels-group-remove {
+  border: 0;
+  background: transparent;
+  color: #8a8f98;
+  margin-left: 4px;
+}
+
+.labels-table {
+  display: flex;
+  flex-direction: column;
+}
+
+.labels-row {
+  display: grid;
+  grid-template-columns: 200px 1fr 80px 70px 110px 120px;
+  align-items: center;
+  gap: 12px;
+  min-height: 43px;
+  border-bottom: 1px solid #161616;
+  font-size: 13px;
+  color: #e6e6e6;
+}
+
+.labels-row.is-head {
+  min-height: 32px;
+  border-bottom: 1px solid #1f1f1f;
+  font-size: 12px;
+  color: #8a8f98;
+}
+
+.labels-row.is-num,
+.labels-row .is-num {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.labels-sort {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+}
+
+.labels-name {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.labels-name-text {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: #ffffff;
+  font: inherit;
+  font-weight: 500;
+  text-align: left;
+}
+
+.labels-group {
+  padding: 1px 6px;
+  border-radius: 4px;
+  background: #262628;
+  font-size: 11px;
+  color: #9a9a9a;
+}
+
+.labels-desc {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: #e6e6e6;
+}
+
+.labels-created {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.labels-delete {
+  border: 0;
+  background: transparent;
+  color: #6b6b6b;
+  font-size: 12px;
+}
+
+.labels-row:hover .labels-delete {
+  color: #eb5757;
+}
+
+.labels-actions {
+  display: flex;
+  gap: 6px;
+}
+
+.labels-empty {
+  padding: 16px 0;
+  font-size: 13px;
+  color: #6b6b6b;
+}

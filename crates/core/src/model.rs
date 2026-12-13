@@ -216,6 +216,15 @@ impl Priority {
 pub struct Label {
     pub name: String,
     pub rgb: (u8, u8, u8),
+    /// What the label is for, shown in the settings table.
+    #[serde(default)]
+    pub description: String,
+    /// The group the label sits under, when it has one.
+    #[serde(default)]
+    pub group: Option<String>,
+    /// The day the label was made.
+    #[serde(default)]
+    pub created: i64,
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug)]
@@ -387,6 +396,10 @@ pub struct Issue {
     pub subscribers: Vec<String>,
     #[serde(default)]
     pub relations: Vec<IssueRelation>,
+    /// The day the issue entered its current status, so "time in status"
+    /// measures something the store actually knows.
+    #[serde(default)]
+    pub status_since: i64,
 }
 
 impl Issue {
@@ -502,6 +515,9 @@ pub struct Store {
     pub milestones: Vec<Milestone>,
     #[serde(default)]
     pub notifications: Vec<Notification>,
+    /// Label groups, so a group exists before it holds any label.
+    #[serde(default)]
+    pub label_groups: Vec<String>,
 }
 
 impl Store {
@@ -668,8 +684,33 @@ impl Store {
         self.labels.push(Label {
             name: name.to_string(),
             rgb,
+            description: String::new(),
+            group: None,
+            created: today_days(),
         });
         true
+    }
+
+    /// Adds a label group, rejecting an empty or already used name.
+    pub fn add_label_group(&mut self, name: &str) -> bool {
+        let name = name.trim();
+        if name.is_empty() || self.label_groups.iter().any(|g| g == name) {
+            return false;
+        }
+        self.label_groups.push(name.to_string());
+        true
+    }
+
+    /// Drops a group and takes every label out of it.
+    pub fn remove_label_group(&mut self, name: &str) -> bool {
+        let before = self.label_groups.len();
+        self.label_groups.retain(|g| g != name);
+        for l in self.labels.iter_mut() {
+            if l.group.as_deref() == Some(name) {
+                l.group = None;
+            }
+        }
+        self.label_groups.len() != before
     }
 
     pub fn add_view(&mut self, view: SavedView) -> bool {

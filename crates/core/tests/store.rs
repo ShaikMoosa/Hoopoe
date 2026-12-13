@@ -106,6 +106,7 @@ fn creating_an_issue_takes_the_next_number() {
             links: Vec::new(),
             subscribers: Vec::new(),
             relations: Vec::new(),
+            status_since: today_days(),
         },
     );
     assert_eq!(s.next_number, before + 1);

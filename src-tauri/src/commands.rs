@@ -11,9 +11,9 @@ use std::sync::Mutex;
 pub struct UiState {
     pub tabs: Vec<Tab>,
     pub active: usize,
-    #[serde(default = "yes")]
+    #[serde(default = "yes", rename = "sidebarOpen")]
     pub sidebar_open: bool,
-    #[serde(default = "yes")]
+    #[serde(default = "yes", rename = "railOpen")]
     pub rail_open: bool,
     #[serde(default = "views_tab", rename = "viewsTab")]
     pub views_tab: String,
@@ -113,7 +113,7 @@ pub struct AppState {
 
 impl AppState {
     pub fn open() -> Self {
-        let store = match model::load() {
+        let mut store = match model::load() {
             // An earlier version wrote no teams, and the window cannot open a
             // workspace without them.
             Some(legacy) if legacy.teams.is_empty() => {
@@ -123,6 +123,13 @@ impl AppState {
             Some(store) => store,
             None => Store::seed(),
         };
+        // A workspace written before status_since existed has zeros; fall
+        // back to the last change so "time in status" measures something real.
+        for issue in store.issues.iter_mut() {
+            if issue.status_since == 0 {
+                issue.status_since = issue.updated;
+            }
+        }
         let ui = load_ui()
             .or_else(|| model::seed_ui().and_then(|v| serde_json::from_value(v).ok()))
             .unwrap_or_default();
@@ -214,7 +221,10 @@ impl IssuePatch {
             issue.description = v;
         }
         if let Some(v) = self.status {
-            issue.status = v;
+            if issue.status != v {
+                issue.status = v;
+                issue.status_since = model::today_days();
+            }
         }
         if let Some(v) = self.priority {
             issue.priority = v;
@@ -247,6 +257,39 @@ impl IssuePatch {
             issue.team = v;
         }
         issue.updated = model::today_days();
+    }
+}
+
+/// What can change about a label. A rename moves the label on every issue.
+#[derive(Deserialize, Default, Debug)]
+pub struct LabelPatch {
+    #[serde(default)]
+    pub name: Option<String>,
+    #[serde(default)]
+    pub description: Option<String>,
+    #[serde(default, deserialize_with = "some_or_null")]
+    pub group: Option<Option<String>>,
+    #[serde(default)]
+    pub rgb: Option<(u8, u8, u8)>,
+}
+
+impl LabelPatch {
+    fn apply(self, store: &mut Store, name: &str) {
+        let Some(index) = store.labels.iter().position(|l| l.name == name) else {
+            return;
+        };
+        if let Some(v) = self.description {
+            store.labels[index].description = v;
+        }
+        if let Some(v) = self.group {
+            store.labels[index].group = v;
+        }
+        if let Some(v) = self.rgb {
+            store.labels[index].rgb = v;
+        }
+        if let Some(new_name) = self.name {
+            store.rename_label(name, &new_name);
+        }
     }
 }
 
@@ -312,9 +355,9 @@ pub struct UiPatch {
     pub tabs: Option<Vec<Tab>>,
     #[serde(default)]
     pub active: Option<usize>,
-    #[serde(default)]
+    #[serde(default, rename = "sidebarOpen")]
     pub sidebar_open: Option<bool>,
-    #[serde(default)]
+    #[serde(default, rename = "railOpen")]
     pub rail_open: Option<bool>,
     #[serde(rename = "viewsTab", default)]
     pub views_tab: Option<String>,
@@ -392,6 +435,20 @@ pub enum Command {
     AddLabel {
         name: String,
         rgb: (u8, u8, u8),
+        #[serde(default)]
+        description: String,
+        #[serde(default)]
+        group: Option<String>,
+    },
+    UpdateLabel {
+        name: String,
+        patch: LabelPatch,
+    },
+    AddLabelGroup {
+        name: String,
+    },
+    RemoveLabelGroup {
+        name: String,
     },
     DeleteLabel {
         name: String,
@@ -489,6 +546,7 @@ pub fn apply(state: &AppState, command: Command) {
                     parent,
                     cycle: None,
                     milestone: None,
+                    status_since: today,
                     team,
                     creator: me.clone(),
                     links: Vec::new(),
@@ -586,8 +644,27 @@ pub fn apply(state: &AppState, command: Command) {
                 .unwrap_or_default();
             store.remove_project(&name, &fallback);
         }
-        Command::AddLabel { name, rgb } => {
-            store.add_label(&name, rgb);
+        Command::AddLabel {
+            name,
+            rgb,
+            description,
+            group,
+        } => {
+            if store.add_label(&name, rgb) {
+                if let Some(l) = store.labels.iter_mut().find(|l| l.name == name.trim()) {
+                    l.description = description;
+                    l.group = group;
+                }
+            }
+        }
+        Command::UpdateLabel { name, patch } => {
+            patch.apply(&mut store, &name);
+        }
+        Command::AddLabelGroup { name } => {
+            store.add_label_group(&name);
+        }
+        Command::RemoveLabelGroup { name } => {
+            store.remove_label_group(&name);
         }
         Command::DeleteLabel { name } => {
             store.remove_label(&name);
