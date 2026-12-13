@@ -101,6 +101,43 @@ export function branchName(issue: Issue, teams: Team[], handle: string): string 
   return `${handle}/${key}${slug ? `-${slug}` : ""}`;
 }
 
+/** The issue written out as Markdown, for pasting into a doc or a message. */
+export function issueMarkdown(issue: Issue, store: Store): string {
+  const key = issueKey(issue, store.teams);
+  const lines = [
+    `# ${key} ${issue.title}`,
+    "",
+    issue.description.trim() || "_No description._",
+    "",
+    `- Status: ${STATUS_LABEL[issue.status]}`,
+    `- Priority: ${PRIORITY_LABEL[issue.priority]}`,
+    `- Project: ${issue.project}`,
+  ];
+  if (issue.assignee) lines.push(`- Assignee: ${issue.assignee}`);
+  if (issue.labels.length > 0) lines.push(`- Labels: ${issue.labels.join(", ")}`);
+  lines.push(`- URL: ${issueUrl(issue, store.teams)}`);
+  return lines.join("\n");
+}
+
+/** The issue as a prompt: what a person would hand to an agent to work on. */
+export function issuePrompt(issue: Issue, store: Store): string {
+  const key = issueKey(issue, store.teams);
+  const details = [
+    `Status: ${STATUS_LABEL[issue.status]}`,
+    `Priority: ${PRIORITY_LABEL[issue.priority]}`,
+    `Project: ${issue.project}`,
+  ];
+  if (issue.assignee) details.push(`Assignee: ${issue.assignee}`);
+  if (issue.labels.length > 0) details.push(`Labels: ${issue.labels.join(", ")}`);
+  return [
+    `Work on ${key}: ${issue.title}`,
+    "",
+    issue.description.trim() || "(no description)",
+    "",
+    details.join(" · "),
+  ].join("\n");
+}
+
 export function sortIssues(issues: Issue[], order: string): Issue[] {
   const out = [...issues];
   switch (order) {

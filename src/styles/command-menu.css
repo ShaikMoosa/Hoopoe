@@ -333,3 +333,71 @@
 .cm-panel.is-picker .cm-search {
   gap: 8px;
 }
+
+/* ---------- quick look ---------- */
+
+/* The card that previews the highlighted issue without leaving the menu. */
+.cm-preview {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 12px 16px;
+  border-top: 1px solid #333333;
+  background: #1c1c1c;
+}
+
+.cm-preview-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.cm-preview-title {
+  color: #f0f1f3;
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.cm-preview-meta {
+  display: flex;
+  gap: 12px;
+  color: #8a8f98;
+  font-size: 12px;
+}
+
+.cm-preview-body {
+  margin: 0;
+  max-height: 60px;
+  overflow: hidden;
+  color: #c9c9c9;
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.cm-preview-labels {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.cm-preview-label {
+  padding: 1px 8px;
+  border: 1px solid #2a2a2a;
+  border-radius: 10px;
+  color: #b9bcc4;
+  font-size: 11px;
+}
+
+/* ---------- help ---------- */
+
+.help-note {
+  margin: 0;
+  padding: 4px 16px 16px;
+  color: #8a8f98;
+  font-size: 12px;
+  line-height: 1.55;
+}

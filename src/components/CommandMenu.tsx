@@ -2,7 +2,8 @@ import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import type { JSX } from "react";
 import type { Command, Issue, Snapshot, Status } from "../backend/types";
 import { useApp } from "../store";
-import { PRIORITY_ORDER } from "../selectors";
+import { IMPLEMENTED, NEEDS_FOCUS, SHORTCUTS } from "../keyboard";
+import { PRIORITY_LABEL, PRIORITY_ORDER, STATUS_LABEL } from "../selectors";
 import {
   IconCube,
   IconDocuments,
@@ -26,6 +27,10 @@ export type CommandAction =
   | { kind: "createProject" }
   | { kind: "copy"; text: string }
   | { kind: "run"; command: Command }
+  /** A shortcut from the registry, run through the same dispatcher as its keys. */
+  | { kind: "shortcut"; id: string; key?: string }
+  /** The advanced search, reading descriptions and comments too. */
+  | { kind: "deep"; query: string }
   /** A second step: the menu swaps its list for this action's choices. */
   | { kind: "choose"; number: number; choice: ChoiceKind };
 
@@ -50,6 +55,8 @@ type Row =
       action: CommandAction;
       /** The part of the title the query matched, to be highlighted. */
       hit: { start: number; length: number } | null;
+      /** Where an advanced search found it: Title, Description or Comment. */
+      note?: string;
       /** True for the sub-rows of an issue: its actions, or their choices. */
       sub?: boolean;
     }
@@ -67,7 +74,7 @@ type Row =
       label: string;
       suffix: string;
       suffixKind: "query" | "hint";
-      action: null;
+      action: CommandAction | null;
     };
 
 type Group = { key: string; title: string | null; rows: Row[] };
@@ -292,15 +299,55 @@ const STATUS_CHOICES: Status[] = [
   "Duplicate",
 ];
 
-const STATUS_LABEL: Record<Status, string> = {
-  Backlog: "Backlog",
-  Todo: "Todo",
-  InProgress: "In Progress",
-  InReview: "In Review",
-  Done: "Done",
-  Canceled: "Canceled",
-  Duplicate: "Duplicate",
-};
+/** The keys one registry entry shows, split the way the row draws them. */
+function keysOf(keys: string): Shortcut {
+  const [first, second] = keys.split(" then ");
+  return second
+    ? { keys: [...first.split(/\s+/), ...second.split(/\s+/)], chord: true }
+    : { keys: first.split(/\s+/), chord: false };
+}
+
+/** Every shortcut the app answers, found by what it does. */
+function shortcutRows(query: string): Row[] {
+  return SHORTCUTS.filter(
+    (s) =>
+      IMPLEMENTED.has(s.id) &&
+      !NEEDS_FOCUS.has(s.id) &&
+      s.label.toLowerCase().includes(query),
+  ).map<Row>((s) => ({
+    key: `shortcut:${s.id}`,
+    kind: "command",
+    icon: "go",
+    label: s.label,
+    shortcut: keysOf(s.keys),
+    // A range needs a digit; running it from the menu takes the first one.
+    action: { kind: "shortcut", id: s.id, key: /\d-\d$/.test(s.keys) ? "1" : undefined },
+  }));
+}
+
+/** A search that reads descriptions and comments, not only titles and keys. */
+function deepRows(snap: Snapshot, query: string): Row[] {
+  const rows: Row[] = [];
+  for (const issue of snap.store.issues) {
+    const where: string[] = [];
+    if (issue.title.toLowerCase().includes(query)) where.push("Title");
+    if (issue.description.toLowerCase().includes(query)) where.push("Description");
+    if (issue.comments.some((c) => c.body.toLowerCase().includes(query))) where.push("Comment");
+    if (where.length === 0) continue;
+    rows.push({
+      key: `deep:${issue.number}`,
+      kind: "issue",
+      status: issue.status,
+      identifier: identifierOf(issue, snap),
+      title: issue.title,
+      action: { kind: "openIssue", number: issue.number },
+      hit: null,
+      note: where.join(" · "),
+    });
+    if (rows.length >= 12) break;
+  }
+  return rows;
+}
 
 /** The actions offered on the top issue match, each a step that may ask for a
  *  second choice. Shortcuts follow the drawer's issue section. */
@@ -453,6 +500,12 @@ function buildGroups(snap: Snapshot | null, rawQuery: string): Group[] {
     : [];
   if (helpRows.length > 0) groups.push({ key: "help", title: "Help", rows: helpRows });
 
+  // The registry itself: every shortcut the app answers, by name.
+  const shortcutGroup = query ? shortcutRows(query) : [];
+  if (shortcutGroup.length > 0) {
+    groups.push({ key: "shortcuts", title: "Shortcuts", rows: shortcutGroup });
+  }
+
   const issueRows = query ? matchIssues(snap, query) : [];
   if (issueRows.length > 0) groups.push({ key: "issues", title: null, rows: issueRows });
 
@@ -470,29 +523,40 @@ function buildGroups(snap: Snapshot | null, rawQuery: string): Group[] {
 
   if (query) {
     const trimmed = rawQuery.trim();
-    groups.push({
-      key: "quick",
-      title: `Quick results for "${trimmed}"`,
-      rows: [
-        issueRows.length > 0
-          ? {
-              key: "quick:workspace",
-              kind: "info",
-              label: "Search entire workspace",
-              suffix: trimmed,
-              suffixKind: "query",
-              action: null,
-            }
-          : {
-              key: "quick:none",
-              kind: "info",
-              label: "No results found",
-              suffix: "Go to advanced search",
-              suffixKind: "hint",
-              action: null,
-            },
-      ],
-    });
+    // Nothing at all: point at the wider search. Something found: offer to
+    // widen it. Shortcut-only matches are still results, so they get no
+    // "No results found" row underneath them.
+    if (groups.length === 0) {
+      groups.push({
+        key: "quick",
+        title: `Quick results for "${trimmed}"`,
+        rows: [
+          {
+            key: "quick:none",
+            kind: "info",
+            label: "No results found",
+            suffix: "Go to advanced search",
+            suffixKind: "hint",
+            action: { kind: "deep", query: trimmed },
+          },
+        ],
+      });
+    } else if (issueRows.length > 0) {
+      groups.push({
+        key: "quick",
+        title: `Quick results for "${trimmed}"`,
+        rows: [
+          {
+            key: "quick:workspace",
+            kind: "info",
+            label: "Search entire workspace",
+            suffix: trimmed,
+            suffixKind: "query",
+            action: { kind: "deep", query: trimmed },
+          },
+        ],
+      });
+    }
   }
 
   return groups;
@@ -510,6 +574,12 @@ export function CommandMenu(props: {
   const [index, setIndex] = useState(0);
   /** The second step an action asked for: a value to pick for one issue. */
   const [choosing, setChoosing] = useState<{ number: number; choice: ChoiceKind } | null>(null);
+  /** Advanced search: the query read against descriptions and comments. */
+  const [deep, setDeep] = useState<string | null>(null);
+  /** More actions: the issue whose actions are listed. */
+  const [actionsFor, setActionsFor] = useState<number | null>(null);
+  /** Quick look: the issue previewed without leaving the menu. */
+  const [preview, setPreview] = useState<number | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
 
   const groups = useMemo(() => {
@@ -522,10 +592,24 @@ export function CommandMenu(props: {
         },
       ];
     }
+    if (actionsFor !== null && snap) {
+      const issue = snap.store.issues.find((i) => i.number === actionsFor);
+      if (issue) return [{ key: "actions", title: "Actions", rows: actionRows(issue) }];
+    }
+    if (deep !== null && snap) {
+      return [
+        {
+          key: "deep",
+          title: `Advanced search for "${deep}"`,
+          rows: deepRows(snap, deep),
+        },
+      ];
+    }
     return buildGroups(snap, query);
-  }, [snap, query, choosing]);
+  }, [snap, query, choosing, deep, actionsFor]);
   const rows = useMemo(() => groups.flatMap((g) => g.rows), [groups]);
   const active = rows.length > 0 ? Math.min(index, rows.length - 1) : 0;
+  const previewIssue = preview !== null ? snap?.store.issues.find((i) => i.number === preview) ?? null : null;
 
   // Open: empty query, first row highlighted, search field focused.
   useEffect(() => {
@@ -533,20 +617,31 @@ export function CommandMenu(props: {
     setQuery("");
     setIndex(0);
     setChoosing(null);
+    setDeep(null);
+    setActionsFor(null);
+    setPreview(null);
     inputRef.current?.focus();
   }, [open]);
 
   // Typing starts again from the top row.
   useEffect(() => {
     setIndex(0);
-  }, [query, choosing]);
+  }, [query, choosing, deep, actionsFor]);
 
   const run = (row: Row | undefined) => {
     if (!row || !row.action) return;
     // An action that needs a value swaps the list for that value's choices.
     if (row.action.kind === "choose") {
+      setActionsFor(null);
+      setDeep(null);
       setChoosing({ number: row.action.number, choice: row.action.choice });
       setQuery("");
+      return;
+    }
+    if (row.action.kind === "deep") {
+      setActionsFor(null);
+      setChoosing(null);
+      setDeep(row.action.query);
       return;
     }
     onRun(row.action);
@@ -558,24 +653,48 @@ export function CommandMenu(props: {
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
         e.preventDefault();
-        if (choosing) {
-          setChoosing(null);
-          return;
-        }
-        onClose();
+        // One step back each time: preview, then actions, then deep search.
+        if (preview !== null) setPreview(null);
+        else if (actionsFor !== null) setActionsFor(null);
+        else if (deep !== null) setDeep(null);
+        else if (choosing) setChoosing(null);
+        else onClose();
       } else if (e.key === "ArrowDown") {
         e.preventDefault();
         setIndex((i) => (rows.length > 0 ? (i + 1) % rows.length : 0));
       } else if (e.key === "ArrowUp") {
         e.preventDefault();
         setIndex((i) => (rows.length > 0 ? (i - 1 + rows.length) % rows.length : 0));
+      } else if (e.key === "ArrowLeft") {
+        if (preview !== null) {
+          e.preventDefault();
+          setPreview(null);
+        }
+      } else if (e.key === "ArrowRight") {
+        const row = rows[active];
+        if (row?.kind === "issue" && row.action.kind === "openIssue") {
+          e.preventDefault();
+          setPreview(row.action.number);
+        }
+      } else if (e.key === "Enter" && e.altKey) {
+        e.preventDefault();
+        const row = rows[active];
+        if (row?.kind === "issue" && row.action.kind === "openIssue") {
+          setActionsFor(row.action.number);
+        }
+      } else if ((e.ctrlKey || e.metaKey) && e.key === "/") {
+        e.preventDefault();
+        const needle = query.trim().toLowerCase();
+        if (needle) setDeep(needle);
       } else if (e.key === "Enter") {
         e.preventDefault();
         run(rows[active]);
       }
     };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
+    // Capture, so the menu sees Escape before the app listener registered on
+    // the first render can close the whole palette.
+    window.addEventListener("keydown", onKey, true);
+    return () => window.removeEventListener("keydown", onKey, true);
   });
 
   if (!open) return null;
@@ -703,6 +822,7 @@ export function CommandMenu(props: {
                         <>
                           <span className="cm-row-id">{row.identifier}</span>
                           {title(row)}
+                          {row.note ? <span className="cm-row-suffix">{row.note}</span> : null}
                         </>
                       ) : row.kind === "entity" ? (
                         <>
@@ -735,7 +855,35 @@ export function CommandMenu(props: {
           ))}
         </div>
 
-        {query || choosing ? <div className="cm-footer">
+        {previewIssue && snap ? (
+          <div className="cm-preview">
+            <div className="cm-preview-head">
+              <span className="cm-row-id">{identifierOf(previewIssue, snap)}</span>
+              <StatusIcon status={previewIssue.status} size={14} />
+              <span className="cm-preview-title">{previewIssue.title}</span>
+            </div>
+            <div className="cm-preview-meta">
+              <span>{STATUS_LABEL[previewIssue.status]}</span>
+              <span>{PRIORITY_LABEL[previewIssue.priority]}</span>
+              <span>{previewIssue.project}</span>
+              {previewIssue.assignee ? <span>{previewIssue.assignee}</span> : null}
+            </div>
+            {previewIssue.description ? (
+              <p className="cm-preview-body">{previewIssue.description}</p>
+            ) : null}
+            {previewIssue.labels.length > 0 ? (
+              <div className="cm-preview-labels">
+                {previewIssue.labels.map((label) => (
+                  <span className="cm-preview-label" key={label}>
+                    {label}
+                  </span>
+                ))}
+              </div>
+            ) : null}
+          </div>
+        ) : null}
+
+        {query || choosing || deep !== null || actionsFor !== null ? <div className="cm-footer">
           <div className="cm-fgroup">
             <kbd className="cm-kbd">
               <IconEnter />
