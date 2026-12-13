@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { useApp } from "../store";
+import { PRIORITY_ORDER } from "../selectors";
 import "../styles/screens.css";
 import type { Issue, Project } from "../backend/types";
 import {
@@ -10,8 +11,10 @@ import {
   IconPerson,
   IconPlus,
   PriorityIcon,
-  StatusIcon,
+  ProgressRing,
 } from "./Icons";
+
+type SortKey = "name" | "health" | "priority" | "lead" | "target" | "issues" | "status";
 
 function formatDay(day: number): string {
   const months = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
@@ -28,7 +31,51 @@ const HEALTH_DOT: Record<string, string> = {
 export function ProjectsScreen({ onOpenProject }: { onOpenProject: (p: Project) => void }) {
   const snap = useApp((s) => s.snap)!;
   const { store } = snap;
-  const projects = store.projects.filter((p) => !p.archived);
+  const [archived, setArchived] = useState(false);
+  const [sort, setSort] = useState<{ key: SortKey; dir: 1 | -1 } | null>(null);
+
+  const issuesOf = (p: Project) => store.issues.filter((i) => i.project === p.name);
+  const progressOf = (p: Project) => {
+    const issues = issuesOf(p);
+    const done = issues.filter((i) => i.status === "Done").length;
+    return issues.length === 0 ? 0 : Math.round((done / issues.length) * 100);
+  };
+  const leadOf = (p: Project) => store.members.find((m) => m.name === p.lead) ?? null;
+  const healthRank = (p: Project) =>
+    p.health === "OffTrack" ? 0 : p.health === "AtRisk" ? 1 : p.health === "OnTrack" ? 2 : 3;
+
+  const projects = store.projects
+    .filter((p) => (archived ? true : !p.archived))
+    .sort((a, b) => {
+      if (!sort) return 0;
+      const by: Record<SortKey, (p: Project) => string | number> = {
+        name: (p) => p.name.toLowerCase(),
+        health: healthRank,
+        priority: (p) => PRIORITY_ORDER.indexOf(p.priority),
+        lead: (p) => (p.lead ?? "\uffff").toLowerCase(),
+        target: (p) => p.target ?? Number.MAX_SAFE_INTEGER,
+        issues: (p) => issuesOf(p).length,
+        status: progressOf,
+      };
+      const x = by[sort.key](a);
+      const y = by[sort.key](b);
+      const cmp = typeof x === "number" && typeof y === "number" ? x - y : String(x).localeCompare(String(y));
+      return cmp * sort.dir;
+    });
+
+  const header = (key: SortKey, label: string) => (
+    <button
+      className={sort?.key === key ? "th on" : "th"}
+      onClick={() =>
+        setSort((s) =>
+          s?.key === key ? { key, dir: s.dir === 1 ? -1 : 1 } : { key, dir: 1 },
+        )
+      }
+    >
+      {label}
+      {sort?.key === key ? <span className="th-arrow">{sort.dir === 1 ? "↑" : "↓"}</span> : null}
+    </button>
+  );
 
   return (
     <>
@@ -39,26 +86,40 @@ export function ProjectsScreen({ onOpenProject }: { onOpenProject: (p: Project) 
             <IconGear size={14} color="#8a8f98" />
           </button>
         </div>
-        <div className="viewtabs-right" />
+        <div className="viewtabs-right">
+          <button
+            className={archived ? "viewtab on" : "viewtab"}
+            title="Show archived projects"
+            onClick={() => setArchived((v) => !v)}
+          >
+            Archived
+          </button>
+        </div>
       </div>
       <div className="table">
         <div className="table-head">
-          <span>Name</span>
-          <span>Health</span>
-          <span>Priority</span>
-          <span>Lead</span>
-          <span>Target date</span>
-          <span>Issues</span>
-          <span>Status</span>
+          {header("name", "Name")}
+          {header("health", "Health")}
+          {header("priority", "Priority")}
+          {header("lead", "Lead")}
+          {header("target", "Target date")}
+          {header("issues", "Issues")}
+          {header("status", "Status")}
         </div>
         {projects.map((p) => {
-          const issues = store.issues.filter((i) => i.project === p.name);
-          const lead = store.members.find((m) => m.name === p.lead);
+          const issues = issuesOf(p);
+          const lead = leadOf(p);
+          const percent = progressOf(p);
           return (
-            <div className="table-row" key={p.name} onClick={() => onOpenProject(p)}>
+            <div
+              className={p.archived ? "table-row archived" : "table-row"}
+              key={p.name}
+              onClick={() => onOpenProject(p)}
+            >
               <span className="cell-name">
-                <IconCube size={15} color="#8a8f98" />
+                <IconCube size={15} color={`rgb(${p.rgb.join(",")})`} />
                 {p.name}
+                {p.archived ? <span className="archived-tag">Archived</span> : null}
               </span>
               <span className="cell-health">
                 {p.health ? (
@@ -67,7 +128,10 @@ export function ProjectsScreen({ onOpenProject }: { onOpenProject: (p: Project) 
                     {p.health === "OnTrack" ? "On track" : p.health === "AtRisk" ? "At risk" : "Off track"}
                   </>
                 ) : (
-                  <span className="dim">No health</span>
+                  <>
+                    <i className="health-ring" />
+                    <span className="dim">No updates</span>
+                  </>
                 )}
               </span>
               <span className="cell-priority">
@@ -79,17 +143,15 @@ export function ProjectsScreen({ onOpenProject }: { onOpenProject: (p: Project) 
                     <Avatar initials={lead.initials} rgb={lead.rgb} size={16} />
                     {lead.name}
                   </>
-                ) : (
-                  <span className="dim">No lead</span>
-                )}
+                ) : null}
               </span>
               <span className="cell-target">
-                {p.target !== null ? formatDay(p.target) : <span className="dim">No target</span>}
+                {p.target !== null ? formatDay(p.target) : null}
               </span>
               <span className="cell-issues">{issues.length}</span>
-              <span className="cell-status">
-                <StatusIcon status="Backlog" size={14} />
-                {p.status}
+              <span className="cell-status" title={p.status}>
+                <ProgressRing done={percent} total={100} size={14} />
+                {percent}%
               </span>
             </div>
           );

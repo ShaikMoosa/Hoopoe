@@ -21,6 +21,27 @@
   color: var(--text-muted);
 }
 
+.th {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+}
+
+.th:hover,
+.th.on {
+  color: #c9c9c9;
+}
+
+.th-arrow {
+  font-size: 10px;
+}
+
 .table-row {
   height: 44px;
   font-size: 13px;
@@ -52,6 +73,25 @@
   width: 8px;
   height: 8px;
   border-radius: 50%;
+}
+
+.health-ring {
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  border: 1.2px dashed #4a4a4c;
+}
+
+.table-row.archived .cell-name {
+  color: #9a9a9a;
+}
+
+.archived-tag {
+  padding: 1px 6px;
+  border-radius: 4px;
+  background: #262628;
+  font-size: 11px;
+  color: #9a9a9a;
 }
 
 .dim {
