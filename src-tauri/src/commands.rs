@@ -17,6 +17,9 @@ pub struct UiState {
     pub rail_open: bool,
     #[serde(default = "views_tab", rename = "viewsTab")]
     pub views_tab: String,
+    /// Issues whose sub-issues block is folded away.
+    #[serde(default, rename = "foldedSubIssues")]
+    pub folded_sub_issues: Vec<u32>,
     #[serde(default)]
     pub display: std::collections::BTreeMap<String, DisplayOptions>,
 }
@@ -44,6 +47,7 @@ impl Default for UiState {
             sidebar_open: true,
             rail_open: true,
             views_tab: "issues".into(),
+            folded_sub_issues: Vec::new(),
             display: Default::default(),
         }
     }
@@ -312,6 +316,8 @@ pub struct UiPatch {
     pub rail_open: Option<bool>,
     #[serde(rename = "viewsTab", default)]
     pub views_tab: Option<String>,
+    #[serde(rename = "foldedSubIssues", default)]
+    pub folded_sub_issues: Option<Vec<u32>>,
     #[serde(default)]
     pub display: Option<std::collections::BTreeMap<String, DisplayOptions>>,
 }
@@ -431,6 +437,9 @@ pub fn apply(state: &AppState, command: Command) {
         }
         if let Some(v) = patch.views_tab {
             ui.views_tab = v;
+        }
+        if let Some(v) = patch.folded_sub_issues {
+            ui.folded_sub_issues = v;
         }
         if let Some(display) = patch.display {
             ui.display = display;

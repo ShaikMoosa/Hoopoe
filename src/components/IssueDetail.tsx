@@ -11,6 +11,7 @@ import {
   IconCalendar,
   IconCheck,
   IconChevronDown,
+  IconChevronRight,
   IconCube,
   IconFilter,
   IconPaperclip,
@@ -186,7 +187,15 @@ function Body({ text, onEdit }: { text: string; onEdit: () => void }) {
   );
 }
 
-function SubIssueRow({ issue, onOpen }: { issue: Issue; onOpen: (n: number) => void }) {
+function SubIssueRow({
+  issue,
+  onOpen,
+  onToggleDone,
+}: {
+  issue: Issue;
+  onOpen: (n: number) => void;
+  onToggleDone: (issue: Issue) => void;
+}) {
   const snap = useApp((s) => s.snap)!;
   const { store } = snap;
   const labels = issue.labels
@@ -197,9 +206,16 @@ function SubIssueRow({ issue, onOpen }: { issue: Issue; onOpen: (n: number) => v
   const done = issue.status === "Done";
   return (
     <div className="sub-row" onClick={() => onOpen(issue.number)}>
-      <span className={`sub-check${done ? " on" : ""}`}>
+      <button
+        className={`sub-check${done ? " on" : ""}`}
+        title={done ? "Mark as Todo" : "Mark as Done"}
+        onClick={(e) => {
+          e.stopPropagation();
+          onToggleDone(issue);
+        }}
+      >
         {done ? <IconCheck size={11} color="#fff" /> : null}
-      </span>
+      </button>
       <span className="sub-title">{issue.title}</span>
       <span className="sub-right">
         <span className="chip status">
@@ -629,6 +645,35 @@ export function IssueDetail({
   const hasUnset =
     issue.cycle === null || issue.due === null || issue.estimate === null || issue.milestone === null;
 
+  // The sub-issues block folds away, and the choice is kept with the window.
+  const [adding, setAdding] = useState(false);
+  const [newTitle, setNewTitle] = useState("");
+  const folded = snap.ui.foldedSubIssues?.includes(issue.number) ?? false;
+  const toggleFold = () =>
+    setUi({
+      foldedSubIssues: folded
+        ? (snap.ui.foldedSubIssues ?? []).filter((n) => n !== issue.number)
+        : [...(snap.ui.foldedSubIssues ?? []), issue.number],
+    });
+  const createSubIssue = () => {
+    const title = newTitle.trim();
+    if (!title) return;
+    setNewTitle("");
+    setAdding(false);
+    void run({
+      type: "CreateIssue",
+      title,
+      description: "",
+      project: issue.project,
+      team: issue.team,
+      status: "Todo",
+      priority: "None",
+      labels: [],
+      parent: issue.number,
+      assignee: null,
+    });
+  };
+
   // An optional property's row only exists once the issue has a value, so its
   // menu hangs from the add-property row until then.
   const optionalUnset = (field: RailField) => {
@@ -706,7 +751,17 @@ export function IssueDetail({
 
         <section className="sub-issues">
           <div className="sub-head">
-            <IconChevronDown size={13} color="#8a8f98" />
+            <button
+              className="sub-fold"
+              title={folded ? "Expand sub-issues" : "Fold sub-issues"}
+              onClick={toggleFold}
+            >
+              {folded ? (
+                <IconChevronRight size={13} color="#8a8f98" />
+              ) : (
+                <IconChevronDown size={13} color="#8a8f98" />
+              )}
+            </button>
             <span className="sub-label">Sub-issues</span>
             <ProgressRing done={progress.done} total={progress.total} />
             <span className="sub-count">
@@ -716,14 +771,53 @@ export function IssueDetail({
               <span className="round-btn small">
                 <IconFilter size={14} color="#8a8f98" />
               </span>
-              <span className="round-btn small">
+              <button
+                className="round-btn small"
+                title="New sub-issue"
+                onClick={() => setAdding((v) => !v)}
+              >
                 <IconPlus size={14} color="#8a8f98" />
-              </span>
+              </button>
             </span>
           </div>
-          {children.map((child) => (
-            <SubIssueRow key={child.number} issue={child} onOpen={onOpenIssue} />
-          ))}
+          {adding ? (
+            <input
+              className="sub-new"
+              value={newTitle}
+              placeholder="Sub-issue title"
+              autoFocus
+              onChange={(e) => setNewTitle(e.target.value)}
+              onBlur={() => {
+                if (!newTitle.trim()) setAdding(false);
+              }}
+              onKeyDown={(e) => {
+                if (e.key === "Enter") {
+                  e.preventDefault();
+                  createSubIssue();
+                } else if (e.key === "Escape") {
+                  e.preventDefault();
+                  setNewTitle("");
+                  setAdding(false);
+                }
+              }}
+            />
+          ) : null}
+          {folded
+            ? null
+            : children.map((child) => (
+                <SubIssueRow
+                  key={child.number}
+                  issue={child}
+                  onOpen={onOpenIssue}
+                  onToggleDone={(child) =>
+                    void run({
+                      type: "UpdateIssue",
+                      number: child.number,
+                      patch: { status: child.status === "Done" ? "Todo" : "Done" },
+                    })
+                  }
+                />
+              ))}
         </section>
 
         <ActivityBlock issue={issue} />
