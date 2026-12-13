@@ -202,6 +202,35 @@ impl Harness {
         self.click_pos(rect.center());
     }
 
+    /// Drags one named control onto another: press on the first, move in
+    /// steps so the app sees a drag rather than a jump, release over the
+    /// second. This is how a person moves a card between board columns.
+    pub fn drag_onto(&mut self, from: &str, to: &str) {
+        let a = self.at(from);
+        let b = self.at(to);
+        self.step_events(vec![Event::PointerMoved(a)]);
+        self.step_events(vec![Event::PointerButton {
+            pos: a,
+            button: PointerButton::Primary,
+            pressed: true,
+            modifiers: Modifiers::default(),
+        }]);
+        // A few small moves, so the app can tell a drag from a click.
+        for i in 1..=6 {
+            let t = i as f32 / 6.0;
+            let p = Pos2::new(a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t);
+            self.step_events(vec![Event::PointerMoved(p)]);
+        }
+        self.step_events(vec![Event::PointerButton {
+            pos: b,
+            button: PointerButton::Primary,
+            pressed: false,
+            modifiers: Modifiers::default(),
+        }]);
+        self.step();
+        self.step();
+    }
+
     /// Right-clicks a named control, opening its context menu.
     pub fn right_click(&mut self, name: &str) {
         let pos = self.at(name);

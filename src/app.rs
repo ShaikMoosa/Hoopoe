@@ -39,6 +39,23 @@ enum GroupBy {
     None,
 }
 
+/// How the issue list is drawn: one row per issue, or one column per group.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum View {
+    List,
+    Board,
+}
+
+/// What dropping a card on a board column changes. The board groups by the
+/// same thing the list does, so a drop means a different field depending on
+/// what the list is grouped by.
+#[derive(Clone, PartialEq)]
+enum BoardTarget {
+    Status(Status),
+    Priority(Priority),
+    Project(String),
+}
+
 #[derive(Clone, Default)]
 struct Filter {
     project: Option<String>,
@@ -140,6 +157,12 @@ pub struct Hoopoe {
     store: Store,
     scope: Scope,
     group: GroupBy,
+    /// The same issues, drawn as a list or as a board.
+    view: View,
+    /// The issue in the air while a card is dragged between columns.
+    drag: Option<u32>,
+    /// Where each board column was painted this frame, for drop targets.
+    board_cols: Vec<(BoardTarget, Rect)>,
     filter: Filter,
     selected: Option<u32>,
     search: String,
@@ -193,6 +216,9 @@ impl Hoopoe {
             store,
             scope: Scope::All,
             group: GroupBy::Status,
+            view: View::List,
+            drag: None,
+            board_cols: Vec::new(),
             filter: Filter {
                 title: "All issues".into(),
                 ..Default::default()
@@ -309,6 +335,11 @@ impl Hoopoe {
         &self.filter.title
     }
 
+    /// True while the board is the view on screen.
+    pub fn board_open(&self) -> bool {
+        self.view == View::Board
+    }
+
     pub fn new(shot_path: Option<PathBuf>, shooting: bool) -> Self {
         // A --screenshot run must be repeatable and must never touch the
         // person's own workspace: it always starts from the sample workspace
@@ -331,6 +362,9 @@ impl Hoopoe {
             store,
             scope: Scope::All,
             group: GroupBy::Status,
+            view: View::List,
+            drag: None,
+            board_cols: Vec::new(),
             filter: Filter {
                 title: "All issues".into(),
                 ..Default::default()
@@ -423,7 +457,8 @@ impl Hoopoe {
                     app.palette_focus = false;
                 }
                 "board" => {
-                    app.group = GroupBy::Priority;
+                    app.group = GroupBy::Status;
+                    app.view = View::Board;
                 }
                 "inbox" => {
                     app.filter = Filter {
@@ -654,7 +689,6 @@ impl Hoopoe {
             }
             GroupBy::None => out.push(("All issues".into(), None, list.to_vec())),
         }
-        out.retain(|(_, _, items)| !items.is_empty());
         out
     }
 
@@ -1477,6 +1511,55 @@ impl Hoopoe {
                         kind: Some(MenuKind::GroupBy),
                     });
                 }
+                ui.add_space(6.0);
+                // One switch with two halves, so "List" and "Board" read as a
+                // single control rather than two stray labels.
+                {
+                    let font = FontId::proportional(12.0);
+                    let pad = vec2(9.0, 4.0);
+                    let p = ui.painter();
+                    let g_list = p.layout_no_wrap("List".to_owned(), font.clone(), TEXT);
+                    let g_board = p.layout_no_wrap("Board".to_owned(), font.clone(), TEXT);
+                    let seg = |g: &std::sync::Arc<egui::Galley>| g.size() + pad * 2.0;
+                    let (w_list, w_board) = (seg(&g_list), seg(&g_board));
+                    let total = vec2(w_list.x + w_board.x + 2.0, w_list.y.max(w_board.y) + 2.0);
+                    let (rect, _) = ui.allocate_exact_size(total, Sense::hover());
+                    let p = ui.painter();
+                    p.rect_filled(rect, CornerRadius::same(6), BG_INPUT);
+                    p.rect_stroke(
+                        rect,
+                        CornerRadius::same(6),
+                        Stroke::new(1.0_f32, BORDER),
+                        egui::StrokeKind::Inside,
+                    );
+                    let list_rect = Rect::from_min_size(rect.min + vec2(1.0, 1.0), w_list);
+                    let board_rect = Rect::from_min_size(
+                        pos2(list_rect.max.x, rect.min.y + 1.0),
+                        w_board,
+                    );
+                    for (label, v, r, g) in [
+                        ("List", View::List, list_rect, g_list),
+                        ("Board", View::Board, board_rect, g_board),
+                    ] {
+                        let resp = ui.interact(r, Id::new(("viewswitch", label)), Sense::click());
+                        self.remember(&format!("view:{label}"), r);
+                        let p = ui.painter();
+                        if self.view == v {
+                            p.rect_filled(
+                                r.shrink(1.0),
+                                CornerRadius::same(5),
+                                Color32::from_rgb(38, 39, 46),
+                            );
+                        } else if resp.hovered() {
+                            p.rect_filled(r.shrink(1.0), CornerRadius::same(5), BG_HOVER);
+                        }
+                        let color = if self.view == v { TEXT } else { TEXT_DIM };
+                        p.galley(r.min + pad, g, color);
+                        if resp.clicked() {
+                            self.view = v;
+                        }
+                    }
+                }
                 // search
                 ui.add_space(4.0);
                 let w = 190.0;
@@ -1579,6 +1662,11 @@ impl Hoopoe {
             return;
         }
 
+        if self.view == View::Board {
+            self.board_view(ui);
+            return;
+        }
+
         // column header, aligned to the same metrics as every row
         // Rows live inside a scroll area, which is a little narrower than the
         // panel; measure the same width here so headers sit over their columns.
@@ -1644,7 +1732,11 @@ impl Hoopoe {
             return;
         }
 
-        let groups = self.groups(&list);
+        let groups: Vec<(String, Option<Status>, Vec<Issue>)> = self
+            .groups(&list)
+            .into_iter()
+            .filter(|(_, _, items)| !items.is_empty())
+            .collect();
         let mut clicked: Option<u32> = None;
 
         egui::ScrollArea::vertical()
@@ -1765,6 +1857,329 @@ impl Hoopoe {
         }
         // only the first frame after a programmatic selection scrolls
         self.scroll_to_selected = false;
+    }
+
+    // ---------------- ui: board ----------------
+
+    /// The same filtered issues, drawn as one column per group with a card per
+    /// issue. Dragging a card onto another column changes the field that column
+    /// stands for, which is the whole point of a board.
+    fn board_view(&mut self, ui: &mut Ui) {
+        let list = self.visible();
+        let groups = self.groups(&list);
+        self.board_cols.clear();
+
+        let pointer = ui.ctx().input(|i| i.pointer.interact_pos());
+        let released = ui.ctx().input(|i| i.pointer.any_released());
+        let mut open_card: Option<u32> = None;
+
+        let col_w = 272.0;
+        let body_h = (ui.available_height() - 14.0).max(160.0);
+
+        egui::ScrollArea::horizontal()
+            .auto_shrink([false, false])
+            .show(ui, |ui| {
+                ui.horizontal_top(|ui| {
+                    ui.add_space(18.0);
+                    for (name, status, items) in &groups {
+                        let target = match self.group {
+                            GroupBy::Status => status.map(BoardTarget::Status),
+                            GroupBy::Priority => Priority::ALL
+                                .iter()
+                                .find(|p| p.label() == name.as_str())
+                                .map(|p| BoardTarget::Priority(*p)),
+                            GroupBy::Project => Some(BoardTarget::Project(name.clone())),
+                            GroupBy::None => None,
+                        };
+
+                        let (col_rect, _) = ui.allocate_exact_size(
+                            vec2(col_w, body_h),
+                            Sense::hover(),
+                        );
+                        self.remember(&format!("column:{}", name), col_rect);
+                        if let Some(t) = &target {
+                            self.board_cols.push((t.clone(), col_rect));
+                        }
+                        let hovered = pointer
+                            .map(|p| col_rect.contains(p))
+                            .unwrap_or(false)
+                            && self.drag.is_some();
+                        let p = ui.painter();
+                        // column well
+                        p.rect_filled(
+                            col_rect,
+                            CornerRadius::same(8),
+                            if hovered {
+                                Color32::from_rgb(24, 24, 29)
+                            } else {
+                                Color32::from_rgb(15, 15, 18)
+                            },
+                        );
+                        if hovered {
+                            p.rect_stroke(
+                                col_rect,
+                                CornerRadius::same(8),
+                                Stroke::new(1.0_f32, ACCENT.gamma_multiply(0.8)),
+                                egui::StrokeKind::Inside,
+                            );
+                        }
+
+                        // column header: status ring or dot, name, count
+                        let mut hx = col_rect.min.x + 12.0;
+                        let hy = col_rect.min.y + 20.0;
+                        if let Some(s) = status {
+                            icons::paint_status(p, pos2(hx + 7.0, hy), 15.0, *s);
+                            hx += 20.0;
+                        } else if self.group == GroupBy::Project {
+                            let color = self
+                                .store
+                                .project(name)
+                                .map(|x| x.color())
+                                .unwrap_or(ACCENT);
+                            p.rect_filled(
+                                Rect::from_center_size(pos2(hx + 6.0, hy), vec2(11.0, 11.0)),
+                                CornerRadius::same(3),
+                                color,
+                            );
+                            hx += 20.0;
+                        }
+                        let label = icons::fit_text(
+                            p,
+                            name,
+                            FontId::proportional(12.5),
+                            TEXT,
+                            col_w - (hx - col_rect.min.x) - 46.0,
+                        );
+                        p.galley(pos2(hx, hy - label.size().y / 2.0), label, TEXT);
+                        let count = items.len().to_string();
+                        p.text(
+                            pos2(col_rect.max.x - 12.0, hy),
+                            Align2::RIGHT_CENTER,
+                            count,
+                            FontId::proportional(11.5),
+                            TEXT_FAINT,
+                        );
+
+                        let mut y = col_rect.min.y + 36.0;
+                        let card_w = col_w - 16.0;
+                        let card_x = col_rect.min.x + 8.0;
+
+                        if items.is_empty() {
+                            p.text(
+                                pos2(card_x + 4.0, y + 10.0),
+                                Align2::LEFT_TOP,
+                                "Nothing here",
+                                FontId::proportional(11.5),
+                                TEXT_FAINT,
+                            );
+                        }
+
+                        for issue in items {
+                            let ghost = self.drag == Some(issue.number);
+                            let title_font = FontId::proportional(12.5);
+                            let galley = p.layout(
+                                issue.title.clone(),
+                                title_font.clone(),
+                                if matches!(issue.status, Status::Done | Status::Canceled) {
+                                    TEXT_FAINT
+                                } else {
+                                    TEXT
+                                },
+                                card_w - 24.0,
+                            );
+                            let card_h = 44.0 + galley.size().y;
+                            let card_rect =
+                                Rect::from_min_size(pos2(card_x, y), vec2(card_w, card_h));
+                            if card_rect.max.y > col_rect.max.y - 8.0 {
+                                break;
+                            }
+
+                            let resp = ui.interact(
+                                card_rect,
+                                Id::new(("card", issue.number)),
+                                Sense::click_and_drag(),
+                            );
+                            self.remember(&format!("card:{}", issue.number), card_rect);
+
+                            let selected = self.selected == Some(issue.number);
+                            let p = ui.painter();
+                            if ghost {
+                                p.rect_filled(
+                                    card_rect,
+                                    CornerRadius::same(7),
+                                    Color32::from_rgb(20, 20, 24),
+                                );
+                            } else {
+                                p.rect_filled(
+                                    card_rect,
+                                    CornerRadius::same(7),
+                                    if selected {
+                                        Color32::from_rgb(26, 26, 32)
+                                    } else if resp.hovered() {
+                                        Color32::from_rgb(21, 21, 26)
+                                    } else {
+                                        Color32::from_rgb(18, 18, 22)
+                                    },
+                                );
+                                p.rect_stroke(
+                                    card_rect,
+                                    CornerRadius::same(7),
+                                    Stroke::new(
+                                        1.0_f32,
+                                        if selected { BORDER } else { BORDER_SOFT },
+                                    ),
+                                    egui::StrokeKind::Inside,
+                                );
+                            }
+
+                            // key + priority on the top line
+                            let key = issue.key(&self.prefix_for(&issue.project));
+                            p.text(
+                                pos2(card_rect.min.x + 12.0, card_rect.min.y + 14.0),
+                                Align2::LEFT_CENTER,
+                                key,
+                                FontId::proportional(10.5),
+                                TEXT_FAINT,
+                            );
+                            icons::paint_priority(
+                                p,
+                                pos2(card_rect.max.x - 18.0, card_rect.min.y + 14.0),
+                                13.0,
+                                issue.priority,
+                            );
+
+                            // wrapped title
+                            p.galley(
+                                pos2(card_rect.min.x + 12.0, card_rect.min.y + 24.0),
+                                galley,
+                                TEXT,
+                            );
+
+                            // labels, then who, on the bottom line
+                            let mut lx = card_rect.min.x + 12.0;
+                            let ly = card_rect.max.y - 14.0;
+                            for lname in issue.labels.iter().take(2) {
+                                if let Some(l) = self.store.label(lname) {
+                                    let w = icons::paint_chip(
+                                        p,
+                                        pos2(lx, ly - 8.0),
+                                        &l.name,
+                                        l.color(),
+                                    );
+                                    lx += w + 5.0;
+                                }
+                            }
+                            if let Some(m) = issue
+                                .assignee
+                                .as_deref()
+                                .and_then(|n| self.store.member(n))
+                            {
+                                let (initials, color) = (m.initials.clone(), m.color());
+                                icons::paint_avatar(
+                                    p,
+                                    pos2(card_rect.max.x - 18.0, ly),
+                                    18.0,
+                                    &initials,
+                                    color,
+                                );
+                            }
+
+                            if resp.drag_started() {
+                                self.drag = Some(issue.number);
+                            }
+                            if resp.clicked() {
+                                open_card = Some(issue.number);
+                            }
+
+                            y += card_h + 8.0;
+                        }
+                    }
+                    ui.add_space(18.0);
+                });
+            });
+
+        // the card in the air follows the pointer
+        if let (Some(num), Some(pos)) = (self.drag, pointer) {
+            let title = self
+                .store
+                .issue_index(num)
+                .map(|i| self.store.issues[i].title.clone())
+                .unwrap_or_default();
+            let painter = ui.ctx().layer_painter(egui::LayerId::new(
+                egui::Order::Tooltip,
+                Id::new("drag_ghost"),
+            ));
+            let galley = painter.layout(
+                title,
+                FontId::proportional(12.5),
+                TEXT,
+                240.0,
+            );
+            let rect = Rect::from_min_size(
+                pos2(pos.x + 12.0, pos.y - 10.0),
+                vec2(264.0, 34.0 + galley.size().y),
+            );
+            painter.rect_filled(rect, CornerRadius::same(7), Color32::from_rgb(30, 30, 36));
+            painter.rect_stroke(
+                rect,
+                CornerRadius::same(7),
+                Stroke::new(1.0_f32, ACCENT),
+                egui::StrokeKind::Inside,
+            );
+            painter.galley(pos2(rect.min.x + 12.0, rect.min.y + 12.0), galley, TEXT);
+        }
+
+        if released {
+            if let (Some(num), Some(pos)) = (self.drag, pointer) {
+                let target = self
+                    .board_cols
+                    .iter()
+                    .find(|(_, r)| r.contains(pos))
+                    .map(|(t, _)| t.clone());
+                if let Some(target) = target {
+                    self.move_card(num, target);
+                }
+            }
+            self.drag = None;
+        }
+
+        if let Some(n) = open_card {
+            self.selected = Some(n);
+        }
+    }
+
+    /// Applies a drop: the card takes on whatever the column stands for.
+    fn move_card(&mut self, number: u32, target: BoardTarget) {
+        let Some(idx) = self.store.issue_index(number) else {
+            return;
+        };
+        let mut changed = false;
+        match target {
+            BoardTarget::Status(s) => {
+                if self.store.issues[idx].status != s {
+                    self.store.issues[idx].status = s;
+                    changed = true;
+                }
+            }
+            BoardTarget::Priority(p) => {
+                if self.store.issues[idx].priority != p {
+                    self.store.issues[idx].priority = p;
+                    changed = true;
+                }
+            }
+            BoardTarget::Project(name) => {
+                if self.store.issues[idx].project != name {
+                    self.store.issues[idx].project = name;
+                    changed = true;
+                }
+            }
+        }
+        if changed {
+            self.store.issues[idx].updated = model::today_days();
+            self.selected = Some(number);
+            self.mark_dirty();
+            self.toast = Some(("Moved".into(), 0.0));
+        }
     }
 
     /// True when the current list is narrowed by anything the person can clear.
@@ -4935,7 +5350,12 @@ mod tests {
     fn grouping_by_priority_starts_with_urgent() {
         let mut a = app();
         a.group = GroupBy::Priority;
-        let groups = a.groups(&a.visible());
+        // groups() keeps empty columns for the board; the list drops them.
+        let groups: Vec<_> = a
+            .groups(&a.visible())
+            .into_iter()
+            .filter(|g| !g.2.is_empty())
+            .collect();
         assert_eq!(groups[0].0, "Urgent");
         assert!(groups.last().unwrap().0 == "No priority" || groups.last().unwrap().0 == "Low");
     }

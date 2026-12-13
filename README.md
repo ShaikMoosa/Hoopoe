@@ -23,6 +23,10 @@ target\debug\hoopoe.exe
 - **Issue list** grouped by status (or priority, or project), with the columns
   Issue, Labels, Status, Due and Who. Tabs narrow the list to everything, active
   work, or the backlog. Click a row to open it on the right.
+- **Board** — the same issues as columns of cards, one column per group, chosen
+  with the List / Board switch next to the tabs. Drag a card onto another column
+  to change it: status, priority or project, whichever the board is grouped by.
+  A card you only click opens its issue instead of moving it.
 - **Issue panel**: edit the title and description in place, and change status,
   priority, assignee, labels, project, due date and estimate from the menus on
   each row. The bin at the top right deletes the issue after asking once.

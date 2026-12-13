@@ -662,3 +662,104 @@ fn resetting_to_the_sample_asks_first_and_can_be_cancelled() {
         "the sample workspace is back"
     );
 }
+
+// ---------------- the board ----------------
+
+#[test]
+fn the_board_shows_one_column_per_status_and_a_card_each() {
+    let mut h = window();
+    assert!(!h.app.board_open(), "the window starts as a list");
+    h.click("view:Board");
+    assert!(h.app.board_open(), "the board opened");
+    for s in ["Backlog", "Todo", "In Progress", "In Review"] {
+        assert!(h.has(&format!("column:{s}")), "{s} has a column");
+    }
+    assert!(h.has("card:101"), "an issue is drawn as a card");
+    assert!(!h.has("row:101"), "the list is gone while the board is up");
+}
+
+#[test]
+fn a_card_opens_the_issue_panel() {
+    let mut h = window();
+    h.click("view:Board");
+    h.click("card:103");
+    assert_eq!(h.app.selected(), Some(103), "the card opened its issue");
+    assert!(h.has("detail-close"), "the panel is showing");
+}
+
+#[test]
+fn the_board_follows_the_same_filter_as_the_list() {
+    let mut h = window();
+    h.click("view:Board");
+    assert!(h.has("card:119"), "a marketing issue is on the board");
+    h.click("search");
+    h.type_text("glyph");
+    assert!(h.has("card:101"), "a matching card stays");
+    assert!(!h.has("card:119"), "a filtered-out issue leaves the board");
+}
+
+#[test]
+fn the_board_can_group_by_priority_and_project_too() {
+    let mut h = window();
+    h.click("view:Board");
+    h.click("group");
+    h.click_menu("Priority");
+    assert!(h.has("column:Urgent"), "priority columns replace status ones");
+    assert!(!h.has("column:Todo"));
+    h.click("group");
+    h.click_menu("Project");
+    assert!(h.has("column:Marketing site"), "project columns too");
+}
+
+#[test]
+fn going_back_to_the_list_brings_the_rows_back() {
+    let mut h = window();
+    h.click("view:Board");
+    assert!(h.has("card:101"));
+    h.click("view:List");
+    assert!(!h.app.board_open(), "the list is back");
+    assert!(h.has("row:101"));
+    assert!(!h.has("card:101"), "no cards are left over");
+}
+
+#[test]
+fn dragging_a_card_to_another_column_moves_the_issue() {
+    let mut h = window();
+    h.click("view:Board");
+    let before = h
+        .app
+        .store()
+        .issues
+        .iter()
+        .find(|i| i.number == 101)
+        .unwrap()
+        .status;
+    assert_eq!(before.label(), "In Progress");
+    h.drag_onto("card:101", "column:Todo");
+    let after = h
+        .app
+        .store()
+        .issues
+        .iter()
+        .find(|i| i.number == 101)
+        .unwrap()
+        .status;
+    assert_eq!(after.label(), "Todo", "the card changed column");
+    assert!(h.has("card:101"), "and it is still on the board");
+}
+
+#[test]
+fn a_click_without_moving_never_moves_a_card() {
+    let mut h = window();
+    h.click("view:Board");
+    h.click("card:101");
+    let status = h
+        .app
+        .store()
+        .issues
+        .iter()
+        .find(|i| i.number == 101)
+        .unwrap()
+        .status;
+    assert_eq!(status.label(), "In Progress", "a plain click only opens the issue");
+}
