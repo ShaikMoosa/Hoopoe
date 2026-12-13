@@ -839,3 +839,51 @@ fn a_cycle_written_by_the_window_reads_back_the_same() {
     assert_eq!(back.cycles[0].name, "Sprint 2");
     assert!(back.cycles[0].closed);
 }
+
+#[test]
+fn update_issues_applies_one_patch_to_a_picked_set() {
+    let mut w = ws();
+    let today = model::today_days();
+    run(
+        &mut w,
+        json!({
+            "type": "UpdateIssues",
+            "numbers": [2, 3, 4, 9999],
+            "patch": { "status": "Done", "priority": "Urgent" }
+        }),
+    );
+    for n in [2, 3, 4] {
+        let i = issue(&w, n);
+        assert_eq!(i.status, Status::Done, "{} took the status", n);
+        assert_eq!(i.priority, Priority::Urgent, "{} took the priority", n);
+        assert_eq!(i.status_since, today, "{} restarted its status clock", n);
+    }
+    assert!(w.store.issue_index(9999).is_none(), "a number that is not there is ignored");
+}
+
+#[test]
+fn update_issues_can_add_a_label_without_losing_the_others() {
+    let mut w = ws();
+    run(
+        &mut w,
+        json!({
+            "type": "UpdateIssues",
+            "numbers": [2, 3],
+            "patch": {},
+            "labels_add": ["Testing"]
+        }),
+    );
+    assert!(issue(&w, 2).labels.contains(&"Testing".to_string()));
+    assert!(issue(&w, 2).labels.contains(&"Feature".to_string()), "its own label stays");
+    assert!(issue(&w, 3).labels.contains(&"Testing".to_string()));
+    assert!(issue(&w, 3).labels.contains(&"Bug".to_string()));
+    // and the same label twice does not pile up
+    run(
+        &mut w,
+        json!({ "type": "UpdateIssues", "numbers": [2], "patch": {}, "labels_add": ["Testing"] }),
+    );
+    assert_eq!(
+        issue(&w, 2).labels.iter().filter(|l| *l == "Testing").count(),
+        1
+    );
+}

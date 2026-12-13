@@ -233,3 +233,34 @@
   font-size: 13px;
   color: var(--text-secondary);
 }
+
+/* Dragging a card: the card fades, the column under it shows it will take it. */
+.card {
+  cursor: grab;
+}
+
+.card.is-dragging {
+  opacity: 0.45;
+}
+
+.column.is-drop,
+.lane-cell.is-drop {
+  background: #171717;
+  border-radius: 8px;
+  outline: 1px solid #2a2a2a;
+}
+
+.card-parent:hover {
+  color: #c9c9c9;
+}
+
+/* The hidden-columns panel rows bring their column back. */
+.hidden-row {
+  padding: 0 8px;
+  border-radius: 6px;
+  text-align: left;
+}
+
+.hidden-row:hover {
+  background: #1c1c1c;
+}

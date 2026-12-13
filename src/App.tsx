@@ -453,7 +453,7 @@ export function App() {
             ? { project: value }
             : group === "Label"
               ? { labels: [value] }
-            : group === "Status" || group === "No grouping"
+            : group === "Status"
               ? { status: value as Status }
               : null;
     setComposer({ open: true, fullscreen: false, preset });

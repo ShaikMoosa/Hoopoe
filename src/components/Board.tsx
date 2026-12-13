@@ -1,8 +1,8 @@
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { useApp } from "../store";
 import { BOARD_STATUS_ORDER, STATUS_LABEL, STATUS_ORDER, bucketOf, groupIssues } from "../selectors";
 import "../styles/board.css";
-import type { DisplayOptions, Issue, Status } from "../backend/types";
+import type { DisplayOptions, Issue, Priority, Status } from "../backend/types";
 import {
   Avatar,
   IconCube,
@@ -20,12 +20,22 @@ function BoardCard({
   issue,
   teamKey,
   options,
+  columnKey,
+  dragging,
   onOpen,
+  onOpenParent,
+  onDragStart,
+  onDragEnd,
 }: {
   issue: Issue;
   teamKey: string;
   options: DisplayOptions;
+  columnKey: string;
+  dragging: boolean;
   onOpen: (issue: Issue) => void;
+  onOpenParent: (issue: Issue) => void;
+  onDragStart: (issue: Issue, from: string) => void;
+  onDragEnd: () => void;
 }) {
   const snap = useApp((s) => s.snap)!;
   const { store } = snap;
@@ -35,15 +45,41 @@ function BoardCard({
   const assignee = store.members.find((m) => m.name === issue.assignee);
   const progress = useMemo(() => childProgress(issue, store.issues), [issue, store.issues]);
   const parent = issue.parent !== null ? store.issues.find((i) => i.number === issue.parent) : null;
+  const parentKey = parent
+    ? `${store.teams.find((t) => t.name === parent.team)?.key ?? teamKey}-${parent.number}`
+    : "";
   const show = (name: string) => options.properties.includes(name);
 
   return (
-    <article className="card" onClick={() => onOpen(issue)}>
+    <article
+      className={`card${dragging ? " is-dragging" : ""}`}
+      draggable
+      onDragStart={(e) => {
+        e.dataTransfer.setData("text/plain", String(issue.number));
+        e.dataTransfer.effectAllowed = "move";
+        onDragStart(issue, columnKey);
+      }}
+      onDragEnd={onDragEnd}
+      onClick={() => onOpen(issue)}
+    >
       <div className="card-top">
-        <span className={parent ? "card-parent" : "card-id"}>
-          {teamKey}-{issue.number}
-          {parent ? ` › ${parent.title}` : ""}
-        </span>
+        {parent ? (
+          <span
+            className="card-parent"
+            role="button"
+            title={`Open ${parentKey}`}
+            onClick={(e) => {
+              e.stopPropagation();
+              onOpenParent(parent);
+            }}
+          >
+            {teamKey}-{issue.number} › {parent.title}
+          </span>
+        ) : (
+          <span className="card-id">
+            {teamKey}-{issue.number}
+          </span>
+        )}
         {show("Assignee") ? (
           assignee ? (
             <Avatar initials={assignee.initials} rgb={assignee.rgb} size={16} />
@@ -109,9 +145,97 @@ export function Board({
 }) {
   const snap = useApp((s) => s.snap)!;
   const { store } = snap;
+  const run = useApp((s) => s.run);
   const [menuFor, setMenuFor] = useState<string | null>(null);
-  const keyOf = (issue: Issue) =>
-    `${store.teams.find((t) => t.name === issue.team)?.key ?? "ISS"}-${issue.number}`;
+  /** The card being dragged, and the column it came from. */
+  const drag = useRef<{ number: number; from: string } | null>(null);
+  const dragged = useRef(false);
+  const [dropKey, setDropKey] = useState<string | null>(null);
+
+  /** What dropping a card into a column changes, given the board's grouping. */
+  const dropPatch = (
+    issue: Issue,
+    group: { key: string; status: Status | null },
+    from: string | undefined,
+  ): Partial<Issue> | null => {
+    switch (options.group) {
+      case "Status":
+        return group.status && group.status !== issue.status ? { status: group.status } : null;
+      case "Status type": {
+        const representative: Record<string, Status> = {
+          Backlog: "Backlog",
+          Unstarted: "Todo",
+          Started: "InProgress",
+          Completed: "Done",
+          Canceled: "Canceled",
+        };
+        const next = representative[group.key];
+        return next && next !== issue.status ? { status: next } : null;
+      }
+      case "Priority":
+        return group.key !== issue.priority ? { priority: group.key as Priority } : null;
+      case "Assignee": {
+        const next = group.key === "Unassigned" ? null : group.key;
+        return next !== issue.assignee ? { assignee: next } : null;
+      }
+      case "Project":
+        return group.key !== issue.project ? { project: group.key } : null;
+      case "Label": {
+        const labels = issue.labels.filter((l) => l !== from);
+        if (group.key !== "No label" && !labels.includes(group.key)) labels.push(group.key);
+        return { labels };
+      }
+      default:
+        return null;
+    }
+  };
+
+  const over = (group: { key: string }) => (e: React.DragEvent) => {
+    e.preventDefault();
+    e.dataTransfer.dropEffect = "move";
+    setDropKey(group.key);
+  };
+  const leave = (e: React.DragEvent) => {
+    const next = e.relatedTarget as Node | null;
+    if (next && (e.currentTarget as Node).contains(next)) return;
+    setDropKey(null);
+  };
+  const drop = (group: { key: string; status: Status | null }) => (e: React.DragEvent) => {
+    e.preventDefault();
+    setDropKey(null);
+    const number = Number(e.dataTransfer.getData("text/plain"));
+    const issue = store.issues.find((i) => i.number === number);
+    const from = drag.current?.from;
+    drag.current = null;
+    if (!issue) return;
+    const patch = dropPatch(issue, group, from);
+    if (patch) void run({ type: "UpdateIssue", number: issue.number, patch });
+  };
+  // A click after a drag is the drag's, not the card's.
+  const openUnlessDragged = (issue: Issue) => {
+    if (dragged.current) return;
+    onOpenIssue(issue);
+  };
+  const startDrag = (issue: Issue, from: string) => {
+    dragged.current = true;
+    drag.current = { number: issue.number, from };
+  };
+  const endDrag = () => {
+    drag.current = null;
+    window.setTimeout(() => {
+      dragged.current = false;
+    }, 0);
+  };
+  /** A hidden column in the panel comes back: hand-hidden, or empty. */
+  const reveal = (key: string) => {
+    if ((options.hidden ?? []).includes(key)) {
+      onChange?.({ ...options, hidden: (options.hidden ?? []).filter((k) => k !== key) });
+    } else if (!options.showEmptyColumns) {
+      onChange?.({ ...options, showEmptyColumns: true });
+    }
+  };
+  const teamKeyOf = (issue: Issue) =>
+    store.teams.find((t) => t.name === issue.team)?.key ?? "ISS";
   const grouped = groupIssues(issues, { all: store.issues, options, team });
   const byStatus = options.group === "Status" || options.group === "No grouping";
   const groups = byStatus
@@ -230,16 +354,27 @@ export function Board({
             </div>
             <div className="lane-columns">
               {columns.map((group) => (
-                <div className="lane-cell" key={`${lane.key}-${group.key}`}>
+                <div
+                  className={`lane-cell${dropKey === group.key ? " is-drop" : ""}`}
+                  key={`${lane.key}-${group.key}`}
+                  onDragOver={over(group)}
+                  onDragLeave={leave}
+                  onDrop={drop(group)}
+                >
                   {lane.issues
                     .filter((i) => group.issues.some((g) => g.number === i.number))
                     .map((issue) => (
                       <BoardCard
                         key={issue.number}
                         issue={issue}
-                        teamKey={keyOf(issue)}
+                        teamKey={teamKeyOf(issue)}
                         options={options}
-                        onOpen={onOpenIssue}
+                        columnKey={group.key}
+                        dragging={drag.current?.number === issue.number}
+                        onOpen={openUnlessDragged}
+                        onOpenParent={onOpenIssue}
+                        onDragStart={startDrag}
+                        onDragEnd={endDrag}
                       />
                     ))}
                 </div>
@@ -254,18 +389,33 @@ export function Board({
   return (
     <div className="board">
       {columns.map((group) => (
-        <section className="column" key={group.key}>
+        <section
+          className={`column${dropKey === group.key ? " is-drop" : ""}`}
+          key={group.key}
+          onDragOver={over(group)}
+          onDragLeave={leave}
+          onDrop={drop(group)}
+        >
           {head(group)}
           {group.issues.map((issue) => (
             <BoardCard
               key={issue.number}
               issue={issue}
-              teamKey={keyOf(issue)}
+              teamKey={teamKeyOf(issue)}
               options={options}
-              onOpen={onOpenIssue}
+              columnKey={group.key}
+              dragging={drag.current?.number === issue.number}
+              onOpen={openUnlessDragged}
+              onOpenParent={onOpenIssue}
+              onDragStart={startDrag}
+              onDragEnd={endDrag}
             />
           ))}
-          <button className="column-add">
+          <button
+            className="column-add"
+            title={`New issue in ${group.label}`}
+            onClick={() => onNewInColumn?.(options.group, group.key)}
+          >
             <IconPlus size={14} color="#8a8f98" />
           </button>
         </section>
@@ -277,10 +427,15 @@ export function Board({
             <span>Hidden columns</span>
           </div>
           {hiddenPanel.map((h) => (
-            <div className="hidden-row" key={h.key}>
+            <button
+              className="hidden-row"
+              key={h.key}
+              title={`Show ${h.label}`}
+              onClick={() => reveal(h.key)}
+            >
               {h.status ? <StatusIcon status={h.status} /> : null}
               <span>{h.label}</span>
-            </div>
+            </button>
           ))}
         </aside>
       ) : null}

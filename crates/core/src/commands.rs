@@ -124,7 +124,7 @@ where
     Option::<T>::deserialize(d).map(Some)
 }
 
-#[derive(Deserialize, Default, Debug)]
+#[derive(Deserialize, Clone, Default, Debug)]
 pub struct IssuePatch {
     #[serde(default)]
     pub title: Option<String>,
@@ -155,12 +155,25 @@ pub struct IssuePatch {
 }
 
 impl IssuePatch {
-    fn apply(self, issue: &mut Issue) {
-        if let Some(v) = self.title {
-            issue.title = v;
+    /// A parent that is not there, the issue itself, or one of its own
+    /// sub-issues would make a dangling or looping tree.
+    fn guard_parent(&mut self, store: &Store, number: u32) {
+        if let Some(Some(parent)) = self.parent {
+            if parent == number
+                || store.issue_index(parent).is_none()
+                || store.under(parent, number)
+            {
+                self.parent = None;
+            }
         }
-        if let Some(v) = self.description {
-            issue.description = v;
+    }
+
+    fn apply(&self, issue: &mut Issue) {
+        if let Some(v) = &self.title {
+            issue.title = v.clone();
+        }
+        if let Some(v) = &self.description {
+            issue.description = v.clone();
         }
         if let Some(v) = self.status {
             if issue.status != v {
@@ -171,14 +184,14 @@ impl IssuePatch {
         if let Some(v) = self.priority {
             issue.priority = v;
         }
-        if let Some(v) = self.assignee {
-            issue.assignee = v;
+        if let Some(v) = &self.assignee {
+            issue.assignee = v.clone();
         }
-        if let Some(v) = self.labels {
-            issue.labels = v;
+        if let Some(v) = &self.labels {
+            issue.labels = v.clone();
         }
-        if let Some(v) = self.project {
-            issue.project = v;
+        if let Some(v) = &self.project {
+            issue.project = v.clone();
         }
         if let Some(v) = self.due {
             issue.due = v;
@@ -189,14 +202,14 @@ impl IssuePatch {
         if let Some(v) = self.parent {
             issue.parent = v;
         }
-        if let Some(v) = self.cycle {
-            issue.cycle = v;
+        if let Some(v) = &self.cycle {
+            issue.cycle = v.clone();
         }
-        if let Some(v) = self.milestone {
-            issue.milestone = v;
+        if let Some(v) = &self.milestone {
+            issue.milestone = v.clone();
         }
-        if let Some(v) = self.team {
-            issue.team = v;
+        if let Some(v) = &self.team {
+            issue.team = v.clone();
         }
         issue.updated = model::today_days();
     }
@@ -317,6 +330,14 @@ pub enum Command {
     UpdateIssue {
         number: u32,
         patch: IssuePatch,
+    },
+    /// The same change over several picked issues, applied and saved once.
+    UpdateIssues {
+        numbers: Vec<u32>,
+        patch: IssuePatch,
+        /// Labels to add to every picked issue, leaving its others alone.
+        #[serde(default)]
+        labels_add: Vec<String>,
     },
     CreateIssue {
         title: String,
@@ -443,18 +464,27 @@ pub fn apply(store: &mut Store, ui: &mut UiState, command: Command) {
             number,
             mut patch,
         } => {
-            // A parent that is not there, the issue itself, or one of its own
-            // sub-issues would make a dangling or looping tree.
-            if let Some(Some(parent)) = patch.parent {
-                if parent == number
-                    || store.issue_index(parent).is_none()
-                    || store.under(parent, number)
-                {
-                    patch.parent = None;
-                }
-            }
+            patch.guard_parent(store, number);
             if let Some(i) = store.issue_index(number) {
                 patch.apply(&mut store.issues[i]);
+            }
+        }
+        Command::UpdateIssues {
+            numbers,
+            mut patch,
+            labels_add,
+        } => {
+            // One change over a picked set, so it is one save.
+            for number in numbers {
+                patch.guard_parent(store, number);
+                if let Some(i) = store.issue_index(number) {
+                    patch.apply(&mut store.issues[i]);
+                    for label in &labels_add {
+                        if !store.issues[i].labels.contains(label) {
+                            store.issues[i].labels.push(label.clone());
+                        }
+                    }
+                }
             }
         }
         Command::CreateIssue {
