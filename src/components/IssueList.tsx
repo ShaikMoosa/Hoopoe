@@ -2,8 +2,9 @@ import { useMemo } from "react";
 import { displayFor, useApp } from "../store";
 import { childProgress, groupIssues, issuesForSavedView, issuesForView } from "../selectors";
 import { Board } from "./Board";
+import { GroupIcon } from "./GroupIcon";
 import { DisplayOptionsPopover } from "./DisplayOptions";
-import type { DisplayOptions, Issue, Priority, SavedView, Status } from "../backend/types";
+import type { DisplayOptions, Issue, SavedView } from "../backend/types";
 import {
   Avatar,
   IconChevronDown,
@@ -13,7 +14,6 @@ import {
   IconPerson,
   IconPlus,
   IconSliders,
-  IconTag,
   PriorityIcon,
   ProgressRing,
   StatusIcon,
@@ -84,47 +84,6 @@ function LabelChip({ name, rgb }: { name: string; rgb: [number, number, number] 
       {name}
     </span>
   );
-}
-
-/** The icon a group strip carries, by what the list is grouped by. */
-function GroupIcon({
-  kind,
-  groupKey,
-  status,
-}: {
-  kind: string;
-  groupKey: string;
-  status: Status | null;
-}) {
-  const snap = useApp((s) => s.snap)!;
-  const { store } = snap;
-  switch (kind) {
-    case "status":
-    case "statusType":
-      return status ? <StatusIcon status={status} /> : null;
-    case "priority":
-      return <PriorityIcon priority={groupKey as Priority} />;
-    case "assignee": {
-      const member = store.members.find((m) => m.name === groupKey);
-      return member ? (
-        <Avatar initials={member.initials} rgb={member.rgb} size={16} />
-      ) : (
-        <IconPerson size={16} color="#6b6b6b" />
-      );
-    }
-    case "project":
-      return <IconCube size={15} color="#8a8f98" />;
-    case "label": {
-      const label = store.labels.find((l) => l.name === groupKey);
-      return label ? (
-        <i className="chip-dot" style={{ background: `rgb(${label.rgb.join(",")})` }} />
-      ) : (
-        <IconTag size={15} color="#6b6b6b" />
-      );
-    }
-    default:
-      return <IconPerson size={16} color="#6b6b6b" />;
-  }
 }
 
 function Row({
@@ -249,6 +208,7 @@ export function IssueList({
   hideTabs,
   onDisplayChange,
   savedView,
+  onNewInColumn,
 }: {
   team: string;
   view: string | null;
@@ -263,6 +223,8 @@ export function IssueList({
   onDisplayChange: (options: DisplayOptions) => void;
   /** A saved view's filters, applied on top of the tab's own scope. */
   savedView?: SavedView;
+  /** Opens the composer with a board column's value already set. */
+  onNewInColumn?: (group: string, value: string) => void;
 }) {
   const snap = useApp((s) => s.snap)!;
   const { store } = snap;
@@ -289,7 +251,14 @@ export function IssueList({
         </div>
       )}
       {options.layout === "board" ? (
-        <Board issues={issues} team={team} options={options} onOpenIssue={onOpenIssue} />
+        <Board
+          issues={issues}
+          team={team}
+          options={options}
+          onOpenIssue={onOpenIssue}
+          onNewInColumn={onNewInColumn}
+          onChange={onDisplayChange}
+        />
       ) : (
         <div className="list">
           {groups.map((group) => {

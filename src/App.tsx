@@ -12,7 +12,7 @@ import { copyText } from "./clipboard";
 import { QuickCreate } from "./components/QuickCreate";
 import { Keyboard, isTyping } from "./keyboard";
 import { branchName, handleOf, issueKey, issueUrl } from "./selectors";
-import type { Issue, Snapshot, Tab } from "./backend/types";
+import type { Issue, Priority, Snapshot, Status, Tab } from "./backend/types";
 
 const VIEW_TITLES: Record<string, string> = {
   active: "Active",
@@ -39,7 +39,11 @@ export function App() {
   const [displayOpen, setDisplayOpen] = useState(false);
   const [commandOpen, setCommandOpen] = useState(false);
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
-  const [composer, setComposer] = useState({ open: false, fullscreen: false });
+  const [composer, setComposer] = useState({
+    open: false,
+    fullscreen: false,
+    preset: null as { status?: Status; priority?: Priority; assignee?: string | null; project?: string } | null,
+  });
   const [quickCreate, setQuickCreate] = useState<"label" | "project" | null>(null);
   const keyboard = useRef(new Keyboard());
 
@@ -116,9 +120,9 @@ export function App() {
       case "help":
         return setShortcutsOpen(true);
       case "new-issue":
-        return setComposer({ open: true, fullscreen: false });
+        return setComposer({ open: true, fullscreen: false, preset: null });
       case "new-issue-fullscreen":
-        return setComposer({ open: true, fullscreen: true });
+        return setComposer({ open: true, fullscreen: true, preset: null });
       case "copy-id":
       case "copy-url":
       case "copy-title":
@@ -230,6 +234,21 @@ export function App() {
     });
   };
 
+  // A board column's + starts the new issue with that column's value.
+  const newInColumn = (group: string, value: string) => {
+    const preset =
+      group === "Priority"
+        ? { priority: value as Priority }
+        : group === "Assignee"
+          ? { assignee: value === "Unassigned" ? null : value }
+          : group === "Project"
+            ? { project: value }
+            : group === "Status" || group === "No grouping"
+              ? { status: value as Status }
+              : null;
+    setComposer({ open: true, fullscreen: false, preset });
+  };
+
   // Deleting an issue closes its tab; the last tab falls back to the list.
   const closeIssueTab = (id: string) => {
     if (snap.ui.tabs.length > 1) {
@@ -296,7 +315,7 @@ export function App() {
         <Header
           title={saved.name}
           context={team}
-          onNewIssue={() => setComposer({ open: true, fullscreen: false })}
+          onNewIssue={() => setComposer({ open: true, fullscreen: false, preset: null })}
         />
         <IssueList
           team={team}
@@ -328,7 +347,7 @@ export function App() {
                     : tab.title
           }
           context={tab.kind === "inbox" ? null : team}
-          onNewIssue={() => setComposer({ open: true, fullscreen: false })}
+          onNewIssue={() => setComposer({ open: true, fullscreen: false, preset: null })}
         />
         {tab.kind === "issues" ? (
           <IssueList
@@ -338,6 +357,7 @@ export function App() {
             onDisplay={() => setDisplayOpen((v) => !v)}
             displayOpen={displayOpen}
             onOpenIssue={openIssue}
+            onNewInColumn={newInColumn}
             onDisplayChange={(next) =>
               setDisplay(`issues:${team}:${view}`, next)
             }
@@ -403,7 +423,7 @@ export function App() {
           } else if (action.kind === "openShortcuts") {
             setShortcutsOpen(true);
           } else if (action.kind === "createIssue") {
-            setComposer({ open: true, fullscreen: action.fullscreen });
+            setComposer({ open: true, fullscreen: action.fullscreen, preset: null });
           } else if (action.kind === "createLabel") {
             setQuickCreate("label");
           } else if (action.kind === "createProject") {
@@ -461,7 +481,8 @@ export function App() {
         fullscreen={composer.fullscreen}
         team={team}
         project={tab.kind === "project" ? tab.target : null}
-        onClose={() => setComposer({ open: false, fullscreen: false })}
+        preset={composer.preset}
+        onClose={() => setComposer({ open: false, fullscreen: false, preset: null })}
       />
     </>
   );

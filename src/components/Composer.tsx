@@ -30,12 +30,20 @@ export function IssueComposer({
   fullscreen,
   team,
   project,
+  preset,
   onClose,
 }: {
   open: boolean;
   fullscreen: boolean;
   team: string;
   project: string | null;
+  /** Values a board column's + starts the new issue with. */
+  preset?: {
+    status?: Status;
+    priority?: Priority;
+    assignee?: string | null;
+    project?: string;
+  } | null;
   onClose: () => void;
 }) {
   const snap = useApp((s) => s.snap);
@@ -61,14 +69,14 @@ export function IssueComposer({
     if (!open) return;
     setTitle("");
     setDescription("");
-    setStatus("Todo");
-    setPriority("None");
-    setAssignee(null);
+    setStatus(preset?.status ?? "Todo");
+    setPriority(preset?.priority ?? "None");
+    setAssignee(preset?.assignee ?? null);
     setLabels([]);
-    setProjectName(project ?? projects[0]?.name ?? "");
+    setProjectName(preset?.project ?? project ?? projects[0]?.name ?? "");
     setMenu(null);
     titleRef.current?.focus();
-  }, [open, project, projects]);
+  }, [open, project, projects, preset]);
 
   const canSubmit = title.trim().length > 0;
 

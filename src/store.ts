@@ -127,6 +127,7 @@ export const defaultDisplay = (): DisplayOptions => ({
     "Pull requests",
   ],
   collapsed: [],
+  hidden: [],
 });
 
 export const displayFor = (snap: Snapshot | null, key: string): DisplayOptions => ({

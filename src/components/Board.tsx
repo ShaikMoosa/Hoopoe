@@ -1,4 +1,4 @@
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
 import { useApp } from "../store";
 import { BOARD_STATUS_ORDER, STATUS_LABEL, STATUS_ORDER, bucketOf, groupIssues } from "../selectors";
 import "../styles/board.css";
@@ -13,6 +13,7 @@ import {
   ProgressRing,
   StatusIcon,
 } from "./Icons";
+import { GroupIcon } from "./GroupIcon";
 import { childProgress } from "../selectors";
 
 function BoardCard({
@@ -94,14 +95,21 @@ export function Board({
   team,
   options,
   onOpenIssue,
+  onNewInColumn,
+  onChange,
 }: {
   issues: Issue[];
   team: string;
   options: DisplayOptions;
   onOpenIssue: (issue: Issue) => void;
+  /** Opens the composer with the column's own value already set. */
+  onNewInColumn?: (group: string, value: string) => void;
+  /** Lets the column menu change the view's display options. */
+  onChange?: (options: DisplayOptions) => void;
 }) {
   const snap = useApp((s) => s.snap)!;
   const { store } = snap;
+  const [menuFor, setMenuFor] = useState<string | null>(null);
   const teamKey = store.teams.find((t) => t.name === team)?.key ?? "ISS";
   const grouped = groupIssues(issues, { all: store.issues, options, team });
   const byStatus = options.group === "Status" || options.group === "No grouping";
@@ -114,7 +122,7 @@ export function Board({
     : grouped;
 
   // With empty columns on, every status gets a column even when it has none.
-  const columns = useMemo(() => {
+  const withEmpty = useMemo(() => {
     if (!options.showEmptyColumns || !byStatus) return groups;
     const present = new Set(groups.map((g) => g.status));
     const empty = STATUS_ORDER.filter((s) => !present.has(s)).map((s) => ({
@@ -134,8 +142,16 @@ export function Board({
     );
   }, [groups, options.showEmptyColumns, byStatus]);
 
+  // Columns the person hid from the header menu stay out of the board.
+  const columns = withEmpty.filter((g) => !(options.hidden ?? []).includes(g.key));
   const shown = new Set(columns.map((g) => g.status));
-  const hidden = STATUS_ORDER.filter((s) => !shown.has(s) && !options.showEmptyColumns);
+  // What the hidden-columns panel lists: the statuses that have no column when
+  // the board groups by status, plus whatever the person hid by hand.
+  const hiddenPanel: { key: string; label: string; status: Status | null }[] = byStatus
+    ? STATUS_ORDER.filter(
+        (s) => (!shown.has(s) && !options.showEmptyColumns) || (options.hidden ?? []).includes(s),
+      ).map((s) => ({ key: s, label: STATUS_LABEL[s], status: s as Status }))
+    : (options.hidden ?? []).map((k) => ({ key: k, label: k, status: null }));
 
   // A swimlane splits every column's cards by one more property.
   const lanes = useMemo(() => {
@@ -151,13 +167,46 @@ export function Board({
     return [...map.entries()].map(([key, lane]) => ({ key, ...lane }));
   }, [issues, options.subGroup]);
 
-  const head = (group: { status: Status | null; label: string; count: number }) => (
+  const head = (group: {
+    key: string;
+    status: Status | null;
+    label: string;
+    count: number;
+    kind: string;
+  }) => (
     <header className="column-head">
-      {group.status ? <StatusIcon status={group.status} /> : null}
+      <GroupIcon kind={group.kind} groupKey={group.key} status={group.status} />
       <span className="column-name">{group.label}</span>
       <span className="column-count">{group.count}</span>
-      <IconMore size={14} color="#8a8f98" />
-      <IconPlus size={14} color="#8a8f98" />
+      <span className="column-menu-wrap">
+        <button
+          className="column-icon"
+          title={`${group.label} actions`}
+          onClick={() => setMenuFor(menuFor === group.key ? null : group.key)}
+        >
+          <IconMore size={14} color="#8a8f98" />
+        </button>
+        {menuFor === group.key ? (
+          <div className="column-menu">
+            <button
+              className="column-menu-item"
+              onClick={() => {
+                setMenuFor(null);
+                onChange?.({ ...options, hidden: [...(options.hidden ?? []), group.key] });
+              }}
+            >
+              Hide column
+            </button>
+          </div>
+        ) : null}
+      </span>
+      <button
+        className="column-icon"
+        title={`New issue in ${group.label}`}
+        onClick={() => onNewInColumn?.(options.group, group.key)}
+      >
+        <IconPlus size={14} color="#8a8f98" />
+      </button>
     </header>
   );
 
@@ -221,15 +270,15 @@ export function Board({
         </section>
       ))}
 
-      {hidden.length > 0 ? (
+      {hiddenPanel.length > 0 ? (
         <aside className="hidden-columns">
           <div className="hidden-head">
             <span>Hidden columns</span>
           </div>
-          {hidden.map((s: Status) => (
-            <div className="hidden-row" key={s}>
-              <StatusIcon status={s} />
-              <span>{STATUS_LABEL[s]}</span>
+          {hiddenPanel.map((h) => (
+            <div className="hidden-row" key={h.key}>
+              {h.status ? <StatusIcon status={h.status} /> : null}
+              <span>{h.label}</span>
             </div>
           ))}
         </aside>
