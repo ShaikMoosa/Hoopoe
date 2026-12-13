@@ -336,6 +336,83 @@
   border-radius: 6px;
 }
 
+.header-crumb {
+  max-width: 240px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-heading);
+}
+
+.header-crumb:hover {
+  color: #fff;
+}
+
+.header-menu-wrap {
+  position: relative;
+  display: flex;
+}
+
+.issue-menu {
+  position: absolute;
+  top: calc(100% + 6px);
+  right: 0;
+  z-index: 40;
+  min-width: 232px;
+  padding: 4px;
+  border-radius: 8px;
+  border: 1px solid #2a2a2c;
+  background: #1c1c1e;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.5);
+  display: flex;
+  flex-direction: column;
+}
+
+.issue-menu-item {
+  height: 28px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 18px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+  color: #e6e6e6;
+  font-size: 13px;
+  text-align: left;
+  white-space: nowrap;
+}
+
+.issue-menu-item:hover {
+  background: #262628;
+}
+
+.issue-menu-item kbd {
+  font: inherit;
+  font-size: 11px;
+  color: #8a8f98;
+}
+
+.issue-menu-item.danger {
+  color: #eb5757;
+}
+
+.issue-menu-item.danger:hover {
+  background: rgba(235, 87, 87, 0.12);
+}
+
+.issue-menu-sep {
+  height: 1px;
+  margin: 4px 6px;
+  background: #2a2a2c;
+}
+
 .new-issue {
   display: flex;
   align-items: center;
@@ -407,6 +484,8 @@
 .round-btn {
   width: 28px;
   height: 28px;
+  border: 0;
+  padding: 0;
   border-radius: 50%;
   display: flex;
   align-items: center;

@@ -156,27 +156,79 @@ export function keyName(e: KeyboardEvent): string {
   return [...mods, key].join("+");
 }
 
+/** Shift turns some keys into a different character, so the event says ">" or
+ *  "?" where the shortcut is written "Ctrl Shift ." or "?". */
+const SHIFTED: Record<string, string> = {
+  "?": "/",
+  ">": ".",
+  "<": ",",
+  '"': "'",
+  ":": ";",
+  "~": "`",
+  "{": "[",
+  "}": "]",
+  "|": "\\",
+  "+": "=",
+  "_": "-",
+  "!": "1",
+  "@": "2",
+  "#": "3",
+  "$": "4",
+  "%": "5",
+  "^": "6",
+  "&": "7",
+  "*": "8",
+  "(": "9",
+  ")": "0",
+};
+
+/** The other names one event answers to: the base key with Shift kept, and the
+ *  character itself with Shift dropped, which is how "?" and "#" are written. */
+function altNames(e: KeyboardEvent): string[] {
+  if (!e.shiftKey) return [];
+  const key = e.key.toLowerCase();
+  const base = SHIFTED[key];
+  if (!base) return [];
+  const mods: string[] = [];
+  if (e.ctrlKey || e.metaKey) mods.push("ctrl");
+  if (e.altKey) mods.push("alt");
+  mods.push("shift");
+  mods.sort();
+  const bare: string[] = [];
+  if (e.ctrlKey || e.metaKey) bare.push("ctrl");
+  if (e.altKey) bare.push("alt");
+  bare.sort();
+  return [[...mods, base].join("+"), [...bare, key].join("+")];
+}
+
 /** Resolves a key event to a shortcut id, or null. Chords are two presses. */
 export class Keyboard {
   private prefix: string | null = null;
   private at = 0;
 
   resolve(e: KeyboardEvent, now: number): string | null {
-    const name = keyName(e);
+    const names = [keyName(e), ...altNames(e)];
+    const lookup = (table: Map<string, string> | undefined) => {
+      for (const name of names) {
+        const id = table?.get(name);
+        if (id) return id;
+      }
+      return null;
+    };
 
     if (this.prefix && now - this.at < 1500) {
-      const id = CHORDS.get(this.prefix)?.get(name) ?? null;
+      const id = lookup(CHORDS.get(this.prefix));
       this.prefix = null;
       return id;
     }
     this.prefix = null;
 
-    if (CHORDS.has(name)) {
-      this.prefix = name;
+    if (CHORDS.has(names[0])) {
+      this.prefix = names[0];
       this.at = now;
       return null;
     }
-    return DIRECT.get(name) ?? null;
+    return lookup(DIRECT);
   }
 
   reset() {

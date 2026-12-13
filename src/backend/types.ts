@@ -154,6 +154,7 @@ export interface Store {
   notifications: Notification[];
   next_number: number;
   inbox_seen: number;
+  favourites: number[];
 }
 
 export type ScreenKind =
@@ -225,6 +226,7 @@ export type Command =
   | { type: "DeleteIssue"; number: number }
   | { type: "AddComment"; number: number; body: string }
   | { type: "SetIssueSubscribed"; number: number; subscribed: boolean }
+  | { type: "SetIssueFavourite"; number: number; favourite: boolean }
   | { type: "UpdateProject"; name: string; patch: Partial<Project> }
   | { type: "AddProjectUpdate"; project: string; body: string; via: string | null }
   | { type: "CreateProject"; name: string; key: string; team: string }

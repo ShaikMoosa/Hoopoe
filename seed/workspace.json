@@ -804,7 +804,8 @@
     "milestones": [],
     "notifications": [],
     "next_number": 102,
-    "inbox_seen": 20800
+    "inbox_seen": 20800,
+    "favourites": []
   },
   "ui": {
     "tabs": [

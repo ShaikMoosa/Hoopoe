@@ -491,6 +491,9 @@ pub struct Store {
     /// The day the inbox was last opened; comments after it count as unread.
     #[serde(default)]
     pub inbox_seen: i64,
+    /// The issues the person has starred, so the star survives a restart.
+    #[serde(default)]
+    pub favourites: Vec<u32>,
     /// Time boxes the team works in. Missing from older files, so it defaults
     /// to none rather than failing to load.
     #[serde(default)]

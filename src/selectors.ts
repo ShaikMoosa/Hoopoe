@@ -1,4 +1,4 @@
-import type { DisplayOptions, Issue, Priority, Status, Team } from "./backend/types";
+import type { DisplayOptions, Issue, Priority, Status, Store, Team } from "./backend/types";
 
 export const STATUS_ORDER: Status[] = [
   "InProgress",
@@ -72,6 +72,30 @@ export interface Group {
 export function issueKey(issue: Issue, teams: Team[]): string {
   const team = teams.find((t) => t.name === issue.team);
   return `${team?.key ?? "ISS"}-${issue.number}`;
+}
+
+/** The link the app copies for an issue. */
+export function issueUrl(issue: Issue, teams: Team[]): string {
+  return `hoopoe://issue/${issueKey(issue, teams)}`;
+}
+
+/** The handle the current person goes by, e.g. `s.moosa`. */
+export function handleOf(store: Store): string {
+  const me = store.members.find((m) => m.name === store.me);
+  return me?.handle || store.me.toLowerCase().replace(/[^a-z0-9]+/g, ".");
+}
+
+/** The branch name a person would create for the issue: their handle, the
+ *  key and number, then a slug of the title, the way Linear writes it. */
+export function branchName(issue: Issue, teams: Team[], handle: string): string {
+  const slug = issue.title
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "")
+    .slice(0, 50)
+    .replace(/-+$/, "");
+  const key = issueKey(issue, teams).toLowerCase();
+  return `${handle}/${key}${slug ? `-${slug}` : ""}`;
 }
 
 export function sortIssues(issues: Issue[], order: string): Issue[] {

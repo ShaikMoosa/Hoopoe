@@ -95,6 +95,13 @@ export function fixtureBackend() {
           break;
         }
 
+        case "SetIssueFavourite": {
+          const issue = store.issues.find((i) => i.number === command.number);
+          store.favourites = store.favourites.filter((n) => n !== command.number);
+          if (command.favourite && issue) store.favourites.push(command.number);
+          break;
+        }
+
         case "AddProjectUpdate": {
           const project = store.projects.find((p) => p.name === command.project);
           if (project) {

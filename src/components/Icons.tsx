@@ -239,6 +239,18 @@ export const IconStar = (p: IconProps) => (
   </Svg>
 );
 
+export const IconStarFilled = ({ size = 16, color = "#F2C94C" }: IconProps) => (
+  <svg width={size} height={size} viewBox="0 0 16 16" fill="none" aria-hidden="true">
+    <path
+      d="M8 2.2l1.8 3.7 4 .6-2.9 2.8.7 4L8 11.4 4.4 13.3l.7-4-2.9-2.8 4-.6z"
+      fill={color}
+      stroke={color}
+      strokeWidth="1"
+      strokeLinejoin="round"
+    />
+  </svg>
+);
+
 export const IconGear = (p: IconProps) => (
   <Svg {...p}>
     <circle cx="8" cy="8" r="2.2" />
