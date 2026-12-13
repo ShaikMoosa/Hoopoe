@@ -317,6 +317,18 @@ export class Keyboard {
   }
 }
 
+/** Whether a dialog, menu or popover is open. The list's own cursor keys
+ *  stand aside while one is, the way the global shortcuts do. */
+let overlayOpen = false;
+
+export function setOverlayOpen(open: boolean) {
+  overlayOpen = open;
+}
+
+export function isOverlayOpen(): boolean {
+  return overlayOpen;
+}
+
 /** Typing in a field must not fire shortcuts. */
 export function isTyping(target: EventTarget | null): boolean {
   // The registry is a plain module so it can be tested without a window; in a

@@ -839,3 +839,70 @@ fn a_cycle_written_by_the_window_reads_back_the_same() {
     assert_eq!(back.cycles[0].name, "Sprint 2");
     assert!(back.cycles[0].closed);
 }
+
+#[test]
+fn update_issues_applies_one_patch_to_a_picked_set() {
+    let mut w = ws();
+    let today = model::today_days();
+    run(
+        &mut w,
+        json!({
+            "type": "UpdateIssues",
+            "numbers": [2, 3, 4, 9999],
+            "patch": { "status": "Done", "priority": "Urgent" }
+        }),
+    );
+    for n in [2, 3, 4] {
+        let i = issue(&w, n);
+        assert_eq!(i.status, Status::Done, "{} took the status", n);
+        assert_eq!(i.priority, Priority::Urgent, "{} took the priority", n);
+        assert_eq!(i.status_since, today, "{} restarted its status clock", n);
+    }
+    assert!(w.store.issue_index(9999).is_none(), "a number that is not there is ignored");
+}
+
+#[test]
+fn update_issues_can_add_a_label_without_losing_the_others() {
+    let mut w = ws();
+    run(
+        &mut w,
+        json!({
+            "type": "UpdateIssues",
+            "numbers": [2, 3],
+            "patch": {},
+            "labels_add": ["Testing"]
+        }),
+    );
+    assert!(issue(&w, 2).labels.contains(&"Testing".to_string()));
+    assert!(issue(&w, 2).labels.contains(&"Feature".to_string()), "its own label stays");
+    assert!(issue(&w, 3).labels.contains(&"Testing".to_string()));
+    assert!(issue(&w, 3).labels.contains(&"Bug".to_string()));
+    // and the same label twice does not pile up
+    run(
+        &mut w,
+        json!({ "type": "UpdateIssues", "numbers": [2], "patch": {}, "labels_add": ["Testing"] }),
+    );
+    assert_eq!(
+        issue(&w, 2).labels.iter().filter(|l| *l == "Testing").count(),
+        1
+    );
+}
+
+#[test]
+fn a_bulk_parent_is_judged_for_each_issue_separately() {
+    let mut w = ws();
+    // 1 is the parent of 2, so 2 refuses 1 as its parent while 4 accepts it.
+    run(
+        &mut w,
+        json!({ "type": "UpdateIssues", "numbers": [2, 4], "patch": { "parent": 1 } }),
+    );
+    assert_eq!(issue(&w, 2).parent, Some(1), "2 keeps its parent: 1 is already its parent");
+    assert_eq!(issue(&w, 4).parent, Some(1), "4 takes the parent 1");
+    // and a parent that would loop for one issue is still taken by the other
+    run(
+        &mut w,
+        json!({ "type": "UpdateIssues", "numbers": [1, 5], "patch": { "parent": 2 } }),
+    );
+    assert_eq!(issue(&w, 1).parent, None, "1 cannot sit under its own sub-issue");
+    assert_eq!(issue(&w, 5).parent, Some(2), "5 takes it");
+}

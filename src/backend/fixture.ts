@@ -204,6 +204,43 @@ export function fixtureBackend() {
           break;
         }
 
+        case "UpdateIssues": {
+          for (const number of command.numbers) {
+            const issue = store.issues.find((i) => i.number === number);
+            if (!issue) continue;
+            const p = command.patch;
+            if (p.title != null) issue.title = p.title;
+            if (p.description != null) issue.description = p.description;
+            if (p.status != null && issue.status !== p.status) {
+              issue.status = p.status;
+              issue.status_since = now;
+            }
+            if (p.priority != null) issue.priority = p.priority;
+            if (p.assignee !== undefined) issue.assignee = p.assignee;
+            if (p.labels != null) issue.labels = p.labels;
+            if (p.project != null) issue.project = p.project;
+            if (p.due !== undefined) issue.due = p.due;
+            if (p.estimate !== undefined) issue.estimate = p.estimate;
+            if (p.parent !== undefined) {
+              const parent = p.parent;
+              const loop =
+                parent !== null &&
+                (parent === issue.number ||
+                  !store.issues.some((i) => i.number === parent) ||
+                  under(store, parent, issue.number));
+              if (!loop) issue.parent = parent;
+            }
+            if (p.cycle !== undefined) issue.cycle = p.cycle;
+            if (p.milestone !== undefined) issue.milestone = p.milestone;
+            if (p.team != null) issue.team = p.team;
+            for (const label of command.labels_add ?? []) {
+              if (!issue.labels.includes(label)) issue.labels.push(label);
+            }
+            issue.updated = now;
+          }
+          break;
+        }
+
         case "CreateIssue": {
           const number = store.next_number++;
           const parent =

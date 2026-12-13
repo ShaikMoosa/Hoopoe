@@ -226,6 +226,14 @@ export interface Snapshot {
 
 export type Command =
   | { type: "UpdateIssue"; number: number; patch: Partial<Issue> }
+  /** The same change over several picked issues, applied and saved once. */
+  | {
+      type: "UpdateIssues";
+      numbers: number[];
+      patch: Partial<Issue>;
+      /** Labels to add to every picked issue, without touching the others. */
+      labels_add?: string[];
+    }
   | {
       type: "CreateIssue";
       title: string;
