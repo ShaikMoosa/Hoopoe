@@ -67,6 +67,8 @@ export interface Group {
   /** The group's issues in display order, unnested: what the board draws. */
   issues: Issue[];
   count: number;
+  /** The sub-grouping strips inside this group, empty when there is none. */
+  subGroups: SubGroup[];
 }
 
 export function issueKey(issue: Issue, teams: Team[]): string {
@@ -188,16 +190,76 @@ export function buildRows(groupIssues: Issue[], all: Issue[], nested: string): R
   return rows;
 }
 
+export interface SubGroup {
+  key: string;
+  label: string;
+  status: Status | null;
+  rows: Row[];
+  count: number;
+}
+
 export interface GroupContext {
   all: Issue[];
   options: DisplayOptions;
   team: string | null;
 }
 
+/** "Completed issues" keeps every done issue, none of them, or only the ones
+ *  finished inside a recency window. */
+const COMPLETED_WINDOWS: Record<string, number> = {
+  "Past week": 7,
+  "Past month": 30,
+};
+
+function isCompleted(issue: Issue): boolean {
+  return issue.status === "Done";
+}
+
+function keepsCompleted(issue: Issue, mode: string, today: number): boolean {
+  if (!isCompleted(issue)) return true;
+  if (mode === "Hidden") return false;
+  const days = COMPLETED_WINDOWS[mode];
+  return days === undefined ? true : today - issue.updated <= days;
+}
+
+/** The bucket an issue belongs to for one grouping choice. */
+function bucketOf(
+  issue: Issue,
+  grouping: string,
+): { key: string; label: string; status: Status | null }[] {
+  switch (grouping) {
+    case "No grouping":
+      return [{ key: "all", label: "", status: null }];
+    case "Status type":
+      return [{ key: STATUS_TYPE[issue.status], label: STATUS_TYPE[issue.status], status: null }];
+    case "Priority":
+      return [{ key: issue.priority, label: PRIORITY_LABEL[issue.priority], status: null }];
+    case "Assignee":
+      return [
+        { key: issue.assignee ?? "Unassigned", label: issue.assignee ?? "Unassigned", status: null },
+      ];
+    case "Project":
+      return [{ key: issue.project, label: issue.project, status: null }];
+    case "Label":
+      if (issue.labels.length === 0) return [{ key: "No label", label: "No label", status: null }];
+      return issue.labels.map((l) => ({ key: l, label: l, status: null }));
+    default:
+      return [{ key: issue.status, label: STATUS_LABEL[issue.status], status: issue.status }];
+  }
+}
+
 export function groupIssues(issues: Issue[], ctx: GroupContext): Group[] {
   const { options, all } = ctx;
-  const visible = options.showSubIssues ? issues : issues.filter((i) => i.parent === null);
+  const today = Math.floor(Date.now() / 86400000);
+  const visible = (options.showSubIssues ? issues : issues.filter((i) => i.parent === null))
+    .filter((i) => keepsCompleted(i, options.completed, today));
   const sorted = sortIssues(visible, options.order);
+  const ordered = options.orderCompletedByRecency
+    ? [
+        ...sorted.filter((i) => !isCompleted(i)),
+        ...sorted.filter(isCompleted).sort((a, b) => b.updated - a.updated),
+      ]
+    : sorted;
 
   const buckets = new Map<string, { label: string; status: Status | null; issues: Issue[] }>();
   const push = (key: string, label: string, status: Status | null, issue: Issue) => {
@@ -206,28 +268,28 @@ export function groupIssues(issues: Issue[], ctx: GroupContext): Group[] {
     buckets.set(key, b);
   };
 
-  for (const issue of sorted) {
-    switch (options.group) {
-      case "Status type":
-        push(STATUS_TYPE[issue.status], STATUS_TYPE[issue.status], null, issue);
-        break;
-      case "Priority":
-        push(issue.priority, PRIORITY_LABEL[issue.priority], null, issue);
-        break;
-      case "Assignee":
-        push(issue.assignee ?? "Unassigned", issue.assignee ?? "Unassigned", null, issue);
-        break;
-      case "Project":
-        push(issue.project, issue.project, null, issue);
-        break;
-      case "Label":
-        if (issue.labels.length === 0) push("No label", "No label", null, issue);
-        for (const l of issue.labels) push(l, l, null, issue);
-        break;
-      default:
-        push(issue.status, STATUS_LABEL[issue.status], issue.status, issue);
-    }
+  for (const issue of ordered) {
+    for (const b of bucketOf(issue, options.group)) push(b.key, b.label, b.status, issue);
   }
+
+  const subGroupsOf = (issues: Issue[]): SubGroup[] => {
+    if (options.subGroup === "No grouping") return [];
+    const subs = new Map<string, { label: string; status: Status | null; issues: Issue[] }>();
+    for (const issue of issues) {
+      for (const b of bucketOf(issue, options.subGroup)) {
+        const s = subs.get(b.key) ?? { label: b.label, status: b.status, issues: [] };
+        s.issues.push(issue);
+        subs.set(b.key, s);
+      }
+    }
+    return [...subs.entries()].map(([key, s]) => ({
+      key,
+      label: s.label,
+      status: s.status,
+      rows: buildRows(s.issues, all, options.nested),
+      count: s.issues.length,
+    }));
+  };
 
   const groups: Group[] = [];
   for (const [key, bucket] of buckets) {
@@ -238,16 +300,24 @@ export function groupIssues(issues: Issue[], ctx: GroupContext): Group[] {
       rows: buildRows(bucket.issues, all, options.nested),
       issues: bucket.issues,
       count: bucket.issues.length,
+      subGroups: subGroupsOf(bucket.issues),
     });
   }
 
   if (options.group === "Status") {
     const rank = (s: Status | null) => (s ? STATUS_ORDER.indexOf(s) : 99);
     groups.sort((a, b) => rank(a.status) - rank(b.status));
-    if (options.showEmptyGroups) {
-      for (const s of STATUS_ORDER) {
+    if (options.showEmptyGroups) {      for (const s of STATUS_ORDER) {
         if (!groups.some((g) => g.status === s)) {
-          groups.push({ key: s, label: STATUS_LABEL[s], status: s, rows: [], issues: [], count: 0 });
+          groups.push({
+            key: s,
+            label: STATUS_LABEL[s],
+            status: s,
+            rows: [],
+            issues: [],
+            count: 0,
+            subGroups: [],
+          });
         }
       }
       groups.sort((a, b) => rank(a.status) - rank(b.status));

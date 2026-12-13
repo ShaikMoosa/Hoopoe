@@ -530,6 +530,11 @@
   margin-bottom: 2px;
 }
 
+.group-head.is-sub {
+  margin-left: 16px;
+  background: transparent;
+}
+
 .group-name {
   font-size: var(--fs-group);
   font-weight: 600;
