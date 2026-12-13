@@ -251,7 +251,15 @@ function Sidebar() {
   );
 }
 
-export function Header({ title, context }: { title: string; context: string | null }) {
+export function Header({
+  title,
+  context,
+  onNewIssue,
+}: {
+  title: string;
+  context: string | null;
+  onNewIssue: () => void;
+}) {
   const snap = useApp((s) => s.snap);
   const team = snap?.store.teams.find((t) => t.name === context);
   return (
@@ -280,7 +288,7 @@ export function Header({ title, context }: { title: string; context: string | nu
         <button className="header-icon">
           <IconBell size={15} color="#8a8f98" />
         </button>
-        <button className="new-issue">
+        <button className="new-issue" onClick={onNewIssue}>
           <IconPlus size={13} color="#8a8f98" />
           <span>New issue</span>
         </button>

@@ -7,6 +7,9 @@ import { ProjectHeader, ProjectPage } from "./components/ProjectPage";
 import { InboxScreen, ProjectsScreen, ViewsScreen } from "./components/Screens";
 import { CommandMenu } from "./components/CommandMenu";
 import { ShortcutsDrawer } from "./components/ShortcutsDrawer";
+import { IssueComposer } from "./components/Composer";
+import { copyText } from "./clipboard";
+import { QuickCreate } from "./components/QuickCreate";
 import { Keyboard, isTyping } from "./keyboard";
 import type { Issue, Tab } from "./backend/types";
 
@@ -27,6 +30,8 @@ export function App() {
   const [displayOpen, setDisplayOpen] = useState(false);
   const [commandOpen, setCommandOpen] = useState(false);
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
+  const [composer, setComposer] = useState({ open: false, fullscreen: false });
+  const [quickCreate, setQuickCreate] = useState<"label" | "project" | null>(null);
   const keyboard = useRef(new Keyboard());
 
   useEffect(() => {
@@ -38,6 +43,9 @@ export function App() {
       if (e.key === "Escape") {
         keyboard.current.reset();
         setDisplayOpen(false);
+        setCommandOpen(false);
+        setShortcutsOpen(false);
+        setComposer((c) => ({ ...c, open: false }));
         return;
       }
       if (isTyping(e.target)) return;
@@ -98,6 +106,10 @@ export function App() {
       case "shortcuts":
       case "help":
         return setShortcutsOpen(true);
+      case "new-issue":
+        return setComposer({ open: true, fullscreen: false });
+      case "new-issue-fullscreen":
+        return setComposer({ open: true, fullscreen: true });
       default:
         return;
     }
@@ -187,6 +199,7 @@ export function App() {
                     : tab.title
           }
           context={tab.kind === "inbox" ? null : team}
+          onNewIssue={() => setComposer({ open: true, fullscreen: false })}
         />
         {tab.kind === "issues" ? (
           <IssueList
@@ -247,6 +260,14 @@ export function App() {
             if (issue) openIssue(issue);
           } else if (action.kind === "openShortcuts") {
             setShortcutsOpen(true);
+          } else if (action.kind === "createIssue") {
+            setComposer({ open: true, fullscreen: action.fullscreen });
+          } else if (action.kind === "createLabel") {
+            setQuickCreate("label");
+          } else if (action.kind === "createProject") {
+            setQuickCreate("project");
+          } else if (action.kind === "copy") {
+            void copyText(action.text);
           } else if (action.kind === "navigate") {
             const teamName = store.teams[0]?.name ?? null;
             const titles: Record<string, string> = {
@@ -278,6 +299,14 @@ export function App() {
         }}
       />
       <ShortcutsDrawer open={shortcutsOpen} onClose={() => setShortcutsOpen(false)} />
+      <QuickCreate kind={quickCreate} team={team} onClose={() => setQuickCreate(null)} />
+      <IssueComposer
+        open={composer.open}
+        fullscreen={composer.fullscreen}
+        team={team}
+        project={tab.kind === "project" ? tab.target : null}
+        onClose={() => setComposer({ open: false, fullscreen: false })}
+      />
     </>
   );
 }

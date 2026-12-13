@@ -37,7 +37,7 @@ export function fixtureBackend() {
             description: command.description,
             status: command.status,
             priority: command.priority,
-            assignee: null,
+            assignee: command.assignee,
             labels: command.labels,
             project: command.project,
             due: null,

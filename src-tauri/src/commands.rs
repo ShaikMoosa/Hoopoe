@@ -321,6 +321,8 @@ pub enum Command {
         labels: Vec<String>,
         #[serde(default)]
         parent: Option<u32>,
+        #[serde(default)]
+        assignee: Option<String>,
     },
     DeleteIssue {
         number: u32,
@@ -420,6 +422,7 @@ pub fn apply(state: &AppState, command: Command) {
             priority,
             labels,
             parent,
+            assignee,
         } => {
             let number = store.take_number();
             store.issues.insert(
@@ -430,7 +433,7 @@ pub fn apply(state: &AppState, command: Command) {
                     description,
                     status,
                     priority,
-                    assignee: None,
+                    assignee,
                     labels,
                     project,
                     due: None,

@@ -8,7 +8,11 @@ import "../styles/command-menu.css";
 export type CommandAction =
   | { kind: "navigate"; id: string } // "inbox" | "issues" | "projects" | "views" | "home"
   | { kind: "openIssue"; number: number }
-  | { kind: "openShortcuts" };
+  | { kind: "openShortcuts" }
+  | { kind: "createIssue"; fullscreen: boolean }
+  | { kind: "createLabel" }
+  | { kind: "createProject" }
+  | { kind: "copy"; text: string };
 
 type Shortcut = { keys: string[]; chord: boolean };
 
@@ -62,18 +66,48 @@ const DEFAULT_COMMANDS: {
   group: string;
   label: string;
   shortcut: Shortcut | null;
+  action: CommandAction | null;
 }[] = [
-  { group: "Issues", label: "Create new issue...", shortcut: { keys: ["C"], chord: false } },
-  { group: "Issues", label: "Create issue in fullscreen...", shortcut: { keys: ["V"], chord: false } },
-  { group: "Issues", label: "Create new label...", shortcut: null },
-  { group: "Projects", label: "Create new project...", shortcut: { keys: ["N", "P"], chord: true } },
-  { group: "Documents", label: "Create new document in...", shortcut: { keys: ["N", "D"], chord: true } },
-  { group: "Documents", label: "View recently deleted documents", shortcut: null },
-  { group: "Views", label: "Create view...", shortcut: null },
-  { group: "Team", label: "Copy team title", shortcut: { keys: ["Ctrl", "⇧", "↵"], chord: false } },
-  { group: "Team", label: "Copy title as link", shortcut: { keys: ["Ctrl", "C"], chord: false } },
-  { group: "Automations", label: "Create new automation...", shortcut: null },
-  { group: "Automations", label: "Run automation on the team...", shortcut: null },
+  {
+    group: "Issues",
+    label: "Create new issue...",
+    shortcut: { keys: ["C"], chord: false },
+    action: { kind: "createIssue", fullscreen: false },
+  },
+  {
+    group: "Issues",
+    label: "Create issue in fullscreen...",
+    shortcut: { keys: ["V"], chord: false },
+    action: { kind: "createIssue", fullscreen: true },
+  },
+  {
+    group: "Issues",
+    label: "Create new label...",
+    shortcut: null,
+    action: { kind: "createLabel" },
+  },
+  {
+    group: "Projects",
+    label: "Create new project...",
+    shortcut: { keys: ["N", "P"], chord: true },
+    action: { kind: "createProject" },
+  },
+  {
+    group: "Documents",
+    label: "Create new document in...",
+    shortcut: { keys: ["N", "D"], chord: true },
+    action: null,
+  },
+  { group: "Documents", label: "View recently deleted documents", shortcut: null, action: null },
+  { group: "Views", label: "Create view...", shortcut: null, action: null },
+  {
+    group: "Team",
+    label: "Copy team title",
+    shortcut: { keys: ["Ctrl", "⇧", "↵"], chord: false },
+    action: null,
+  },
+  { group: "Automations", label: "Create new automation...", shortcut: null, action: null },
+  { group: "Automations", label: "Run automation on the team...", shortcut: null, action: null },
 ];
 
 const MAX_ISSUE_ROWS = 6;
@@ -154,7 +188,7 @@ function buildGroups(snap: Snapshot | null, rawQuery: string): Group[] {
     icon: "go",
     label: c.label,
     shortcut: c.shortcut,
-    action: null,
+    action: c.label === "Copy team title" ? { kind: "copy", text: teamName } : c.action,
   }));
 
   const byGroup = new Map<string, Row[]>();
