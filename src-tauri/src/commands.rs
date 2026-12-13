@@ -186,6 +186,8 @@ pub struct IssuePatch {
     pub parent: Option<Option<u32>>,
     #[serde(default, deserialize_with = "some_or_null")]
     pub cycle: Option<Option<String>>,
+    #[serde(default, deserialize_with = "some_or_null")]
+    pub milestone: Option<Option<String>>,
     #[serde(default)]
     pub team: Option<String>,
 }
@@ -224,6 +226,9 @@ impl IssuePatch {
         }
         if let Some(v) = self.cycle {
             issue.cycle = v;
+        }
+        if let Some(v) = self.milestone {
+            issue.milestone = v;
         }
         if let Some(v) = self.team {
             issue.team = v;
@@ -443,6 +448,7 @@ pub fn apply(state: &AppState, command: Command) {
                     comments: Vec::new(),
                     parent,
                     cycle: None,
+                    milestone: None,
                     team,
                     creator: me.clone(),
                     links: Vec::new(),

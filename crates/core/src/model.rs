@@ -374,6 +374,9 @@ pub struct Issue {
     /// The cycle this issue is committed to, if any.
     #[serde(default)]
     pub cycle: Option<String>,
+    /// The milestone inside the issue's project this one is part of, if any.
+    #[serde(default)]
+    pub milestone: Option<String>,
     #[serde(default)]
     pub team: String,
     #[serde(default)]

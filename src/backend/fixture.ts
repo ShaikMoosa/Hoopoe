@@ -47,6 +47,7 @@ export function fixtureBackend() {
             comments: [],
             parent: command.parent,
             cycle: null,
+            milestone: null,
             team: command.team,
             creator: store.me,
             links: [],

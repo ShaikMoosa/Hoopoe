@@ -3,10 +3,11 @@ import { useApp } from "../store";
 import { childProgress } from "../selectors";
 import { isTyping } from "../keyboard";
 import "../styles/issue.css";
-import type { Comment, Issue } from "../backend/types";
+import type { Comment, Issue, Priority, Status } from "../backend/types";
 import {
   Avatar,
   IconBranch,
+  IconCalendar,
   IconCheck,
   IconChevronDown,
   IconCube,
@@ -21,6 +22,7 @@ import {
   IconLink,
   IconCopy,
   IconMore,
+  IconTarget,
   PriorityIcon,
   ProgressRing,
   StatusIcon,
@@ -38,6 +40,120 @@ function daysAgo(day: number): string {
   if (n <= 0) return "today";
   if (n === 1) return "1d ago";
   return `${n}d ago`;
+}
+
+/* ---------- rail property menus ---------- */
+
+type RailField =
+  | "status"
+  | "priority"
+  | "assignee"
+  | "labels"
+  | "project"
+  | "cycle"
+  | "due"
+  | "estimate"
+  | "milestone"
+  | "add";
+
+const STATUSES: Status[] = ["Backlog", "Todo", "InProgress", "InReview", "Done", "Canceled", "Duplicate"];
+const STATUS_LABEL: Record<Status, string> = {
+  Backlog: "Backlog",
+  Todo: "Todo",
+  InProgress: "In Progress",
+  InReview: "In Review",
+  Done: "Done",
+  Canceled: "Canceled",
+  Duplicate: "Duplicate",
+};
+const PRIORITIES: Priority[] = ["None", "Urgent", "High", "Medium", "Low"];
+const PRIORITY_LABEL: Record<Priority, string> = {
+  None: "No priority",
+  Urgent: "Urgent",
+  High: "High",
+  Medium: "Medium",
+  Low: "Low",
+};
+const ESTIMATES = [1, 2, 3, 5, 8];
+const MONTH_FULL = [
+  "January",
+  "February",
+  "March",
+  "April",
+  "May",
+  "June",
+  "July",
+  "August",
+  "September",
+  "October",
+  "November",
+  "December",
+];
+
+const DAY = 86400000;
+
+function todayDays(): number {
+  return Math.floor(Date.now() / DAY);
+}
+
+function ymd(days: number): { y: number; m: number } {
+  const d = new Date(days * DAY);
+  return { y: d.getUTCFullYear(), m: d.getUTCMonth() };
+}
+
+function dayNumber(y: number, m: number, d: number): number {
+  return Math.round(Date.UTC(y, m, d) / DAY);
+}
+
+function monthLength(y: number, m: number): number {
+  return new Date(Date.UTC(y, m + 1, 0)).getUTCDate();
+}
+
+/** 0 = Monday … 6 = Sunday, to match the calendar's column order. */
+function mondayFirst(days: number): number {
+  return (new Date(days * DAY).getUTCDay() + 6) % 7;
+}
+
+function dueText(days: number): string {
+  const n = days - todayDays();
+  if (n === 0) return "Today";
+  if (n === 1) return "Tomorrow";
+  return formatDay(days);
+}
+
+const IconMilestone = ({ size = 16, color = "#8a8f98" }) => (
+  <svg width={size} height={size} viewBox="0 0 16 16" fill="none" aria-hidden="true">
+    <path d="M8 2l6 6-6 6-6-6z" stroke={color} strokeWidth="1.3" strokeLinejoin="round" />
+  </svg>
+);
+
+function RailMenu({ children, wide }: { children: React.ReactNode; wide?: boolean }) {
+  return (
+    <div data-rail-menu className={wide ? "rail-menu wide" : "rail-menu"}>
+      {children}
+    </div>
+  );
+}
+
+function RailOption({
+  on,
+  onClick,
+  children,
+}: {
+  on?: boolean;
+  onClick: () => void;
+  children: React.ReactNode;
+}) {
+  return (
+    <button className={on ? "rail-option on" : "rail-option"} onClick={onClick}>
+      {children}
+      {on ? (
+        <span className="rail-check">
+          <IconCheck size={12} color="#5e6ad2" />
+        </span>
+      ) : null}
+    </button>
+  );
 }
 
 /** Renders the plain-text description: blank lines start a paragraph, and
@@ -257,6 +373,278 @@ export function IssueDetail({
     return () => window.removeEventListener("keydown", onKey);
   }, [issue.title, issue.description]);
 
+  // The rail's property menus: one at a time, closed by Escape or a click
+  // outside, and every choice is written to the workspace straight away.
+  const [menu, setMenu] = useState<RailField | null>(null);
+  const [calMonth, setCalMonth] = useState(() => ymd(issue.due ?? todayDays()));
+
+  useEffect(() => {
+    setMenu(null);
+  }, [issue.number]);
+
+  useEffect(() => {
+    if (!menu) return;
+    const onDown = (e: MouseEvent) => {
+      const target = e.target as HTMLElement | null;
+      if (target?.closest("[data-rail-menu],[data-rail-row]")) return;
+      setMenu(null);
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setMenu(null);
+    };
+    document.addEventListener("mousedown", onDown);
+    window.addEventListener("keydown", onKey);
+    return () => {
+      document.removeEventListener("mousedown", onDown);
+      window.removeEventListener("keydown", onKey);
+    };
+  }, [menu]);
+
+  const patch = (p: Partial<Issue>) => {
+    void run({ type: "UpdateIssue", number: issue.number, patch: p });
+    setMenu(null);
+  };
+
+  const openMenu = (field: RailField) => {
+    if (field === "due") setCalMonth(ymd(issue.due ?? todayDays()));
+    setMenu(menu === field ? null : field);
+  };
+
+  const railMenu = (field: RailField) => {
+    switch (field) {
+      case "status":
+        return (
+          <RailMenu>
+            {STATUSES.map((s) => (
+              <RailOption key={s} on={s === issue.status} onClick={() => patch({ status: s })}>
+                <StatusIcon status={s} size={14} />
+                {STATUS_LABEL[s]}
+              </RailOption>
+            ))}
+          </RailMenu>
+        );
+      case "priority":
+        return (
+          <RailMenu>
+            {PRIORITIES.map((p) => (
+              <RailOption key={p} on={p === issue.priority} onClick={() => patch({ priority: p })}>
+                <PriorityIcon priority={p} size={14} />
+                {PRIORITY_LABEL[p]}
+              </RailOption>
+            ))}
+          </RailMenu>
+        );
+      case "assignee":
+        return (
+          <RailMenu>
+            {issue.assignee ? (
+              <RailOption onClick={() => patch({ assignee: null })}>
+                <IconPerson size={14} color="#8a8f98" />
+                No assignee
+              </RailOption>
+            ) : null}
+            {store.members.map((m) => (
+              <RailOption key={m.name} on={m.name === issue.assignee} onClick={() => patch({ assignee: m.name })}>
+                <Avatar initials={m.initials} rgb={m.rgb} size={14} />
+                {m.name}
+              </RailOption>
+            ))}
+          </RailMenu>
+        );
+      case "labels":
+        return (
+          <RailMenu>
+            {store.labels.map((l) => {
+              const on = issue.labels.includes(l.name);
+              return (
+                <RailOption
+                  key={l.name}
+                  on={on}
+                  onClick={() => {
+                    const next = on
+                      ? issue.labels.filter((n) => n !== l.name)
+                      : [...issue.labels, l.name];
+                    void run({ type: "UpdateIssue", number: issue.number, patch: { labels: next } });
+                  }}
+                >
+                  <i className="chip-dot" style={{ background: `rgb(${l.rgb.join(",")})` }} />
+                  {l.name}
+                </RailOption>
+              );
+            })}
+          </RailMenu>
+        );
+      case "project": {
+        const choices = store.projects.filter((p) => !p.archived && p.team === issue.team);
+        return (
+          <RailMenu>
+            {choices.map((p) => (
+              <RailOption key={p.name} on={p.name === issue.project} onClick={() => patch({ project: p.name })}>
+                <IconCube size={14} color="#8a8f98" />
+                {p.name}
+              </RailOption>
+            ))}
+          </RailMenu>
+        );
+      }
+      case "cycle":
+        return (
+          <RailMenu>
+            <RailOption on={issue.cycle === null} onClick={() => patch({ cycle: null })}>
+              No cycle
+            </RailOption>
+            {store.cycles.map((c) => (
+              <RailOption key={c.name} on={c.name === issue.cycle} onClick={() => patch({ cycle: c.name })}>
+                <IconTarget size={14} color="#8a8f98" />
+                {c.name}
+              </RailOption>
+            ))}
+          </RailMenu>
+        );
+      case "estimate":
+        return (
+          <RailMenu>
+            <RailOption on={issue.estimate === null} onClick={() => patch({ estimate: null })}>
+              No estimate
+            </RailOption>
+            {ESTIMATES.map((n) => (
+              <RailOption key={n} on={n === issue.estimate} onClick={() => patch({ estimate: n })}>
+                {n} {n === 1 ? "Point" : "Points"}
+              </RailOption>
+            ))}
+          </RailMenu>
+        );
+      case "milestone": {
+        const choices = store.milestones.filter((m) => m.project === issue.project);
+        return (
+          <RailMenu>
+            <RailOption on={issue.milestone === null} onClick={() => patch({ milestone: null })}>
+              No milestone
+            </RailOption>
+            {choices.map((m) => (
+              <RailOption key={m.name} on={m.name === issue.milestone} onClick={() => patch({ milestone: m.name })}>
+                <IconMilestone size={14} />
+                {m.name}
+              </RailOption>
+            ))}
+          </RailMenu>
+        );
+      }
+      case "due": {
+        const t = todayDays();
+        const length = monthLength(calMonth.y, calMonth.m);
+        const lead = mondayFirst(dayNumber(calMonth.y, calMonth.m, 1));
+        const cells: React.ReactNode[] = [];
+        for (let i = 0; i < lead; i += 1) cells.push(<span className="cal-blank" key={`b${i}`} />);
+        for (let d = 1; d <= length; d += 1) {
+          const n = dayNumber(calMonth.y, calMonth.m, d);
+          cells.push(
+            <button
+              key={d}
+              className={`cal-day${n === t ? " today" : ""}${n === issue.due ? " sel" : ""}`}
+              onClick={() => patch({ due: n })}
+            >
+              {d}
+            </button>,
+          );
+        }
+        return (
+          <RailMenu wide>
+            <RailOption onClick={() => patch({ due: t })}>Today</RailOption>
+            <RailOption onClick={() => patch({ due: t + 1 })}>Tomorrow</RailOption>
+            <RailOption onClick={() => patch({ due: t + 7 })}>In a week</RailOption>
+            {issue.due !== null ? (
+              <RailOption onClick={() => patch({ due: null })}>Remove due date</RailOption>
+            ) : null}
+            <div className="cal">
+              <div className="cal-head">
+                <button
+                  className="cal-nav"
+                  onClick={() =>
+                    setCalMonth(({ y, m }) => (m === 0 ? { y: y - 1, m: 11 } : { y, m: m - 1 }))
+                  }
+                >
+                  ‹
+                </button>
+                <span className="cal-title">
+                  {MONTH_FULL[calMonth.m]} {calMonth.y}
+                </span>
+                <button
+                  className="cal-nav"
+                  onClick={() =>
+                    setCalMonth(({ y, m }) => (m === 11 ? { y: y + 1, m: 0 } : { y, m: m + 1 }))
+                  }
+                >
+                  ›
+                </button>
+              </div>
+              <div className="cal-grid">
+                {["Mo", "Tu", "We", "Th", "Fr", "Sa", "Su"].map((d) => (
+                  <span className="cal-dow" key={d}>
+                    {d}
+                  </span>
+                ))}
+                {cells}
+              </div>
+            </div>
+          </RailMenu>
+        );
+      }
+      case "add": {
+        const fields: { field: RailField; label: string }[] = [];
+        if (issue.cycle === null) fields.push({ field: "cycle", label: "Cycle" });
+        if (issue.due === null) fields.push({ field: "due", label: "Due date" });
+        if (issue.estimate === null) fields.push({ field: "estimate", label: "Estimate" });
+        if (issue.milestone === null) fields.push({ field: "milestone", label: "Milestone" });
+        if (fields.length === 0) return null;
+        return (
+          <RailMenu>
+            {fields.map((f) => (
+              <RailOption key={f.field} onClick={() => openMenu(f.field)}>
+                {f.label}
+              </RailOption>
+            ))}
+          </RailMenu>
+        );
+      }
+    }
+  };
+
+  const row = (field: RailField, icon: React.ReactNode, text: string, dim = false) => (
+    <div className="rail-row-wrap" key={field}>
+      <button
+        data-rail-row
+        className={`rail-row${dim ? " dim" : ""}${menu === field ? " on" : ""}`}
+        onClick={() => openMenu(field)}
+      >
+        {icon}
+        <span>{text}</span>
+      </button>
+      {menu === field ? railMenu(field) : null}
+    </div>
+  );
+
+  const hasUnset =
+    issue.cycle === null || issue.due === null || issue.estimate === null || issue.milestone === null;
+
+  // An optional property's row only exists once the issue has a value, so its
+  // menu hangs from the add-property row until then.
+  const optionalUnset = (field: RailField) => {
+    switch (field) {
+      case "cycle":
+        return issue.cycle === null;
+      case "due":
+        return issue.due === null;
+      case "estimate":
+        return issue.estimate === null;
+      case "milestone":
+        return issue.milestone === null;
+      default:
+        return false;
+    }
+  };
+  const menuAtAdd = menu === "add" || (menu !== null && optionalUnset(menu));
+
   return (
     <div className="issue-page">
       <div className="issue-main">
@@ -349,43 +737,80 @@ export function IssueDetail({
 
         <div className="rail-group">
           <div className="rail-heading">Properties</div>
-          <div className="prop">
-            <StatusIcon status={issue.status} />
-            <span>{issue.status}</span>
-          </div>
-          <div className="prop">
-            <PriorityIcon priority={issue.priority} />
-            <span>{issue.priority}</span>
-          </div>
-          <div className="prop">
-            {assignee ? (
+          {row("status", <StatusIcon status={issue.status} />, STATUS_LABEL[issue.status])}
+          {row(
+            "priority",
+            <PriorityIcon priority={issue.priority} />,
+            PRIORITY_LABEL[issue.priority],
+            issue.priority === "None",
+          )}
+          {row(
+            "assignee",
+            assignee ? (
               <Avatar initials={assignee.initials} rgb={assignee.rgb} size={16} />
             ) : (
               <IconPerson size={16} color="#6b6b6b" />
-            )}
-            <span className={assignee ? "" : "dim"}>{assignee ? assignee.name : "Assign"}</span>
-          </div>
+            ),
+            assignee ? assignee.name : "Assign",
+            !assignee,
+          )}
+          {issue.cycle
+            ? row("cycle", <IconTarget size={16} color="#8a8f98" />, issue.cycle)
+            : null}
+          {issue.due !== null
+            ? row("due", <IconCalendar size={16} color="#8a8f98" />, dueText(issue.due))
+            : null}
+          {issue.estimate !== null
+            ? row(
+                "estimate",
+                <IconSliders size={16} color="#8a8f98" />,
+                `${issue.estimate} ${issue.estimate === 1 ? "Point" : "Points"}`,
+              )
+            : null}
+          {issue.milestone
+            ? row("milestone", <IconMilestone />, issue.milestone)
+            : null}
+          {hasUnset ? (
+            <div className="rail-row-wrap">
+              <button
+                data-rail-row
+                className="rail-add"
+                title="Add property"
+                onClick={() => openMenu("add")}
+              >
+                <IconPlus size={13} color="#8a8f98" />
+              </button>
+              {menu !== null && menuAtAdd ? railMenu(menu) : null}
+            </div>
+          ) : null}
         </div>
 
         <div className="rail-group">
           <div className="rail-heading">Labels</div>
-          <div className="rail-chips">
-            {labels.map((l) => (
-              <span className="chip" key={l.name}>
-                <i className="chip-dot" style={{ background: `rgb(${l.rgb.join(",")})` }} />
-                {l.name}
-              </span>
-            ))}
-            <IconPlus size={14} color="#8a8f98" />
+          <div className="rail-row-wrap">
+            <div className="rail-chips">
+              {labels.map((l) => (
+                <span className="chip" key={l.name}>
+                  <i className="chip-dot" style={{ background: `rgb(${l.rgb.join(",")})` }} />
+                  {l.name}
+                </span>
+              ))}
+              <button
+                data-rail-row
+                className="rail-chip-add"
+                title="Change labels"
+                onClick={() => openMenu("labels")}
+              >
+                <IconPlus size={14} color="#8a8f98" />
+              </button>
+            </div>
+            {menu === "labels" ? railMenu("labels") : null}
           </div>
         </div>
 
         <div className="rail-group">
           <div className="rail-heading">Project</div>
-          <div className="prop">
-            <IconCube size={16} color="#8a8f98" />
-            <span>{issue.project}</span>
-          </div>
+          {row("project", <IconCube size={16} color="#8a8f98" />, issue.project)}
         </div>
       </aside>
     </div>
