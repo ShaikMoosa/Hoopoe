@@ -1,0 +1,751 @@
+//! One check per command the window can send, applied to the sample workspace
+//! through the same JSON the window sends, so the wire shape is covered too.
+
+use hoopoe::commands::{Command, Workspace};
+use hoopoe::model::{self, Cycle, Notification, NotificationKind, Priority, ProjectHealth, ProjectStatus, Status};
+use serde_json::{json, Value};
+
+/// The sample workspace, with nothing on disk behind it.
+fn ws() -> Workspace {
+    Workspace::picture()
+}
+
+/// Builds a command the way the window sends it, failing the test when the
+/// core would not accept it.
+fn cmd(value: Value) -> Command {
+    serde_json::from_value(value).expect("the core knows this command")
+}
+
+fn run(ws: &mut Workspace, value: Value) {
+    ws.apply(cmd(value));
+}
+
+fn issue(ws: &Workspace, number: u32) -> &model::Issue {
+    ws.store
+        .issues
+        .iter()
+        .find(|i| i.number == number)
+        .unwrap_or_else(|| panic!("issue {} is in the sample workspace", number))
+}
+
+fn project<'a>(ws: &'a Workspace, name: &str) -> &'a model::Project {
+    ws.store
+        .project(name)
+        .unwrap_or_else(|| panic!("project {} is in the sample workspace", name))
+}
+
+#[test]
+fn update_issue_changes_the_fields_the_patch_names() {
+    let mut w = ws();
+    let today = model::today_days();
+    run(
+        &mut w,
+        json!({
+            "type": "UpdateIssue",
+            "number": 2,
+            "patch": {
+                "title": "Draw the outline",
+                "status": "Done",
+                "priority": "Urgent",
+                "assignee": null,
+                "estimate": 5,
+                "due": 21000,
+                "labels": ["Bug"],
+                "project": "Docs",
+                "cycle": "Sprint 1",
+                "milestone": "Beta",
+                "team": "Design"
+            }
+        }),
+    );
+    let i = issue(&w, 2);
+    assert_eq!(i.title, "Draw the outline");
+    assert_eq!(i.status, Status::Done);
+    assert_eq!(i.priority, Priority::Urgent);
+    assert_eq!(i.assignee, None, "null clears the assignee");
+    assert_eq!(i.estimate, Some(5));
+    assert_eq!(i.due, Some(21000));
+    assert_eq!(i.labels, vec!["Bug".to_string()]);
+    assert_eq!(i.project, "Docs");
+    assert_eq!(i.cycle.as_deref(), Some("Sprint 1"));
+    assert_eq!(i.milestone.as_deref(), Some("Beta"));
+    assert_eq!(i.updated, today);
+    assert_eq!(i.status_since, today, "entering a status starts its clock");
+}
+
+#[test]
+fn update_issue_leaves_the_fields_the_patch_omits_alone() {
+    let mut w = ws();
+    let before = issue(&w, 2).clone();
+    run(
+        &mut w,
+        json!({ "type": "UpdateIssue", "number": 2, "patch": { "title": "Only the title" } }),
+    );
+    let after = issue(&w, 2);
+    assert_eq!(after.title, "Only the title");
+    assert_eq!(after.status, before.status);
+    assert_eq!(after.priority, before.priority);
+    assert_eq!(after.assignee, before.assignee);
+    assert_eq!(after.labels, before.labels);
+    assert_eq!(after.project, before.project);
+    assert_eq!(after.due, before.due);
+    assert_eq!(after.estimate, before.estimate);
+    assert_eq!(
+        after.status_since, before.status_since,
+        "a status that did not change keeps its clock"
+    );
+}
+
+#[test]
+fn create_issue_takes_the_next_number_and_records_who_made_it() {
+    let mut w = ws();
+    let next = w.store.next_number;
+    let me = w.store.me.clone();
+    run(
+        &mut w,
+        json!({
+            "type": "CreateIssue",
+            "title": "A brand new issue",
+            "description": "What it is for",
+            "project": "Docs",
+            "team": "Design",
+            "status": "Todo",
+            "priority": "High",
+            "labels": ["Feature"],
+            "parent": 1,
+            "assignee": "Sam Rivera"
+        }),
+    );
+    let made = issue(&w, next);
+    assert_eq!(made.title, "A brand new issue");
+    assert_eq!(made.description, "What it is for");
+    assert_eq!(made.project, "Docs");
+    assert_eq!(made.team, "Design");
+    assert_eq!(made.status, Status::Todo);
+    assert_eq!(made.priority, Priority::High);
+    assert_eq!(made.labels, vec!["Feature".to_string()]);
+    assert_eq!(made.parent, Some(1));
+    assert_eq!(made.assignee.as_deref(), Some("Sam Rivera"));
+    assert_eq!(made.creator, me, "the creator is whoever made it");
+    assert_eq!(made.subscribers, vec![me.clone()]);
+    assert_eq!(w.store.next_number, next + 1, "the number is never reused");
+}
+
+#[test]
+fn delete_issue_takes_its_sub_issues_with_it() {
+    let mut w = ws();
+    // 1 is the parent of 2, 3, 4 and 22 in the sample workspace.
+    run(&mut w, json!({ "type": "DeleteIssue", "number": 1 }));
+    for gone in [1, 2, 3, 4, 22] {
+        assert!(
+            w.store.issue_index(gone).is_none(),
+            "{} went with its parent",
+            gone
+        );
+    }
+    assert!(w.store.issue_index(5).is_some(), "other issues stay");
+}
+
+#[test]
+fn add_comment_appends_a_comment_by_the_current_person() {
+    let mut w = ws();
+    let today = model::today_days();
+    let me = w.store.me.clone();
+    let before = issue(&w, 3).comments.len();
+    run(
+        &mut w,
+        json!({ "type": "AddComment", "number": 3, "body": "Looks good to me" }),
+    );
+    let i = issue(&w, 3);
+    assert_eq!(i.comments.len(), before + 1);
+    let last = i.comments.last().unwrap();
+    assert_eq!(last.author, me);
+    assert_eq!(last.body, "Looks good to me");
+    assert_eq!(last.day, today);
+    assert_eq!(i.updated, today);
+}
+
+#[test]
+fn set_issue_subscribed_adds_and_removes_the_current_person() {
+    let mut w = ws();
+    let me = w.store.me.clone();
+    assert!(issue(&w, 2).subscribers.contains(&me));
+    run(
+        &mut w,
+        json!({ "type": "SetIssueSubscribed", "number": 2, "subscribed": false }),
+    );
+    assert!(!issue(&w, 2).subscribers.contains(&me));
+    // twice, so a repeated subscribe cannot leave two copies behind
+    run(
+        &mut w,
+        json!({ "type": "SetIssueSubscribed", "number": 2, "subscribed": true }),
+    );
+    run(
+        &mut w,
+        json!({ "type": "SetIssueSubscribed", "number": 2, "subscribed": true }),
+    );
+    assert_eq!(
+        issue(&w, 2).subscribers.iter().filter(|s| **s == me).count(),
+        1
+    );
+}
+
+#[test]
+fn set_issue_favourite_stars_and_unstars() {
+    let mut w = ws();
+    run(
+        &mut w,
+        json!({ "type": "SetIssueFavourite", "number": 4, "favourite": true }),
+    );
+    assert_eq!(w.store.favourites, vec![4]);
+    run(
+        &mut w,
+        json!({ "type": "SetIssueFavourite", "number": 4, "favourite": false }),
+    );
+    assert!(w.store.favourites.is_empty());
+    // an issue that is not there cannot be starred
+    run(
+        &mut w,
+        json!({ "type": "SetIssueFavourite", "number": 9999, "favourite": true }),
+    );
+    assert!(w.store.favourites.is_empty());
+}
+
+#[test]
+fn update_project_changes_the_properties_the_patch_names() {
+    let mut w = ws();
+    run(
+        &mut w,
+        json!({
+            "type": "UpdateProject",
+            "name": "Export pipeline",
+            "patch": {
+                "description": "Ship the export",
+                "status": "Completed",
+                "health": "AtRisk",
+                "priority": "Urgent",
+                "lead": null,
+                "start": 20800,
+                "target": null,
+                "members": ["Sam Rivera"],
+                "archived": true
+            }
+        }),
+    );
+    let p = project(&w, "Export pipeline");
+    assert_eq!(p.description, "Ship the export");
+    assert_eq!(p.status, ProjectStatus::Completed);
+    assert_eq!(p.health, Some(ProjectHealth::AtRisk));
+    assert_eq!(p.priority, Priority::Urgent);
+    assert_eq!(p.lead, None);
+    assert_eq!(p.start, Some(20800));
+    assert_eq!(p.target, None);
+    assert_eq!(p.members, vec!["Sam Rivera".to_string()]);
+    assert!(p.archived);
+}
+
+#[test]
+fn update_project_renames_it_and_moves_what_belongs_to_it() {
+    let mut w = ws();
+    run(
+        &mut w,
+        json!({ "type": "UpdateIssue", "number": 2, "patch": { "project": "Docs" } }),
+    );
+    run(
+        &mut w,
+        json!({
+            "type": "CreateView",
+            "name": "Docs work",
+            "view": { "name": "Docs work", "filter_label": null, "filter_status": [], "project": "Docs", "mine": false }
+        }),
+    );
+    run(
+        &mut w,
+        json!({ "type": "UpdateProject", "name": "Docs", "patch": { "name": "Handbook" } }),
+    );
+    assert!(w.store.project("Docs").is_none());
+    assert!(w.store.project("Handbook").is_some());
+    assert_eq!(issue(&w, 2).project, "Handbook");
+    let view = w.store.views.iter().find(|v| v.name == "Docs work").unwrap();
+    assert_eq!(view.project.as_deref(), Some("Handbook"));
+}
+
+#[test]
+fn add_project_update_appends_an_update() {
+    let mut w = ws();
+    let me = w.store.me.clone();
+    let today = model::today_days();
+    let before = project(&w, "Font preview").updates.len();
+    run(
+        &mut w,
+        json!({
+            "type": "AddProjectUpdate",
+            "project": "Font preview",
+            "body": "Preview is drawing at every size",
+            "via": "Weekly"
+        }),
+    );
+    let p = project(&w, "Font preview");
+    assert_eq!(p.updates.len(), before + 1);
+    let last = p.updates.last().unwrap();
+    assert_eq!(last.author, me);
+    assert_eq!(last.body, "Preview is drawing at every size");
+    assert_eq!(last.day, today);
+    assert_eq!(last.via.as_deref(), Some("Weekly"));
+}
+
+#[test]
+fn add_project_resource_adds_one_and_refuses_a_repeat() {
+    let mut w = ws();
+    let before = project(&w, "Font preview").resources.len();
+    run(
+        &mut w,
+        json!({
+            "type": "AddProjectResource",
+            "project": "Font preview",
+            "label": "  Spec sheet  ",
+            "url": "  https://example.com/board  "
+        }),
+    );
+    let p = project(&w, "Font preview");
+    assert_eq!(p.resources.len(), before + 1);
+    let added = p.resources.last().unwrap();
+    assert_eq!(added.label, "Spec sheet", "the label is trimmed");
+    assert_eq!(added.url, "https://example.com/board");
+
+    run(
+        &mut w,
+        json!({ "type": "AddProjectResource", "project": "Font preview", "label": "Spec sheet", "url": "" }),
+    );
+    assert_eq!(project(&w, "Font preview").resources.len(), before + 1);
+
+    run(
+        &mut w,
+        json!({ "type": "AddProjectResource", "project": "Font preview", "label": "   ", "url": "" }),
+    );
+    assert_eq!(
+        project(&w, "Font preview").resources.len(),
+        before + 1,
+        "an empty label adds nothing"
+    );
+}
+
+#[test]
+fn remove_project_resource_drops_it() {
+    let mut w = ws();
+    run(
+        &mut w,
+        json!({ "type": "AddProjectResource", "project": "Docs", "label": "Spec", "url": "https://example.com" }),
+    );
+    run(
+        &mut w,
+        json!({ "type": "RemoveProjectResource", "project": "Docs", "label": "Spec" }),
+    );
+    assert!(project(&w, "Docs").resources.is_empty());
+}
+
+#[test]
+fn create_project_fills_in_its_details_and_keeps_keys_unique() {
+    let mut w = ws();
+    let me = w.store.me.clone();
+    let today = model::today_days();
+    run(
+        &mut w,
+        json!({
+            "type": "CreateProject",
+            "name": "Website refresh",
+            "key": "WEB",
+            "team": "Design",
+            "description": "A new site",
+            "lead": "Sam Rivera",
+            "start": 20800,
+            "target": 20900
+        }),
+    );
+    let p = project(&w, "Website refresh");
+    assert_eq!(p.key, "WEB");
+    assert_eq!(p.team, "Design");
+    assert_eq!(p.description, "A new site");
+    assert_eq!(p.lead.as_deref(), Some("Sam Rivera"));
+    assert_eq!(p.start, Some(20800));
+    assert_eq!(p.target, Some(20900));
+    assert_eq!(p.status, ProjectStatus::Planned);
+    assert!(!p.archived);
+    assert_eq!(p.members, vec![me.clone()], "the person who made it is on it");
+
+    // a key already in use is made unique rather than reused
+    run(
+        &mut w,
+        json!({ "type": "CreateProject", "name": "Second site", "key": "WEB", "team": "Design" }),
+    );
+    assert_eq!(project(&w, "Second site").key, "WE2");
+
+    // and a name already in use is refused
+    run(
+        &mut w,
+        json!({ "type": "CreateProject", "name": "Website refresh", "key": "XXX", "team": "Design" }),
+    );
+    assert_eq!(w.store.projects.iter().filter(|p| p.name == "Website refresh").count(), 1);
+
+    // a project made with nothing but a name still gets dates and a lead
+    run(
+        &mut w,
+        json!({ "type": "CreateProject", "name": "Bare", "key": "", "team": "Design" }),
+    );
+    let bare = project(&w, "Bare");
+    assert_eq!(bare.key, "BAR", "the key is taken from the name");
+    assert_eq!(bare.lead.as_deref(), Some(me.as_str()));
+    assert_eq!(bare.start, Some(today));
+    assert_eq!(bare.target, Some(today + 30));
+}
+
+#[test]
+fn delete_project_moves_its_issues_to_another_project() {
+    let mut w = ws();
+    run(
+        &mut w,
+        json!({ "type": "UpdateIssue", "number": 2, "patch": { "project": "Docs" } }),
+    );
+    run(
+        &mut w,
+        json!({
+            "type": "CreateView",
+            "name": "Docs work",
+            "view": { "name": "Docs work", "filter_label": null, "filter_status": [], "project": "Docs", "mine": false }
+        }),
+    );
+    run(&mut w, json!({ "type": "DeleteProject", "name": "Docs" }));
+    assert!(w.store.project("Docs").is_none());
+    assert_ne!(issue(&w, 2).project, "Docs", "the issue is not orphaned");
+    assert!(w.store.project(&issue(&w, 2).project).is_some());
+    assert!(
+        !w.store.views.iter().any(|v| v.project.as_deref() == Some("Docs")),
+        "a view pinned to a deleted project goes with it"
+    );
+}
+
+#[test]
+fn add_label_keeps_its_colour_description_and_group() {
+    let mut w = ws();
+    let today = model::today_days();
+    run(
+        &mut w,
+        json!({
+            "type": "AddLabel",
+            "name": "Motion",
+            "rgb": [10, 20, 30],
+            "description": "Anything that moves",
+            "group": "Craft"
+        }),
+    );
+    let l = w.store.label("Motion").expect("the label is there");
+    assert_eq!(l.rgb, (10, 20, 30));
+    assert_eq!(l.description, "Anything that moves");
+    assert_eq!(l.group.as_deref(), Some("Craft"));
+    assert_eq!(l.created, today);
+
+    run(
+        &mut w,
+        json!({ "type": "AddLabel", "name": "Motion", "rgb": [1, 2, 3] }),
+    );
+    assert_eq!(
+        w.store.labels.iter().filter(|l| l.name == "Motion").count(),
+        1,
+        "a name already in use is refused"
+    );
+}
+
+#[test]
+fn update_label_renames_it_everywhere_it_is_used() {
+    let mut w = ws();
+    run(
+        &mut w,
+        json!({
+            "type": "CreateView",
+            "name": "Bugs",
+            "view": { "name": "Bugs", "filter_label": "Bug", "filter_status": [], "project": null, "mine": false }
+        }),
+    );
+    run(
+        &mut w,
+        json!({
+            "type": "UpdateLabel",
+            "name": "Bug",
+            "patch": { "name": "Defect", "description": "Something broken", "group": "Craft", "rgb": [9, 8, 7] }
+        }),
+    );
+    assert!(w.store.label("Bug").is_none());
+    let l = w.store.label("Defect").expect("the label was renamed");
+    assert_eq!(l.description, "Something broken");
+    assert_eq!(l.group.as_deref(), Some("Craft"));
+    assert_eq!(l.rgb, (9, 8, 7));
+    assert!(
+        w.store.issues.iter().all(|i| !i.labels.iter().any(|n| n == "Bug")),
+        "no issue still carries the old name"
+    );
+    assert!(
+        w.store.issues.iter().any(|i| i.labels.iter().any(|n| n == "Defect")),
+        "the issues that carried it carry the new name"
+    );
+    let view = w.store.views.iter().find(|v| v.name == "Bugs").unwrap();
+    assert_eq!(view.filter_label.as_deref(), Some("Defect"));
+}
+
+#[test]
+fn add_label_group_creates_the_group_once() {
+    let mut w = ws();
+    run(&mut w, json!({ "type": "AddLabelGroup", "name": "Craft" }));
+    run(&mut w, json!({ "type": "AddLabelGroup", "name": "Craft" }));
+    run(&mut w, json!({ "type": "AddLabelGroup", "name": "   " }));
+    assert_eq!(w.store.label_groups, vec!["Craft".to_string()]);
+}
+
+#[test]
+fn remove_label_group_empties_the_labels_that_were_in_it() {
+    let mut w = ws();
+    run(&mut w, json!({ "type": "AddLabelGroup", "name": "Craft" }));
+    run(
+        &mut w,
+        json!({ "type": "UpdateLabel", "name": "Design", "patch": { "group": "Craft" } }),
+    );
+    assert_eq!(w.store.label("Design").unwrap().group.as_deref(), Some("Craft"));
+    run(&mut w, json!({ "type": "RemoveLabelGroup", "name": "Craft" }));
+    assert!(w.store.label_groups.is_empty());
+    assert_eq!(w.store.label("Design").unwrap().group, None);
+}
+
+#[test]
+fn delete_label_takes_it_off_issues_and_views() {
+    let mut w = ws();
+    run(
+        &mut w,
+        json!({
+            "type": "CreateView",
+            "name": "Bugs",
+            "view": { "name": "Bugs", "filter_label": "Bug", "filter_status": [], "project": null, "mine": false }
+        }),
+    );
+    assert!(w.store.issues.iter().any(|i| i.labels.iter().any(|l| l == "Bug")));
+    run(&mut w, json!({ "type": "DeleteLabel", "name": "Bug" }));
+    assert!(w.store.label("Bug").is_none());
+    assert!(w.store.issues.iter().all(|i| !i.labels.iter().any(|l| l == "Bug")));
+    let view = w.store.views.iter().find(|v| v.name == "Bugs").unwrap();
+    assert_eq!(view.filter_label, None, "a view cannot filter on a label that is gone");
+}
+
+#[test]
+fn create_view_adds_it_and_refuses_a_repeat() {
+    let mut w = ws();
+    run(
+        &mut w,
+        json!({
+            "type": "CreateView",
+            "name": "  My bugs  ",
+            "view": { "name": "ignored", "filter_label": "Bug", "filter_status": ["Todo"], "project": null, "mine": true }
+        }),
+    );
+    assert_eq!(w.store.views.len(), 1);
+    let v = &w.store.views[0];
+    assert_eq!(v.name, "My bugs", "the name the window sent wins, trimmed");
+    assert_eq!(v.filter_label.as_deref(), Some("Bug"));
+    assert_eq!(v.filter_status, vec![Status::Todo]);
+    assert!(v.mine);
+
+    run(
+        &mut w,
+        json!({
+            "type": "CreateView",
+            "name": "My bugs",
+            "view": { "name": "My bugs", "filter_label": null, "filter_status": [], "project": null, "mine": false }
+        }),
+    );
+    assert_eq!(w.store.views.len(), 1, "a name already in use is refused");
+}
+
+#[test]
+fn delete_view_removes_it() {
+    let mut w = ws();
+    run(
+        &mut w,
+        json!({
+            "type": "CreateView",
+            "name": "My bugs",
+            "view": { "name": "My bugs", "filter_label": null, "filter_status": [], "project": null, "mine": false }
+        }),
+    );
+    run(&mut w, json!({ "type": "DeleteView", "name": "My bugs" }));
+    assert!(w.store.views.is_empty());
+}
+
+#[test]
+fn rename_view_renames_it_and_refuses_a_name_in_use() {
+    let mut w = ws();
+    for name in ["First", "Second"] {
+        run(
+            &mut w,
+            json!({
+                "type": "CreateView",
+                "name": name,
+                "view": { "name": name, "filter_label": null, "filter_status": [], "project": null, "mine": false }
+            }),
+        );
+    }
+    run(&mut w, json!({ "type": "RenameView", "name": "First", "new_name": "  Renamed  " }));
+    assert!(w.store.views.iter().any(|v| v.name == "Renamed"));
+    run(&mut w, json!({ "type": "RenameView", "name": "Renamed", "new_name": "Second" }));
+    assert!(w.store.views.iter().any(|v| v.name == "Renamed"));
+    run(&mut w, json!({ "type": "RenameView", "name": "Renamed", "new_name": "   " }));
+    assert!(w.store.views.iter().any(|v| v.name == "Renamed"));
+}
+
+#[test]
+fn create_cycle_adds_it_once() {
+    let mut w = ws();
+    run(
+        &mut w,
+        json!({ "type": "CreateCycle", "name": "Sprint 1", "start": 20800, "end": 20814 }),
+    );
+    let c = w.store.cycle("Sprint 1").expect("the cycle is there");
+    assert_eq!(c.start, 20800);
+    assert_eq!(c.end, 20814);
+    assert!(!c.closed);
+    run(
+        &mut w,
+        json!({ "type": "CreateCycle", "name": "Sprint 1", "start": 1, "end": 2 }),
+    );
+    assert_eq!(w.store.cycles.len(), 1);
+    assert_eq!(w.store.cycle("Sprint 1").unwrap().start, 20800);
+}
+
+#[test]
+fn delete_cycle_takes_it_off_the_issues_that_were_in_it() {
+    let mut w = ws();
+    run(
+        &mut w,
+        json!({ "type": "CreateCycle", "name": "Sprint 1", "start": 20800, "end": 20814 }),
+    );
+    run(
+        &mut w,
+        json!({ "type": "UpdateIssue", "number": 2, "patch": { "cycle": "Sprint 1" } }),
+    );
+    assert_eq!(issue(&w, 2).cycle.as_deref(), Some("Sprint 1"));
+    run(&mut w, json!({ "type": "DeleteCycle", "name": "Sprint 1" }));
+    assert!(w.store.cycles.is_empty());
+    assert_eq!(issue(&w, 2).cycle, None);
+}
+
+#[test]
+fn set_notification_read_marks_one_as_read() {
+    let mut w = ws();
+    w.store.notifications = vec![
+        Notification {
+            id: 1,
+            kind: NotificationKind::Comment,
+            issue: 2,
+            actor: "Sam Rivera".into(),
+            body: "A comment".into(),
+            day: 20800,
+            read: false,
+        },
+        Notification {
+            id: 2,
+            kind: NotificationKind::Mention,
+            issue: 3,
+            actor: "Jo Okafor".into(),
+            body: "A mention".into(),
+            day: 20801,
+            read: false,
+        },
+    ];
+    run(&mut w, json!({ "type": "SetNotificationRead", "id": 2 }));
+    assert!(!w.store.notifications[0].read);
+    assert!(w.store.notifications[1].read);
+}
+
+#[test]
+fn mark_notifications_read_marks_them_all_and_stamps_the_inbox() {
+    let mut w = ws();
+    w.store.notifications = vec![
+        Notification {
+            id: 1,
+            kind: NotificationKind::Assigned,
+            issue: 2,
+            actor: "Sam Rivera".into(),
+            body: "Assigned to you".into(),
+            day: 20800,
+            read: false,
+        },
+        Notification {
+            id: 2,
+            kind: NotificationKind::StatusChange,
+            issue: 3,
+            actor: "Jo Okafor".into(),
+            body: "Moved to In Review".into(),
+            day: 20801,
+            read: false,
+        },
+    ];
+    run(&mut w, json!({ "type": "MarkNotificationsRead" }));
+    assert!(w.store.notifications.iter().all(|n| n.read));
+    assert_eq!(w.store.inbox_seen, model::today_days());
+}
+
+#[test]
+fn set_ui_changes_the_window_and_not_the_workspace() {
+    let mut w = ws();
+    let issues = w.store.issues.len();
+    run(
+        &mut w,
+        json!({
+            "type": "SetUi",
+            "patch": {
+                "sidebarOpen": false,
+                "railOpen": false,
+                "viewsTab": "projects",
+                "foldedSubIssues": [1, 2],
+                "active": 0,
+                "display": { "issues:Design:all": { "layout": "board", "group": "Priority" } }
+            }
+        }),
+    );
+    assert!(!w.ui.sidebar_open);
+    assert!(!w.ui.rail_open);
+    assert_eq!(w.ui.views_tab, "projects");
+    assert_eq!(w.ui.folded_sub_issues, vec![1, 2]);
+    let d = w.ui.display.get("issues:Design:all").expect("the view's options");
+    assert_eq!(d.layout.as_deref(), Some("board"));
+    assert_eq!(d.group.as_deref(), Some("Priority"));
+    assert_eq!(d.order, None, "only what was set is stored");
+    assert_eq!(w.store.issues.len(), issues, "the workspace is untouched");
+
+    // a patch that names one field leaves the rest alone
+    run(&mut w, json!({ "type": "SetUi", "patch": { "railOpen": true } }));
+    assert!(w.ui.rail_open);
+    assert!(!w.ui.sidebar_open);
+    assert_eq!(w.ui.views_tab, "projects");
+}
+
+#[test]
+fn a_command_the_core_does_not_know_is_refused() {
+    let unknown = serde_json::from_value::<Command>(json!({ "type": "Teleport", "number": 1 }));
+    assert!(unknown.is_err(), "an unknown command is an error, not a crash");
+    let missing = serde_json::from_value::<Command>(json!({ "type": "DeleteIssue" }));
+    assert!(missing.is_err(), "so is one missing what it needs");
+}
+
+#[test]
+fn a_cycle_written_by_the_window_reads_back_the_same() {
+    // The cycle type is part of the store the window is sent, so the window's
+    // own view of it has to survive a save.
+    let mut w = ws();
+    w.store.cycles.push(Cycle {
+        name: "Sprint 2".into(),
+        start: 20815,
+        end: 20829,
+        closed: true,
+    });
+    let text = serde_json::to_string(&w.store).unwrap();
+    let back: model::Store = serde_json::from_str(&text).unwrap();
+    assert_eq!(back.cycles[0].name, "Sprint 2");
+    assert!(back.cycles[0].closed);
+}

@@ -10,7 +10,7 @@ fn snapshot(state: tauri::State<AppState>) -> Snapshot {
 
 #[tauri::command]
 fn mutate(state: tauri::State<AppState>, command: Command) -> Snapshot {
-    commands::apply(&state, command);
+    state.apply(command);
     state.save();
     state.snapshot()
 }
@@ -19,6 +19,15 @@ fn mutate(state: tauri::State<AppState>, command: Command) -> Snapshot {
 #[tauri::command]
 fn set_title(window: tauri::WebviewWindow, title: String) {
     let _ = window.set_title(&title);
+}
+
+/// True when the window is opened to be photographed. A picture run shows the
+/// sample workspace and writes nothing, so taking a picture cannot change the
+/// person's own issues.
+fn picture_run() -> bool {
+    let flag = std::env::args().any(|a| a == "--screenshot" || a == "--picture");
+    let env = std::env::var("HOOPOE_PICTURE").is_ok_and(|v| !v.is_empty() && v != "0");
+    flag || env
 }
 
 /// The size the window opens at, so a picture run can ask for the size of the
@@ -50,7 +59,11 @@ fn main() {
             {
                 hoopoe_core::model::set_workspace_base(base);
             }
-            app.manage(AppState::open());
+            app.manage(if picture_run() {
+                AppState::picture()
+            } else {
+                AppState::open()
+            });
             WebviewWindowBuilder::new(app, "main", WebviewUrl::App("index.html".into()))
                 .title("Hoopoe")
                 .inner_size(width, height)

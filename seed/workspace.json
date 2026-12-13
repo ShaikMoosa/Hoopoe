@@ -124,8 +124,20 @@
           "Avery Quinn",
           "Sam Rivera"
         ],
-        "resources": [],
-        "updates": [],
+        "resources": [
+          {
+            "label": "Figma board",
+            "url": "https://example.com/font-preview"
+          }
+        ],
+        "updates": [
+          {
+            "author": "Avery Quinn",
+            "body": "Preview is drawing at every size.",
+            "day": 20810,
+            "via": null
+          }
+        ],
         "archived": false
       },
       {
@@ -243,11 +255,24 @@
         "cycle": null,
         "team": "Design",
         "creator": "Avery Quinn",
-        "links": [],
+        "links": [
+          {
+            "kind": "Url",
+            "label": "Glyph spec",
+            "url": "https://example.com/glyph-spec",
+            "state": null
+          }
+        ],
         "subscribers": [
           "Avery Quinn"
         ],
-        "relations": []
+        "relations": [
+          {
+            "kind": "Related",
+            "other": 3
+          }
+        ],
+        "milestone": "Beta"
       },
       {
         "number": 3,
@@ -801,8 +826,24 @@
     ],
     "views": [],
     "cycles": [],
-    "milestones": [],
-    "notifications": [],
+    "milestones": [
+      {
+        "name": "Beta",
+        "project": "Font preview",
+        "target": 20850
+      }
+    ],
+    "notifications": [
+      {
+        "id": 1,
+        "kind": "Comment",
+        "issue": 2,
+        "actor": "Sam Rivera",
+        "body": "The outline needs a second pass before the grid check.",
+        "day": 20810,
+        "read": false
+      }
+    ],
     "next_number": 102,
     "inbox_seen": 20800,
     "favourites": []
