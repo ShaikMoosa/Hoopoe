@@ -80,3 +80,31 @@ test("nothing is typed into outside a window", () => {
   assert.equal(isTyping({}), false);
   assert.equal(isTyping("not an element"), false);
 });
+
+test("typing in a field is recognised", () => {
+  const had = globalThis.HTMLElement;
+  class FakeElement {
+    constructor(tag, connected = true) {
+      this.tagName = tag;
+      this.isConnected = connected;
+      this.isContentEditable = false;
+    }
+  }
+  globalThis.HTMLElement = FakeElement;
+  try {
+    assert.equal(isTyping(new FakeElement("INPUT")), true);
+    assert.equal(isTyping(new FakeElement("TEXTAREA")), true);
+    assert.equal(isTyping(new FakeElement("SELECT")), true);
+    assert.equal(isTyping(new FakeElement("BUTTON")), false);
+    assert.equal(
+      isTyping(new FakeElement("INPUT", false)),
+      false,
+      "a field taken off the page is not being typed into",
+    );
+    const editable = new FakeElement("DIV");
+    editable.isContentEditable = true;
+    assert.equal(isTyping(editable), true);
+  } finally {
+    globalThis.HTMLElement = had;
+  }
+});

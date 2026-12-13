@@ -164,6 +164,10 @@ export const IMPLEMENTED = new Set([
   "add-to-milestone",
 ]);
 
+/** Shortcuts the focused editor answers rather than the dispatcher, so the
+ *  command menu leaves them out: running one from a menu has nothing to act on. */
+export const NEEDS_FOCUS = new Set(["save", "send-comment"]);
+
 /** "Ctrl Shift Q" -> the key the browser reports, e.g. "ctrl+shift+q". */
 function normalise(combo: string): string {
   const parts = combo.trim().split(/\s+/);

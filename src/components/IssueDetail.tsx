@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useApp } from "../store";
 import { branchName, childProgress, handleOf, issueKey, issueUrl } from "../selectors";
 import { copyText } from "../clipboard";
@@ -371,9 +371,12 @@ export function IssueDetail({
   };
 
   // Ctrl Shift I puts the cursor in the description, Shift R renames the
-  // issue: both arrive as a request from the one dispatcher.
+  // issue: both arrive as a request from the one dispatcher. Each request is
+  // answered once, so coming back to the page does not repeat it.
+  const lastFocus = useRef(focusRequest?.nonce ?? 0);
   useEffect(() => {
-    if (!focusRequest) return;
+    if (!focusRequest || focusRequest.nonce === lastFocus.current) return;
+    lastFocus.current = focusRequest.nonce;
     if (focusRequest.what === "title") {
       setTitleDraft(issue.title);
       setEditingTitle(true);
@@ -389,9 +392,12 @@ export function IssueDetail({
   const [menu, setMenu] = useState<RailField | null>(null);
   const [calMonth, setCalMonth] = useState(() => ymd(issue.due ?? todayDays()));
 
-  // A property shortcut (S, P, A, L, E, D, C, M) opens that field's menu.
+  // A property shortcut (S, P, A, L, E, D, C, M) opens that field's menu,
+  // once per request.
+  const lastMenu = useRef(menuRequest?.nonce ?? 0);
   useEffect(() => {
-    if (!menuRequest) return;
+    if (!menuRequest || menuRequest.nonce === lastMenu.current) return;
+    lastMenu.current = menuRequest.nonce;
     setCalMonth(ymd(issue.due ?? todayDays()));
     setMenu(menuRequest.field as RailField);
     // eslint-disable-next-line react-hooks/exhaustive-deps

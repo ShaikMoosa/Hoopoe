@@ -102,14 +102,50 @@ export function App() {
     help: false,
     picker: false,
   });
-  overlays.current = {
-    quickCreate,
-    composer: composer.open,
-    display: displayOpen,
-    command: commandOpen,
-    shortcuts: shortcutsOpen,
-    help: helpOpen,
-    picker: picker !== null,
+  useEffect(() => {
+    overlays.current = {
+      quickCreate,
+      composer: composer.open,
+      display: displayOpen,
+      command: commandOpen,
+      shortcuts: shortcutsOpen,
+      help: helpOpen,
+      picker: picker !== null,
+    };
+  });
+
+  /** Closes the topmost thing that is open; false when nothing was open. */
+  const closeTop = () => {
+    const open = overlays.current;
+    if (open.quickCreate) {
+      setQuickCreate(null);
+      return true;
+    }
+    if (open.composer) {
+      setComposer({ open: false, fullscreen: false, preset: null });
+      return true;
+    }
+    if (open.display) {
+      setDisplayOpen(false);
+      return true;
+    }
+    if (open.command) {
+      setCommandOpen(false);
+      return true;
+    }
+    if (open.shortcuts) {
+      setShortcutsOpen(false);
+      return true;
+    }
+    if (open.help) {
+      setHelpOpen(false);
+      return true;
+    }
+    if (open.picker) {
+      setPicker(null);
+      return true;
+    }
+    return false;
   };
 
   useEffect(() => {
@@ -119,27 +155,25 @@ export function App() {
       if (e.key === "Escape") {
         // Escape closes what is open; only with nothing open does it drop a
         // half-finished chord.
-        const open = overlays.current;
-        if (open.quickCreate) setQuickCreate(null);
-        else if (open.composer) setComposer({ open: false, fullscreen: false, preset: null });
-        else if (open.display) setDisplayOpen(false);
-        else if (open.command) setCommandOpen(false);
-        else if (open.shortcuts) setShortcutsOpen(false);
-        else if (open.help) setHelpOpen(false);
-        else if (open.picker) setPicker(null);
-        else keyboard.current.reset();
+        if (!closeTop()) keyboard.current.reset();
         return;
       }
       if (isTyping(e.target)) return;
+      // While a dialog or menu is up, keys belong to it.
+      const open = overlays.current;
+      if (open.quickCreate || open.composer || open.command || open.help || open.picker) return;
       const id = keyboard.current.resolve(e, Date.now());
       if (!id) return;
+      // Save and send are answered by the editor that has focus, not here;
+      // leaving Enter alone keeps it able to press a focused button.
+      if (id === "save" || id === "send-comment") return;
       e.preventDefault();
       dispatchShortcut(id, e.key);
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-    // dispatchShortcut reads the live store and stable setters, so the
-    // listener can be registered once.
+    // closeTop and dispatchShortcut read the live store and stable setters,
+    // so the listener can be registered once.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -244,6 +278,9 @@ export function App() {
       case "command-menu":
       case "search":
         return setCommandOpen(true);
+      case "back":
+        if (!closeTop()) keyboard.current.reset();
+        return;
       case "shortcuts":
         return setShortcutsOpen(true);
       case "help":
@@ -669,7 +706,8 @@ export function App() {
             if (action.kind === "openShortcuts") setShortcutsOpen(true);
             else if (action.kind === "createIssue")
               setComposer({ open: true, fullscreen: action.fullscreen, preset: null });
-            else if (action.kind === "shortcut") dispatchShortcut(action.id, "");
+            else if (action.kind === "shortcut")
+              dispatchShortcut(action.id, action.key ?? "");
           }}
         />
         <ShortcutsDrawer open={shortcutsOpen} onClose={() => setShortcutsOpen(false)} />
@@ -716,7 +754,7 @@ export function App() {
           } else if (action.kind === "copy") {
             void copyText(action.text);
           } else if (action.kind === "shortcut") {
-            dispatchShortcut(action.id, "");
+            dispatchShortcut(action.id, action.key ?? "");
           } else if (action.kind === "run") {
             void useApp.getState().run(action.command);
           } else if (action.kind === "openProject") {

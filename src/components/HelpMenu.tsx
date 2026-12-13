@@ -24,8 +24,8 @@ export function HelpMenu({
         onShortcuts();
       }
     };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
+    window.addEventListener("keydown", onKey, true);
+    return () => window.removeEventListener("keydown", onKey, true);
   }, [open, onClose, onShortcuts]);
 
   if (!open) return null;

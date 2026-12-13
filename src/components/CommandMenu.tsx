@@ -2,7 +2,7 @@ import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import type { JSX } from "react";
 import type { Command, Issue, Snapshot, Status } from "../backend/types";
 import { useApp } from "../store";
-import { IMPLEMENTED, SHORTCUTS } from "../keyboard";
+import { IMPLEMENTED, NEEDS_FOCUS, SHORTCUTS } from "../keyboard";
 import { PRIORITY_LABEL, PRIORITY_ORDER, STATUS_LABEL } from "../selectors";
 import {
   IconCube,
@@ -28,7 +28,9 @@ export type CommandAction =
   | { kind: "copy"; text: string }
   | { kind: "run"; command: Command }
   /** A shortcut from the registry, run through the same dispatcher as its keys. */
-  | { kind: "shortcut"; id: string }
+  | { kind: "shortcut"; id: string; key?: string }
+  /** The advanced search, reading descriptions and comments too. */
+  | { kind: "deep"; query: string }
   /** A second step: the menu swaps its list for this action's choices. */
   | { kind: "choose"; number: number; choice: ChoiceKind };
 
@@ -72,7 +74,7 @@ type Row =
       label: string;
       suffix: string;
       suffixKind: "query" | "hint";
-      action: null;
+      action: CommandAction | null;
     };
 
 type Group = { key: string; title: string | null; rows: Row[] };
@@ -308,14 +310,18 @@ function keysOf(keys: string): Shortcut {
 /** Every shortcut the app answers, found by what it does. */
 function shortcutRows(query: string): Row[] {
   return SHORTCUTS.filter(
-    (s) => IMPLEMENTED.has(s.id) && s.label.toLowerCase().includes(query),
+    (s) =>
+      IMPLEMENTED.has(s.id) &&
+      !NEEDS_FOCUS.has(s.id) &&
+      s.label.toLowerCase().includes(query),
   ).map<Row>((s) => ({
     key: `shortcut:${s.id}`,
     kind: "command",
     icon: "go",
     label: s.label,
     shortcut: keysOf(s.keys),
-    action: { kind: "shortcut", id: s.id },
+    // A range needs a digit; running it from the menu takes the first one.
+    action: { kind: "shortcut", id: s.id, key: /\d-\d$/.test(s.keys) ? "1" : undefined },
   }));
 }
 
@@ -531,7 +537,7 @@ function buildGroups(snap: Snapshot | null, rawQuery: string): Group[] {
             label: "No results found",
             suffix: "Go to advanced search",
             suffixKind: "hint",
-            action: null,
+            action: { kind: "deep", query: trimmed },
           },
         ],
       });
@@ -546,7 +552,7 @@ function buildGroups(snap: Snapshot | null, rawQuery: string): Group[] {
             label: "Search entire workspace",
             suffix: trimmed,
             suffixKind: "query",
-            action: null,
+            action: { kind: "deep", query: trimmed },
           },
         ],
       });
@@ -577,10 +583,6 @@ export function CommandMenu(props: {
   const inputRef = useRef<HTMLInputElement>(null);
 
   const groups = useMemo(() => {
-    if (actionsFor !== null && snap) {
-      const issue = snap.store.issues.find((i) => i.number === actionsFor);
-      if (issue) return [{ key: "actions", title: "Actions", rows: actionRows(issue) }];
-    }
     if (choosing && snap) {
       return [
         {
@@ -589,6 +591,10 @@ export function CommandMenu(props: {
           rows: choiceRows(snap, choosing.number, choosing.choice),
         },
       ];
+    }
+    if (actionsFor !== null && snap) {
+      const issue = snap.store.issues.find((i) => i.number === actionsFor);
+      if (issue) return [{ key: "actions", title: "Actions", rows: actionRows(issue) }];
     }
     if (deep !== null && snap) {
       return [
@@ -626,8 +632,16 @@ export function CommandMenu(props: {
     if (!row || !row.action) return;
     // An action that needs a value swaps the list for that value's choices.
     if (row.action.kind === "choose") {
+      setActionsFor(null);
+      setDeep(null);
       setChoosing({ number: row.action.number, choice: row.action.choice });
       setQuery("");
+      return;
+    }
+    if (row.action.kind === "deep") {
+      setActionsFor(null);
+      setChoosing(null);
+      setDeep(row.action.query);
       return;
     }
     onRun(row.action);
@@ -657,9 +671,9 @@ export function CommandMenu(props: {
           setPreview(null);
         }
       } else if (e.key === "ArrowRight") {
-        e.preventDefault();
         const row = rows[active];
         if (row?.kind === "issue" && row.action.kind === "openIssue") {
+          e.preventDefault();
           setPreview(row.action.number);
         }
       } else if (e.key === "Enter" && e.altKey) {
@@ -677,8 +691,10 @@ export function CommandMenu(props: {
         run(rows[active]);
       }
     };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
+    // Capture, so the menu sees Escape before the app listener registered on
+    // the first render can close the whole palette.
+    window.addEventListener("keydown", onKey, true);
+    return () => window.removeEventListener("keydown", onKey, true);
   });
 
   if (!open) return null;
