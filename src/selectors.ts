@@ -223,7 +223,7 @@ function keepsCompleted(issue: Issue, mode: string, today: number): boolean {
 }
 
 /** The bucket an issue belongs to for one grouping choice. */
-function bucketOf(
+export function bucketOf(
   issue: Issue,
   grouping: string,
 ): { key: string; label: string; status: Status | null }[] {
