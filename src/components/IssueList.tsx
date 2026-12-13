@@ -143,6 +143,7 @@ function Row({
       {canFold ? (
         <button
           className="row-fold"
+          style={{ left: 12 + depth * 24 }}
           title={folded ? "Expand sub-issues" : "Fold sub-issues"}
           onClick={(e) => {
             e.stopPropagation();
