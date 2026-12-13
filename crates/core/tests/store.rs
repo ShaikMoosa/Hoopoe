@@ -100,6 +100,11 @@ fn creating_an_issue_takes_the_next_number() {
             comments: Vec::new(),
             parent: None,
             cycle: None,
+            team: s.teams[0].name.clone(),
+            creator: s.me.clone(),
+            links: Vec::new(),
+            subscribers: Vec::new(),
+            relations: Vec::new(),
         },
     );
     assert_eq!(s.next_number, before + 1);

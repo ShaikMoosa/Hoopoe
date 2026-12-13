@@ -1,0 +1,294 @@
+import { useMemo } from "react";
+import { displayFor, useApp } from "../store";
+import { childProgress, groupIssues, issuesForView } from "../selectors";
+import { Board } from "./Board";
+import { DisplayOptionsPopover } from "./DisplayOptions";
+import type { DisplayOptions, Issue } from "../backend/types";
+import {
+  Avatar,
+  IconChevronDown,
+  IconChevronRight,
+  IconDisplay,
+  IconFilter,
+  IconPerson,
+  IconPlus,
+  IconSliders,
+  PriorityIcon,
+  ProgressRing,
+  StatusIcon,
+  ChipIcon,
+  IconBranch,
+  IconCube,
+} from "./Icons";
+
+const VIEW_TABS = [
+  { id: "active", label: "Active" },
+  { id: "backlog", label: "Backlog" },
+  { id: "all", label: "All issues" },
+];
+
+export function ViewTabs({
+  view,
+  onView,
+  onDisplay,
+  displayOpen,
+}: {
+  view: string | null;
+  onView: (v: string) => void;
+  onDisplay: () => void;
+  displayOpen: boolean;
+}) {
+  return (
+    <div className="viewtabs">
+      <div className="viewtabs-left">
+        {VIEW_TABS.map((t) => (
+          <button
+            key={t.id}
+            className={`viewtab${view === t.id ? " on" : ""}`}
+            onClick={() => onView(t.id)}
+          >
+            {t.label}
+          </button>
+        ))}
+        <button className="viewtab-gear" title="View settings">
+          <IconSliders size={16} color="#8a8f98" />
+        </button>
+      </div>
+      <div className="viewtabs-right">
+        <button className="round-btn" title="Filter">
+          <IconFilter size={15} color="#8a8f98" />
+        </button>
+        <button className="round-btn" title="Group">
+          <IconSliders size={15} color="#8a8f98" />
+        </button>
+        <button
+          className={`round-btn${displayOpen ? " on" : ""}`}
+          title="Display options"
+          onClick={onDisplay}
+        >
+          <IconDisplay size={15} color="#c9c9c9" />
+        </button>
+      </div>
+    </div>
+  );
+}
+
+function LabelChip({ name, rgb }: { name: string; rgb: [number, number, number] }) {
+  return (
+    <span className="chip">
+      <ChipIcon>
+        <i className="chip-dot" style={{ background: `rgb(${rgb.join(",")})` }} />
+      </ChipIcon>
+      {name}
+    </span>
+  );
+}
+
+function Row({
+  issue,
+  depth,
+  ancestor,
+  teamKey,
+  onOpen,
+  options,
+}: {
+  issue: Issue;
+  depth: number;
+  ancestor: boolean;
+  teamKey: string;
+  onOpen: (issue: Issue) => void;
+  options: DisplayOptions;
+}) {
+  const snap = useApp((s) => s.snap)!;
+  const { store } = snap;
+  const progress = useMemo(
+    () => (options.showSubIssues ? childProgress(issue, store.issues) : { done: 0, total: 0 }),
+    [issue, store.issues, options.showSubIssues],
+  );
+  const labels = issue.labels
+    .map((name) => store.labels.find((l) => l.name === name))
+    .filter((l): l is NonNullable<typeof l> => Boolean(l));
+  const assignee = store.members.find((m) => m.name === issue.assignee);
+  const prs = issue.links.filter((l) => l.kind === "PullRequest");
+  const show = (name: string) => options.properties.includes(name);
+
+  return (
+    <div
+      className={`row${ancestor ? " ancestor" : ""}`}
+      style={{ paddingLeft: 35 + depth * 24 }}
+      onClick={() => onOpen(issue)}
+    >
+      {depth > 0 ? (
+        <span className="tree-line" style={{ left: 42 + (depth - 1) * 24 }} />
+      ) : null}
+      {depth > 0 ? (
+        <svg
+          className="tree-elbow"
+          width="13"
+          height="13"
+          style={{ left: 42 + (depth - 1) * 24 }}
+          aria-hidden="true"
+        >
+          <path d="M0.5 0.5L11.5 7.5" stroke="#282828" strokeWidth="1" fill="none" />
+        </svg>
+      ) : null}
+      {show("Priority") ? (
+        <span className="row-priority">
+          <PriorityIcon priority={issue.priority} />
+        </span>
+      ) : null}
+      {show("ID") ? <span className="row-id">{teamKey}-{issue.number}</span> : null}
+      {show("Status") ? (
+        <span className="row-status">
+          <StatusIcon status={issue.status} />
+        </span>
+      ) : null}
+      <span className="row-title">{issue.title}</span>
+      <span className="row-right">
+        {progress.total > 0 ? (
+          <span className="chip progress">
+            <ChipIcon>
+              <ProgressRing done={progress.done} total={progress.total} />
+            </ChipIcon>
+            {progress.done}/{progress.total}
+          </span>
+        ) : null}
+        {show("Labels")
+          ? labels.map((l) => <LabelChip key={l.name} name={l.name} rgb={l.rgb} />)
+          : null}
+        {show("Pull requests") && prs.length > 0 ? (
+          <span className="chip pr">
+            <ChipIcon>
+              <IconBranch size={12} color="#8a8f98" />
+            </ChipIcon>
+            {prs.length === 1 ? prs[0].label : `${prs.length} PRs`}
+          </span>
+        ) : null}
+        {show("Project") ? (
+          <span className="chip project">
+            <ChipIcon>
+              <IconCube size={13} color="#8a8f98" />
+            </ChipIcon>
+            {issue.project}
+          </span>
+        ) : null}
+        {show("Assignee") ? (
+          assignee ? (
+            <Avatar initials={assignee.initials} rgb={assignee.rgb} size={16} />
+          ) : (
+            <IconPerson size={16} color="#6b6b6b" />
+          )
+        ) : null}
+        {show("Due date") && issue.due !== null ? (
+          <span className="row-date">{formatShort(issue.due)}</span>
+        ) : null}
+      </span>
+    </div>
+  );
+}
+
+function formatShort(day: number): string {
+  const months = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+  const d = new Date(day * 86400000);
+  return `${months[d.getUTCMonth()]} ${d.getUTCDate()}`;
+}
+
+export function IssueList({
+  team,
+  view,
+  onView,
+  onDisplay,
+  displayOpen,
+  onOpenIssue,
+  project,
+  viewKey,
+  options: optionsProp,
+  hideTabs,
+  onDisplayChange,
+}: {
+  team: string;
+  view: string | null;
+  onView: (v: string) => void;
+  onDisplay: () => void;
+  displayOpen: boolean;
+  onOpenIssue: (issue: Issue) => void;
+  project?: string;
+  viewKey?: string;
+  options?: DisplayOptions;
+  hideTabs?: boolean;
+  onDisplayChange: (options: DisplayOptions) => void;
+}) {
+  const snap = useApp((s) => s.snap)!;
+  const { store } = snap;
+  const key = viewKey ?? `issues:${team}:${view ?? "all"}`;
+  const options = optionsProp ?? displayFor(snap, key);
+  const scoped = issuesForView(store.issues, view, team);
+  const issues = project ? scoped.filter((i) => i.project === project) : scoped;
+  const groups = groupIssues(issues, { all: store.issues, options, team });
+  const teamKey = store.teams.find((t) => t.name === team)?.key ?? "ISS";
+
+  return (
+    <>
+      {hideTabs ? null : (
+        <div className="viewtabs-wrap">
+          <ViewTabs view={view} onView={onView} onDisplay={onDisplay} displayOpen={displayOpen} />
+          <DisplayOptionsPopover
+            open={displayOpen}
+            viewKey={key}
+            onClose={onDisplay}
+            onChange={onDisplayChange}
+          />
+        </div>
+      )}
+      {options.layout === "board" ? (
+        <Board issues={issues} team={team} options={options} onOpenIssue={onOpenIssue} />
+      ) : (
+        <div className="list">
+          {groups.map((group) => {
+            const collapsed = options.collapsed.includes(group.key);
+            return (
+              <section key={group.key} className="group">
+                <div
+                  className="group-head"
+                  onClick={() =>
+                    onDisplayChange({
+                      ...options,
+                      collapsed: collapsed
+                        ? options.collapsed.filter((k) => k !== group.key)
+                        : [...options.collapsed, group.key],
+                    })
+                  }
+                >
+                  {collapsed ? (
+                    <IconChevronRight size={13} color="#8a8f98" />
+                  ) : (
+                    <IconChevronDown size={13} color="#8a8f98" />
+                  )}
+                  {group.status ? <StatusIcon status={group.status} /> : null}
+                  <span className="group-name">{group.label}</span>
+                  <span className="group-count">{group.count}</span>
+                  <button className="group-add">
+                    <IconPlus size={14} color="#8a8f98" />
+                  </button>
+                </div>
+                {collapsed
+                  ? null
+                  : group.rows.map((row) => (
+                      <Row
+                        key={`${group.key}-${row.issue.number}-${row.depth}`}
+                        issue={row.issue}
+                        depth={row.depth}
+                        ancestor={row.ancestor}
+                        teamKey={teamKey}
+                        onOpen={onOpenIssue}
+                        options={options}
+                      />
+                    ))}
+              </section>
+            );
+          })}
+        </div>
+      )}
+    </>
+  );
+}

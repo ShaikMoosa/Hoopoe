@@ -1,0 +1,825 @@
+{
+  "store": {
+    "workspace": "Hoopoe",
+    "me": "Avery Quinn",
+    "teams": [
+      {
+        "name": "Design",
+        "key": "DSN",
+        "rgb": [
+          226,
+          62,
+          130
+        ]
+      }
+    ],
+    "members": [
+      {
+        "name": "Avery Quinn",
+        "handle": "avery",
+        "initials": "AQ",
+        "rgb": [
+          226,
+          62,
+          130
+        ]
+      },
+      {
+        "name": "Sam Rivera",
+        "handle": "sam",
+        "initials": "SR",
+        "rgb": [
+          49,
+          182,
+          201
+        ]
+      },
+      {
+        "name": "Jo Okafor",
+        "handle": "jo",
+        "initials": "JO",
+        "rgb": [
+          73,
+          179,
+          130
+        ]
+      }
+    ],
+    "labels": [
+      {
+        "name": "Design",
+        "rgb": [
+          232,
+          82,
+          152
+        ]
+      },
+      {
+        "name": "Bug",
+        "rgb": [
+          255,
+          91,
+          99
+        ]
+      },
+      {
+        "name": "Feature",
+        "rgb": [
+          182,
+          134,
+          255
+        ]
+      },
+      {
+        "name": "Epic",
+        "rgb": [
+          92,
+          106,
+          211
+        ]
+      },
+      {
+        "name": "Testing",
+        "rgb": [
+          73,
+          179,
+          130
+        ]
+      },
+      {
+        "name": "Backend",
+        "rgb": [
+          248,
+          154,
+          67
+        ]
+      },
+      {
+        "name": "Frontend",
+        "rgb": [
+          49,
+          182,
+          201
+        ]
+      }
+    ],
+    "projects": [
+      {
+        "name": "Font preview",
+        "key": "FNT",
+        "description": "The canvas that shows a typeface at any size.",
+        "rgb": [
+          124,
+          108,
+          255
+        ],
+        "lead": "Avery Quinn",
+        "target": 20830,
+        "start": 20780,
+        "team": "Design",
+        "status": "InProgress",
+        "health": "OnTrack",
+        "priority": "High",
+        "members": [
+          "Avery Quinn",
+          "Sam Rivera"
+        ],
+        "resources": [],
+        "updates": [],
+        "archived": false
+      },
+      {
+        "name": "Export pipeline",
+        "key": "EXP",
+        "description": "Turning a drawing into a font file.",
+        "rgb": [
+          49,
+          182,
+          201
+        ],
+        "lead": "Sam Rivera",
+        "target": 20860,
+        "start": 20790,
+        "team": "Design",
+        "status": "Planned",
+        "health": null,
+        "priority": "Medium",
+        "members": [
+          "Sam Rivera"
+        ],
+        "resources": [],
+        "updates": [],
+        "archived": false
+      },
+      {
+        "name": "Design system",
+        "key": "DSY",
+        "description": "The tokens and components the app is drawn with.",
+        "rgb": [
+          232,
+          82,
+          152
+        ],
+        "lead": null,
+        "target": null,
+        "start": null,
+        "team": "Design",
+        "status": "Backlog",
+        "health": null,
+        "priority": "Low",
+        "members": [],
+        "resources": [],
+        "updates": [],
+        "archived": false
+      },
+      {
+        "name": "Docs",
+        "key": "DOC",
+        "description": "The handbook that ships with the app.",
+        "rgb": [
+          73,
+          179,
+          130
+        ],
+        "lead": "Jo Okafor",
+        "target": null,
+        "start": null,
+        "team": "Design",
+        "status": "Backlog",
+        "health": null,
+        "priority": "None",
+        "members": [
+          "Jo Okafor"
+        ],
+        "resources": [],
+        "updates": [],
+        "archived": false
+      }
+    ],
+    "issues": [
+      {
+        "number": 1,
+        "title": "Epic: glyph preview at every size",
+        "description": "The preview has to stay sharp from 8 px to 400 px.",
+        "status": "InProgress",
+        "priority": "High",
+        "assignee": "Avery Quinn",
+        "labels": [
+          "Epic"
+        ],
+        "project": "Font preview",
+        "due": null,
+        "estimate": null,
+        "created": 20788,
+        "updated": 20788,
+        "comments": [],
+        "parent": null,
+        "cycle": null,
+        "team": "Design",
+        "creator": "Avery Quinn",
+        "links": [],
+        "subscribers": [
+          "Avery Quinn"
+        ],
+        "relations": []
+      },
+      {
+        "number": 2,
+        "title": "Draw the glyph outline with the pen tool",
+        "description": "",
+        "status": "Todo",
+        "priority": "High",
+        "assignee": "Avery Quinn",
+        "labels": [
+          "Feature"
+        ],
+        "project": "Font preview",
+        "due": null,
+        "estimate": null,
+        "created": 20788,
+        "updated": 20788,
+        "comments": [],
+        "parent": 1,
+        "cycle": null,
+        "team": "Design",
+        "creator": "Avery Quinn",
+        "links": [],
+        "subscribers": [
+          "Avery Quinn"
+        ],
+        "relations": []
+      },
+      {
+        "number": 3,
+        "title": "Keep the glyph grid aligned while zooming",
+        "description": "",
+        "status": "Todo",
+        "priority": "Medium",
+        "assignee": "Sam Rivera",
+        "labels": [
+          "Bug"
+        ],
+        "project": "Font preview",
+        "due": null,
+        "estimate": null,
+        "created": 20788,
+        "updated": 20788,
+        "comments": [],
+        "parent": 1,
+        "cycle": null,
+        "team": "Design",
+        "creator": "Avery Quinn",
+        "links": [],
+        "subscribers": [
+          "Avery Quinn"
+        ],
+        "relations": []
+      },
+      {
+        "number": 4,
+        "title": "Show the glyph metrics in the side panel",
+        "description": "",
+        "status": "Backlog",
+        "priority": "Medium",
+        "assignee": null,
+        "labels": [
+          "Feature"
+        ],
+        "project": "Font preview",
+        "due": null,
+        "estimate": null,
+        "created": 20788,
+        "updated": 20788,
+        "comments": [],
+        "parent": 1,
+        "cycle": null,
+        "team": "Design",
+        "creator": "Avery Quinn",
+        "links": [],
+        "subscribers": [
+          "Avery Quinn"
+        ],
+        "relations": []
+      },
+      {
+        "number": 5,
+        "title": "Export a font file from the drawing",
+        "description": "",
+        "status": "InProgress",
+        "priority": "Urgent",
+        "assignee": "Sam Rivera",
+        "labels": [
+          "Epic",
+          "Backend"
+        ],
+        "project": "Export pipeline",
+        "due": null,
+        "estimate": null,
+        "created": 20788,
+        "updated": 20788,
+        "comments": [],
+        "parent": null,
+        "cycle": null,
+        "team": "Design",
+        "creator": "Avery Quinn",
+        "links": [],
+        "subscribers": [
+          "Avery Quinn"
+        ],
+        "relations": []
+      },
+      {
+        "number": 6,
+        "title": "Round the coordinates before writing the file",
+        "description": "",
+        "status": "Todo",
+        "priority": "High",
+        "assignee": "Sam Rivera",
+        "labels": [
+          "Backend"
+        ],
+        "project": "Export pipeline",
+        "due": null,
+        "estimate": null,
+        "created": 20788,
+        "updated": 20788,
+        "comments": [],
+        "parent": 5,
+        "cycle": null,
+        "team": "Design",
+        "creator": "Avery Quinn",
+        "links": [],
+        "subscribers": [
+          "Avery Quinn"
+        ],
+        "relations": []
+      },
+      {
+        "number": 7,
+        "title": "Check the file opens in a second tool",
+        "description": "",
+        "status": "Backlog",
+        "priority": "Medium",
+        "assignee": "Jo Okafor",
+        "labels": [
+          "Testing"
+        ],
+        "project": "Export pipeline",
+        "due": null,
+        "estimate": null,
+        "created": 20788,
+        "updated": 20788,
+        "comments": [],
+        "parent": 5,
+        "cycle": null,
+        "team": "Design",
+        "creator": "Avery Quinn",
+        "links": [],
+        "subscribers": [
+          "Avery Quinn"
+        ],
+        "relations": []
+      },
+      {
+        "number": 8,
+        "title": "Pick the colour tokens for the dark theme",
+        "description": "",
+        "status": "Todo",
+        "priority": "Medium",
+        "assignee": "Avery Quinn",
+        "labels": [
+          "Design"
+        ],
+        "project": "Design system",
+        "due": null,
+        "estimate": null,
+        "created": 20788,
+        "updated": 20788,
+        "comments": [],
+        "parent": null,
+        "cycle": null,
+        "team": "Design",
+        "creator": "Avery Quinn",
+        "links": [],
+        "subscribers": [
+          "Avery Quinn"
+        ],
+        "relations": []
+      },
+      {
+        "number": 9,
+        "title": "Write the spacing scale down in one place",
+        "description": "",
+        "status": "Backlog",
+        "priority": "Low",
+        "assignee": null,
+        "labels": [
+          "Design"
+        ],
+        "project": "Design system",
+        "due": null,
+        "estimate": null,
+        "created": 20788,
+        "updated": 20788,
+        "comments": [],
+        "parent": null,
+        "cycle": null,
+        "team": "Design",
+        "creator": "Avery Quinn",
+        "links": [],
+        "subscribers": [
+          "Avery Quinn"
+        ],
+        "relations": []
+      },
+      {
+        "number": 10,
+        "title": "Document the keyboard shortcuts",
+        "description": "",
+        "status": "Todo",
+        "priority": "Low",
+        "assignee": "Jo Okafor",
+        "labels": [
+          "Feature"
+        ],
+        "project": "Docs",
+        "due": null,
+        "estimate": null,
+        "created": 20788,
+        "updated": 20788,
+        "comments": [],
+        "parent": null,
+        "cycle": null,
+        "team": "Design",
+        "creator": "Avery Quinn",
+        "links": [],
+        "subscribers": [
+          "Avery Quinn"
+        ],
+        "relations": []
+      },
+      {
+        "number": 11,
+        "title": "Add a first-run guide",
+        "description": "",
+        "status": "Backlog",
+        "priority": "None",
+        "assignee": null,
+        "labels": [],
+        "project": "Docs",
+        "due": null,
+        "estimate": null,
+        "created": 20788,
+        "updated": 20788,
+        "comments": [],
+        "parent": null,
+        "cycle": null,
+        "team": "Design",
+        "creator": "Avery Quinn",
+        "links": [],
+        "subscribers": [
+          "Avery Quinn"
+        ],
+        "relations": []
+      },
+      {
+        "number": 12,
+        "title": "Fix the toolbar wrapping on a narrow window",
+        "description": "",
+        "status": "Done",
+        "priority": "Medium",
+        "assignee": "Sam Rivera",
+        "labels": [
+          "Bug",
+          "Frontend"
+        ],
+        "project": "Design system",
+        "due": null,
+        "estimate": null,
+        "created": 20788,
+        "updated": 20788,
+        "comments": [],
+        "parent": null,
+        "cycle": null,
+        "team": "Design",
+        "creator": "Avery Quinn",
+        "links": [],
+        "subscribers": [
+          "Avery Quinn"
+        ],
+        "relations": []
+      },
+      {
+        "number": 13,
+        "title": "Cache the outline so redraws are instant",
+        "description": "",
+        "status": "Done",
+        "priority": "High",
+        "assignee": "Sam Rivera",
+        "labels": [
+          "Feature",
+          "Backend"
+        ],
+        "project": "Font preview",
+        "due": null,
+        "estimate": null,
+        "created": 20788,
+        "updated": 20788,
+        "comments": [],
+        "parent": null,
+        "cycle": null,
+        "team": "Design",
+        "creator": "Avery Quinn",
+        "links": [],
+        "subscribers": [
+          "Avery Quinn"
+        ],
+        "relations": []
+      },
+      {
+        "number": 14,
+        "title": "Name the layers after the glyph they hold",
+        "description": "",
+        "status": "Done",
+        "priority": "Low",
+        "assignee": "Avery Quinn",
+        "labels": [
+          "Design"
+        ],
+        "project": "Font preview",
+        "due": null,
+        "estimate": null,
+        "created": 20788,
+        "updated": 20788,
+        "comments": [],
+        "parent": null,
+        "cycle": null,
+        "team": "Design",
+        "creator": "Avery Quinn",
+        "links": [],
+        "subscribers": [
+          "Avery Quinn"
+        ],
+        "relations": []
+      },
+      {
+        "number": 15,
+        "title": "Handle a missing font file without crashing",
+        "description": "",
+        "status": "Done",
+        "priority": "High",
+        "assignee": "Jo Okafor",
+        "labels": [
+          "Bug",
+          "Backend"
+        ],
+        "project": "Export pipeline",
+        "due": null,
+        "estimate": null,
+        "created": 20788,
+        "updated": 20788,
+        "comments": [],
+        "parent": null,
+        "cycle": null,
+        "team": "Design",
+        "creator": "Avery Quinn",
+        "links": [],
+        "subscribers": [
+          "Avery Quinn"
+        ],
+        "relations": []
+      },
+      {
+        "number": 16,
+        "title": "Keep the window title in step with the open tab",
+        "description": "",
+        "status": "Done",
+        "priority": "Low",
+        "assignee": "Avery Quinn",
+        "labels": [
+          "Frontend"
+        ],
+        "project": "Design system",
+        "due": null,
+        "estimate": null,
+        "created": 20788,
+        "updated": 20788,
+        "comments": [],
+        "parent": null,
+        "cycle": null,
+        "team": "Design",
+        "creator": "Avery Quinn",
+        "links": [],
+        "subscribers": [
+          "Avery Quinn"
+        ],
+        "relations": []
+      },
+      {
+        "number": 17,
+        "title": "Spell-check the handbook",
+        "description": "",
+        "status": "Done",
+        "priority": "None",
+        "assignee": "Jo Okafor",
+        "labels": [
+          "Testing"
+        ],
+        "project": "Docs",
+        "due": null,
+        "estimate": null,
+        "created": 20788,
+        "updated": 20788,
+        "comments": [],
+        "parent": null,
+        "cycle": null,
+        "team": "Design",
+        "creator": "Avery Quinn",
+        "links": [],
+        "subscribers": [
+          "Avery Quinn"
+        ],
+        "relations": []
+      },
+      {
+        "number": 18,
+        "title": "Support undo for a glyph move",
+        "description": "",
+        "status": "Backlog",
+        "priority": "Medium",
+        "assignee": null,
+        "labels": [
+          "Feature"
+        ],
+        "project": "Font preview",
+        "due": null,
+        "estimate": null,
+        "created": 20788,
+        "updated": 20788,
+        "comments": [],
+        "parent": null,
+        "cycle": null,
+        "team": "Design",
+        "creator": "Avery Quinn",
+        "links": [],
+        "subscribers": [
+          "Avery Quinn"
+        ],
+        "relations": []
+      },
+      {
+        "number": 19,
+        "title": "Warn when two glyphs share a name",
+        "description": "",
+        "status": "Backlog",
+        "priority": "Medium",
+        "assignee": null,
+        "labels": [
+          "Bug"
+        ],
+        "project": "Font preview",
+        "due": null,
+        "estimate": null,
+        "created": 20788,
+        "updated": 20788,
+        "comments": [],
+        "parent": null,
+        "cycle": null,
+        "team": "Design",
+        "creator": "Avery Quinn",
+        "links": [],
+        "subscribers": [
+          "Avery Quinn"
+        ],
+        "relations": []
+      },
+      {
+        "number": 20,
+        "title": "Save the window size between runs",
+        "description": "",
+        "status": "Backlog",
+        "priority": "Low",
+        "assignee": null,
+        "labels": [
+          "Frontend"
+        ],
+        "project": "Design system",
+        "due": null,
+        "estimate": null,
+        "created": 20788,
+        "updated": 20788,
+        "comments": [],
+        "parent": null,
+        "cycle": null,
+        "team": "Design",
+        "creator": "Avery Quinn",
+        "links": [],
+        "subscribers": [
+          "Avery Quinn"
+        ],
+        "relations": []
+      },
+      {
+        "number": 21,
+        "title": "Let a project carry a target date",
+        "description": "",
+        "status": "Backlog",
+        "priority": "Low",
+        "assignee": null,
+        "labels": [
+          "Feature"
+        ],
+        "project": "Export pipeline",
+        "due": null,
+        "estimate": null,
+        "created": 20788,
+        "updated": 20788,
+        "comments": [],
+        "parent": null,
+        "cycle": null,
+        "team": "Design",
+        "creator": "Avery Quinn",
+        "links": [],
+        "subscribers": [
+          "Avery Quinn"
+        ],
+        "relations": []
+      },
+      {
+        "number": 22,
+        "title": "Show a progress ring on an epic",
+        "description": "",
+        "status": "Todo",
+        "priority": "Medium",
+        "assignee": "Avery Quinn",
+        "labels": [
+          "Feature",
+          "Frontend"
+        ],
+        "project": "Font preview",
+        "due": null,
+        "estimate": null,
+        "created": 20788,
+        "updated": 20788,
+        "comments": [],
+        "parent": 1,
+        "cycle": null,
+        "team": "Design",
+        "creator": "Avery Quinn",
+        "links": [],
+        "subscribers": [
+          "Avery Quinn"
+        ],
+        "relations": []
+      },
+      {
+        "number": 101,
+        "title": "Tidy the sample workspace",
+        "description": "",
+        "status": "Backlog",
+        "priority": "None",
+        "assignee": null,
+        "labels": [
+          "Design"
+        ],
+        "project": "Docs",
+        "due": null,
+        "estimate": null,
+        "created": 20788,
+        "updated": 20788,
+        "comments": [],
+        "parent": null,
+        "cycle": null,
+        "team": "Design",
+        "creator": "Avery Quinn",
+        "links": [],
+        "subscribers": [
+          "Avery Quinn"
+        ],
+        "relations": []
+      }
+    ],
+    "views": [],
+    "cycles": [],
+    "milestones": [],
+    "notifications": [],
+    "next_number": 102,
+    "inbox_seen": 20800
+  },
+  "ui": {
+    "tabs": [
+      {
+        "id": "issues:Design:all",
+        "kind": "issues",
+        "team": "Design",
+        "target": null,
+        "view": "all",
+        "title": "All issues"
+      }
+    ],
+    "active": 0,
+    "sidebarOpen": true,
+    "railOpen": true,
+    "display": {}
+  }
+}

@@ -1,0 +1,89 @@
+/* Measured from reference/*.png with reference/measure.py. */
+
+:root {
+  /* Surfaces */
+  --bg-sidebar: #09090b;
+  --bg-tabstrip: #09090b;
+  --bg-header: #111111;
+  --bg-content: #121212;
+  --bg-strip: #191919;
+  --bg-raised: #1a1a1a;
+  --bg-popover: #212121;
+  --bg-selected: #232323;
+  --bg-hover: #1c1c1c;
+
+  /* Lines */
+  --line: #1c1c1c;
+  --line-soft: #1b1b1b;
+
+  /* Text */
+  --text-primary: #ffffff;
+  --text-heading: #ededed;
+  --text-secondary: #9a9a9a;
+  --text-muted: #8e8d95;
+  --text-dim: #6b6b6b;
+  --text-ancestor: #adadad;
+
+  /* Metrics */
+  --titlebar-h: 23px;
+  --tabstrip-h: 42px;
+  --header-h: 43px;
+  --viewtabs-h: 43px;
+  --sidebar-w: 244px;
+  --row-h: 44px;
+  --strip-h: 36px;
+  --side-item-h: 28px;
+  --side-item-pitch: 29px;
+
+  /* Type */
+  --font: "Inter", "Segoe UI", system-ui, sans-serif;
+  --fs-row: 13px;
+  --fs-id: 13px;
+  --fs-side: 13px;
+  --fs-switcher: 14px;
+  --fs-group: 13px;
+  --fs-meta: 12px;
+
+  /* Shape */
+  --radius-strip: 6px;
+  --radius-pill: 6px;
+  --radius-popover: 10px;
+  --radius-card: 8px;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+  margin: 0;
+}
+
+body {
+  background: var(--bg-content);
+  color: var(--text-primary);
+  font-family: var(--font);
+  font-size: var(--fs-row);
+  font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+  -webkit-font-smoothing: antialiased;
+  overflow: hidden;
+  user-select: none;
+  cursor: default;
+}
+
+button {
+  font: inherit;
+  color: inherit;
+  background: none;
+  border: 0;
+  padding: 0;
+  cursor: default;
+}
+
+svg {
+  display: block;
+  flex: none;
+}

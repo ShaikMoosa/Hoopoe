@@ -126,6 +126,7 @@ pub enum Status {
     InReview,
     Done,
     Canceled,
+    Duplicate,
 }
 
 impl Status {
@@ -137,6 +138,7 @@ impl Status {
             Status::InReview => "In Review",
             Status::Done => "Done",
             Status::Canceled => "Canceled",
+            Status::Duplicate => "Duplicate",
         }
     }
     pub fn order(self) -> u8 {
@@ -147,30 +149,34 @@ impl Status {
             Status::Backlog => 3,
             Status::Done => 4,
             Status::Canceled => 5,
+            Status::Duplicate => 6,
         }
     }
-    pub fn color(self) -> egui::Color32 {
+    pub fn rgb(self) -> (u8, u8, u8) {
         match self {
-            Status::Backlog => egui::Color32::from_rgb(120, 122, 128),
-            Status::Todo => egui::Color32::from_rgb(150, 152, 158),
-            Status::InProgress => egui::Color32::from_rgb(240, 186, 64),
-            Status::InReview => egui::Color32::from_rgb(90, 168, 230),
-            Status::Done => egui::Color32::from_rgb(120, 110, 235),
-            Status::Canceled => egui::Color32::from_rgb(110, 112, 118),
+            Status::Backlog => (120, 122, 128),
+            Status::Todo => (150, 152, 158),
+            Status::InProgress => (240, 186, 64),
+            Status::InReview => (90, 168, 230),
+            Status::Done => (120, 110, 235),
+            Status::Canceled => (110, 112, 118),
+            Status::Duplicate => (110, 112, 118),
         }
     }
-    pub const ALL: [Status; 6] = [
+    pub const ALL: [Status; 7] = [
         Status::Backlog,
         Status::Todo,
         Status::InProgress,
         Status::InReview,
         Status::Done,
         Status::Canceled,
+        Status::Duplicate,
     ];
 }
 
-#[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Eq, Debug)]
+#[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Eq, Debug, Default)]
 pub enum Priority {
+    #[default]
     None,
     Urgent,
     High,
@@ -212,23 +218,118 @@ pub struct Label {
     pub rgb: (u8, u8, u8),
 }
 
-impl Label {
-    pub fn color(&self) -> egui::Color32 {
-        egui::Color32::from_rgb(self.rgb.0, self.rgb.1, self.rgb.2)
-    }
-}
-
 #[derive(Serialize, Deserialize, Clone, Debug)]
 pub struct Member {
     pub name: String,
     pub initials: String,
     pub rgb: (u8, u8, u8),
+    /// The handle the sidebar switcher shows, e.g. `s.moosa`.
+    #[serde(default)]
+    pub handle: String,
 }
 
-impl Member {
-    pub fn color(&self) -> egui::Color32 {
-        egui::Color32::from_rgb(self.rgb.0, self.rgb.1, self.rgb.2)
-    }
+#[derive(Serialize, Deserialize, Clone, Debug)]
+pub struct Team {
+    pub name: String,
+    pub key: String,
+    pub rgb: (u8, u8, u8),
+}
+
+#[derive(Serialize, Deserialize, Clone, Debug)]
+pub struct Milestone {
+    pub name: String,
+    pub project: String,
+    #[serde(default)]
+    pub target: Option<i64>,
+}
+
+#[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Eq, Debug)]
+pub enum LinkKind {
+    PullRequest,
+    Url,
+    Document,
+}
+
+#[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Eq, Debug)]
+pub enum LinkState {
+    Open,
+    Merged,
+    Closed,
+}
+
+#[derive(Serialize, Deserialize, Clone, Debug)]
+pub struct IssueLink {
+    pub kind: LinkKind,
+    pub label: String,
+    pub url: String,
+    #[serde(default)]
+    pub state: Option<LinkState>,
+}
+
+#[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Eq, Debug)]
+pub enum RelationKind {
+    Blocks,
+    BlockedBy,
+    Related,
+    DuplicateOf,
+}
+
+#[derive(Serialize, Deserialize, Clone, Debug)]
+pub struct IssueRelation {
+    pub kind: RelationKind,
+    pub other: u32,
+}
+
+#[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Eq, Debug)]
+pub enum NotificationKind {
+    Comment,
+    Mention,
+    Assigned,
+    StatusChange,
+    Review,
+}
+
+#[derive(Serialize, Deserialize, Clone, Debug)]
+pub struct Notification {
+    pub id: u32,
+    pub kind: NotificationKind,
+    pub issue: u32,
+    pub actor: String,
+    pub body: String,
+    pub day: i64,
+    #[serde(default)]
+    pub read: bool,
+}
+
+#[derive(Serialize, Deserialize, Clone, Debug)]
+pub struct ProjectResource {
+    pub label: String,
+    pub url: String,
+}
+
+#[derive(Serialize, Deserialize, Clone, Debug)]
+pub struct ProjectUpdate {
+    pub author: String,
+    pub body: String,
+    pub day: i64,
+    #[serde(default)]
+    pub via: Option<String>,
+}
+
+#[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Eq, Debug)]
+pub enum ProjectStatus {
+    Backlog,
+    Planned,
+    InProgress,
+    Completed,
+    Canceled,
+}
+
+#[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Eq, Debug)]
+pub enum ProjectHealth {
+    OnTrack,
+    AtRisk,
+    OffTrack,
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug)]
@@ -273,6 +374,16 @@ pub struct Issue {
     /// The cycle this issue is committed to, if any.
     #[serde(default)]
     pub cycle: Option<String>,
+    #[serde(default)]
+    pub team: String,
+    #[serde(default)]
+    pub creator: String,
+    #[serde(default)]
+    pub links: Vec<IssueLink>,
+    #[serde(default)]
+    pub subscribers: Vec<String>,
+    #[serde(default)]
+    pub relations: Vec<IssueRelation>,
 }
 
 impl Issue {
@@ -287,15 +398,32 @@ pub struct Project {
     pub key: String,
     pub description: String,
     pub rgb: (u8, u8, u8),
-    pub lead: String,
-    pub target: i64,
-    pub start: i64,
+    #[serde(default)]
+    pub lead: Option<String>,
+    #[serde(default)]
+    pub target: Option<i64>,
+    #[serde(default)]
+    pub start: Option<i64>,
+    #[serde(default)]
+    pub team: String,
+    #[serde(default = "default_project_status")]
+    pub status: ProjectStatus,
+    #[serde(default)]
+    pub health: Option<ProjectHealth>,
+    #[serde(default)]
+    pub priority: Priority,
+    #[serde(default)]
+    pub members: Vec<String>,
+    #[serde(default)]
+    pub resources: Vec<ProjectResource>,
+    #[serde(default)]
+    pub updates: Vec<ProjectUpdate>,
+    #[serde(default)]
+    pub archived: bool,
 }
 
-impl Project {
-    pub fn color(&self) -> egui::Color32 {
-        egui::Color32::from_rgb(self.rgb.0, self.rgb.1, self.rgb.2)
-    }
+fn default_project_status() -> ProjectStatus {
+    ProjectStatus::Backlog
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug)]
@@ -349,6 +477,8 @@ impl Cycle {
 pub struct Store {
     pub workspace: String,
     pub me: String,
+    #[serde(default)]
+    pub teams: Vec<Team>,
     pub projects: Vec<Project>,
     pub members: Vec<Member>,
     pub labels: Vec<Label>,
@@ -362,6 +492,10 @@ pub struct Store {
     /// to none rather than failing to load.
     #[serde(default)]
     pub cycles: Vec<Cycle>,
+    #[serde(default)]
+    pub milestones: Vec<Milestone>,
+    #[serde(default)]
+    pub notifications: Vec<Notification>,
 }
 
 impl Store {
@@ -504,9 +638,17 @@ impl Store {
             key,
             description: String::new(),
             rgb,
-            lead: self.me.clone(),
-            target: today + 30,
-            start: today,
+            lead: Some(self.me.clone()),
+            target: Some(today + 30),
+            start: Some(today),
+            team: self.teams.first().map(|t| t.name.clone()).unwrap_or_default(),
+            status: ProjectStatus::Planned,
+            health: None,
+            priority: Priority::None,
+            members: vec![self.me.clone()],
+            resources: Vec::new(),
+            updates: Vec::new(),
+            archived: false,
         });
         true
     }
@@ -643,498 +785,62 @@ impl Store {
         out
     }
 
+    /// The workspace the app opens with, read from the one seed file the
+    /// window also renders in a browser.
     pub fn seed() -> Self {
-        let today = today_days();
-        let me = "Shaik Moosa".to_string();
-
-        let members = vec![
-            Member { name: me.clone(), initials: "SM".into(), rgb: (124, 107, 245) },
-            Member { name: "Priya Raghavan".into(), initials: "PR".into(), rgb: (38, 181, 206) },
-            Member { name: "Tomas Weber".into(), initials: "TW".into(), rgb: (76, 183, 130) },
-            Member { name: "Ines Duarte".into(), initials: "ID".into(), rgb: (235, 87, 87) },
-            Member { name: "Kai Lindqvist".into(), initials: "KL".into(), rgb: (242, 153, 74) },
-            Member { name: "Noor Haddad".into(), initials: "NH".into(), rgb: (226, 178, 3) },
-        ];
-
-        let labels = vec![
-            Label { name: "Design".into(), rgb: (124, 107, 245) },
-            Label { name: "Bug".into(), rgb: (235, 87, 87) },
-            Label { name: "Spec".into(), rgb: (94, 106, 210) },
-            Label { name: "Type".into(), rgb: (38, 181, 206) },
-            Label { name: "Handoff".into(), rgb: (242, 153, 74) },
-            Label { name: "Docs".into(), rgb: (76, 183, 130) },
-            Label { name: "A11y".into(), rgb: (226, 178, 3) },
-        ];
-
-        let projects = vec![
-            Project {
-                name: "Glyphs Handbook parity".into(),
-                key: "GLY".into(),
-                description: "Bring the glyph handbook up to the same structure as the type specimen set, so the two read as one library.".into(),
-                rgb: (124, 107, 245),
-                lead: "Priya Raghavan".into(),
-                target: today + 26,
-                start: today - 34,
-            },
-            Project {
-                name: "Design system v3".into(),
-                key: "DS3".into(),
-                description: "Consolidate tokens, tighten the type scale and ship the component audit.".into(),
-                rgb: (38, 181, 206),
-                lead: me.clone(),
-                target: today + 58,
-                start: today - 12,
-            },
-            Project {
-                name: "Marketing site".into(),
-                key: "MKT".into(),
-                description: "New landing page, pricing table and case study templates.".into(),
-                rgb: (242, 153, 74),
-                lead: "Kai Lindqvist".into(),
-                target: today + 12,
-                start: today - 46,
-            },
-            Project {
-                name: "Mobile onboarding".into(),
-                key: "MOB".into(),
-                description: "Three step setup flow with progress saved across sessions.".into(),
-                rgb: (76, 183, 130),
-                lead: "Ines Duarte".into(),
-                target: today + 40,
-                start: today - 5,
-            },
-        ];
-
-        let mut issues: Vec<Issue> = Vec::new();
-        let mut n = 100u32;
-        let mut push = |title: &str,
-                        description: &str,
-                        status: Status,
-                        priority: Priority,
-                        assignee: Option<&str>,
-                        labels: &[&str],
-                        project: &str,
-                        due: Option<i64>,
-                        estimate: Option<u8>,
-                        age: i64| {
-            n += 1;
-            issues.push(Issue {
-                number: n,
-                title: title.to_string(),
-                description: description.to_string(),
-                status,
-                priority,
-                assignee: assignee.map(|s| s.to_string()),
-                labels: labels.iter().map(|s| s.to_string()).collect(),
-                project: project.to_string(),
-                due,
-                estimate,
-                created: today - age,
-                updated: today - (age / 3).max(0),
-                comments: Vec::new(),
-                parent: None,
-                cycle: None,
-            });
-        };
-
-        push(
-            "Glyph grid does not match the specimen set at 14 px",
-            "The handbook draws its baseline grid at 21 px while the specimen set uses 22 px. Every glyph page drifts by a few tenths after the third line, which shows up worst in the ligature samples.",
-            Status::InProgress,
-            Priority::Urgent,
-            Some("Priya Raghavan"),
-            &["Bug", "Type"],
-            "Glyphs Handbook parity",
-            Some(today + 2),
-            Some(3),
-            6,
-        );
-        push(
-            "Rebuild the glyph page template as a shared component",
-            "One template for every glyph page: specimen, notes, alternates, and the metrics table. The handbook currently has four near-identical templates that have already drifted apart.",
-            Status::InProgress,
-            Priority::High,
-            Some("Shaik Moosa"),
-            &["Design", "Spec"],
-            "Glyphs Handbook parity",
-            Some(today + 5),
-            Some(8),
-            9,
-        );
-        push(
-            "Alternates are cut off on narrow windows",
-            "Below about 900 px the alternates strip clips its last two glyphs instead of wrapping. Needs a responsive rule.",
-            Status::InProgress,
-            Priority::Medium,
-            Some("Tomas Weber"),
-            &["Bug"],
-            "Glyphs Handbook parity",
-            Some(today + 8),
-            Some(2),
-            4,
-        );
-        push(
-            "Audit the metrics table against the specimen data",
-            "Compare every row of the metrics table with the source specimen data and note the mismatches in the parity sheet.",
-            Status::InReview,
-            Priority::High,
-            Some("Ines Duarte"),
-            &["Type", "Docs"],
-            "Glyphs Handbook parity",
-            Some(today + 3),
-            Some(5),
-            11,
-        );
-        push(
-            "Decide on the terminology for glyph families",
-            "The handbook says family, the specimen set says group, the older notes say series. Pick one and apply it everywhere.",
-            Status::InReview,
-            Priority::Medium,
-            Some("Noor Haddad"),
-            &["Spec"],
-            "Glyphs Handbook parity",
-            None,
-            Some(2),
-            7,
-        );
-        push(
-            "Add a search field to the glyph index",
-            "Typing a name, a unicode point or a language should narrow the index as you type.",
-            Status::Todo,
-            Priority::High,
-            Some("Shaik Moosa"),
-            &["Design"],
-            "Glyphs Handbook parity",
-            Some(today + 10),
-            Some(5),
-            3,
-        );
-        push(
-            "Write the parity notes for the handbook intro",
-            "Short introduction explaining what changed and why the handbook now follows the specimen set.",
-            Status::Todo,
-            Priority::Medium,
-            Some("Priya Raghavan"),
-            &["Docs"],
-            "Glyphs Handbook parity",
-            Some(today + 14),
-            Some(3),
-            3,
-        );
-        push(
-            "Contrast pass on the specimen captions",
-            "Captions sit at 3.1:1 on the dark surface. Bring them to at least 4.5:1 without flattening the hierarchy.",
-            Status::Todo,
-            Priority::High,
-            Some("Noor Haddad"),
-            &["A11y", "Design"],
-            "Glyphs Handbook parity",
-            Some(today + 6),
-            Some(2),
-            5,
-        );
-        push(
-            "Hand off the glyph page template to engineering",
-            "Once the template is stable, package it with tokens and a short usage note.",
-            Status::Todo,
-            Priority::Medium,
-            Some("Kai Lindqvist"),
-            &["Handoff"],
-            "Glyphs Handbook parity",
-            Some(today + 21),
-            Some(4),
-            2,
-        );
-        push(
-            "Print stylesheet for the handbook",
-            "A print layout that keeps specimen pages on one sheet each.",
-            Status::Backlog,
-            Priority::Low,
-            None,
-            &["Design"],
-            "Glyphs Handbook parity",
-            None,
-            None,
-            12,
-        );
-        push(
-            "Old glyph pages still use the deprecated spacing token",
-            "Roughly forty pages still reference the spacing token that was retired in the last release.",
-            Status::Backlog,
-            Priority::Medium,
-            None,
-            &["Bug"],
-            "Glyphs Handbook parity",
-            None,
-            None,
-            15,
-        );
-        push(
-            "Localise the specimen captions",
-            "German and Japanese captions are still placeholders.",
-            Status::Backlog,
-            Priority::Low,
-            Some("Ines Duarte"),
-            &["Docs"],
-            "Glyphs Handbook parity",
-            None,
-            None,
-            18,
-        );
-        push(
-            "Move the handbook onto the shared type scale",
-            "The handbook uses six sizes, the system uses eight. Align them so a page can be assembled from tokens only.",
-            Status::Done,
-            Priority::High,
-            Some("Shaik Moosa"),
-            &["Design", "Type"],
-            "Glyphs Handbook parity",
-            Some(today - 4),
-            Some(5),
-            22,
-        );
-        push(
-            "Fix the broken link on the alternates page",
-            "One anchor pointed at a section that had been renamed.",
-            Status::Done,
-            Priority::Low,
-            Some("Tomas Weber"),
-            &["Bug"],
-            "Glyphs Handbook parity",
-            Some(today - 9),
-            Some(1),
-            19,
-        );
-        push(
-            "Retire the duplicated specimen header",
-            "Two headers had grown apart; kept the one that follows the system and deleted the copy.",
-            Status::Done,
-            Priority::Medium,
-            Some("Priya Raghavan"),
-            &["Design"],
-            "Glyphs Handbook parity",
-            Some(today - 6),
-            Some(2),
-            16,
-        );
-        push(
-            "Rewrite the introduction as a single page",
-            "Three short pages collapsed into one.",
-            Status::Canceled,
-            Priority::Low,
-            None,
-            &["Docs"],
-            "Glyphs Handbook parity",
-            None,
-            None,
-            20,
-        );
-        // Issues belonging to the other projects.
-        push(
-            "Type scale tokens are one step too tight on small screens",
-            "The compact scale collapses body and caption into the same size below 480 px.",
-            Status::InProgress,
-            Priority::High,
-            Some("Shaik Moosa"),
-            &["Design", "Type"],
-            "Design system v3",
-            Some(today + 4),
-            Some(3),
-            7,
-        );
-        push(
-            "Component audit spreadsheet",
-            "Inventory every component, its states and where it is used.",
-            Status::Todo,
-            Priority::Medium,
-            Some("Noor Haddad"),
-            &["Spec"],
-            "Design system v3",
-            Some(today + 12),
-            Some(8),
-            5,
-        );
-        push(
-            "Pricing table jumps when the currency changes",
-            "The table re-flows and the page scrolls back to the top.",
-            Status::InReview,
-            Priority::Urgent,
-            Some("Tomas Weber"),
-            &["Bug"],
-            "Marketing site",
-            Some(today + 1),
-            Some(2),
-            3,
-        );
-        push(
-            "Case study template",
-            "One template with a fixed hero, a results block and a pull quote.",
-            Status::Todo,
-            Priority::Medium,
-            Some("Kai Lindqvist"),
-            &["Design"],
-            "Marketing site",
-            Some(today + 9),
-            Some(5),
-            4,
-        );
-        push(
-            "Progress should survive a closed app",
-            "If setup is interrupted halfway, reopening should land on the same step.",
-            Status::Todo,
-            Priority::High,
-            Some("Ines Duarte"),
-            &["Spec"],
-            "Mobile onboarding",
-            Some(today + 7),
-            Some(3),
-            2,
-        );
-        push(
-            "Illustrations for the three setup steps",
-            "Neutral placeholder art until the real set lands.",
-            Status::Backlog,
-            Priority::Low,
-            None,
-            &["Design"],
-            "Mobile onboarding",
-            None,
-            None,
-            6,
-        );
-
-        // Two sub-issues under the first one, so the panel has a real parent
-        // with real children the moment the app opens.
-        for (n, title, status) in [
-            (130u32, "Compare the 14 px grid on three glyph pages", Status::InReview),
-            (131, "Re-measure the ligature samples after the fix", Status::Todo),
-        ] {
-            issues.push(Issue {
-                number: n,
-                title: title.into(),
-                description: String::new(),
-                status,
-                priority: Priority::Medium,
-                assignee: Some("Priya Raghavan".into()),
-                labels: vec!["Type".into()],
-                project: "Glyphs Handbook parity".into(),
-                due: Some(today + 4),
-                estimate: Some(2),
-                created: today - 3,
-                updated: today - 1,
-                comments: Vec::new(),
-                parent: Some(101),
-                cycle: Some("Cycle 12".into()),
-            });
-        }
-
-        // Commit the live work to the cycle in flight, the way a team does at
-        // the start of a sprint.
-        for issue in issues.iter_mut() {
-            if matches!(
-                issue.status,
-                Status::InProgress | Status::InReview | Status::Todo
-            ) {
-                issue.cycle = Some("Cycle 12".into());
-            }
-        }
-
-        // A couple of comments so the detail view has history.
-        if let Some(first) = issues.first_mut() {
-            first.comments.push(Comment {
-                author: "Priya Raghavan".into(),
-                body: "Measured it on three pages: the drift starts after line three, so it is the line height rather than the font size.".into(),
-                day: today - 2,
-            });
-            first.comments.push(Comment {
-                author: "Shaik Moosa".into(),
-                body: "Agreed. I will align the grid to 22 px and re-check the ligature samples.".into(),
-                day: today - 1,
-            });
-        }
-
-        // Two week cycles, the one in flight and the next one, so the sidebar
-        // has something real to show on a fresh workspace.
-        let cycles = vec![
-            Cycle {
-                name: "Cycle 12".into(),
-                start: today - 9,
-                end: today + 5,
-                closed: false,
-            },
-            Cycle {
-                name: "Cycle 13".into(),
-                start: today + 5,
-                end: today + 19,
-                closed: false,
-            },
-            Cycle {
-                name: "Cycle 11".into(),
-                start: today - 23,
-                end: today - 9,
-                closed: true,
-            },
-        ];
-
-        let views = vec![
-            SavedView {
-                name: "Design review".into(),
-                filter_label: Some("Design".into()),
-                filter_status: vec![],
-                project: None,
-                mine: false,
-            },
-            SavedView {
-                name: "Bugs".into(),
-                filter_label: Some("Bug".into()),
-                filter_status: vec![],
-                project: None,
-                mine: false,
-            },
-            SavedView {
-                name: "Active".into(),
-                filter_label: None,
-                filter_status: vec![Status::InProgress, Status::InReview],
-                project: None,
-                mine: false,
-            },
-            SavedView {
-                name: "My work".into(),
-                filter_label: None,
-                filter_status: vec![],
-                project: None,
-                mine: true,
-            },
-        ];
-
-        Store {
-            workspace: "Hoopoe".into(),
-            me,
-            projects,
-            members,
-            labels,
-            issues,
-            views,
-            next_number: 132,
-            inbox_seen: today - 3,
-            cycles,
-        }
+        let value: serde_json::Value =
+            serde_json::from_str(include_str!("../../../seed/workspace.json"))
+                .expect("the seed workspace is valid JSON");
+        serde_json::from_value(value["store"].clone())
+            .expect("the seed workspace matches the store")
     }
+}
+
+/// The window state the seed ships with, so a first run opens exactly where
+/// the reference capture was taken.
+pub fn seed_ui() -> Option<serde_json::Value> {
+    let value: serde_json::Value =
+        serde_json::from_str(include_str!("../../../seed/workspace.json")).ok()?;
+    value.get("ui").cloned()
 }
 
 // ---------- persistence ----------
 
-fn store_path() -> Option<std::path::PathBuf> {
+/// The folder the workspace lives in, so anything else the app stores sits
+/// beside it rather than somewhere else on the machine.
+pub fn workspace_dir() -> Option<std::path::PathBuf> {
+    // The shell resolves the real local-data folder and sets it here, because
+    // an app started without the user's environment has no LOCALAPPDATA.
+    if let Some(base) = WORKSPACE_BASE.get() {
+        return Some(base.join("Hoopoe Workspace"));
+    }
     // A dedicated folder, so nothing else on the machine that happens to be
     // called Hoopoe shares this file.
     let base = std::env::var("LOCALAPPDATA")
         .or_else(|_| std::env::var("APPDATA"))
         .ok()?;
-    Some(
-        std::path::PathBuf::from(base)
-            .join("Hoopoe Workspace")
-            .join("store.json"),
-    )
+    Some(std::path::PathBuf::from(base).join("Hoopoe Workspace"))
+}
+
+static WORKSPACE_BASE: std::sync::OnceLock<std::path::PathBuf> = std::sync::OnceLock::new();
+
+/// Points the workspace at a folder the shell resolved for us.
+pub fn set_workspace_base(path: std::path::PathBuf) {
+    let _ = WORKSPACE_BASE.set(path);
+}
+
+/// Keeps a workspace written by an earlier version beside the current one
+/// rather than opening it into a window that needs fields it does not have.
+pub fn archive_legacy(store: &Store) {
+    let Some(dir) = workspace_dir() else { return };
+    let _ = std::fs::create_dir_all(&dir);
+    if let Ok(text) = serde_json::to_string(store) {
+        let _ = std::fs::write(dir.join("store.legacy.json"), text);
+    }
+}
+
+fn store_path() -> Option<std::path::PathBuf> {
+    Some(workspace_dir()?.join("store.json"))
 }
 
 pub fn load() -> Option<Store> {
