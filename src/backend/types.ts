@@ -203,6 +203,8 @@ export interface UiState {
   railOpen: boolean;
   /** Which of the views screen's two tabs was last open. */
   viewsTab: "issues" | "projects";
+  /** Issues whose sub-issues block is folded away. */
+  foldedSubIssues: number[];
   /** Display options per view, keyed by the view's own key. */
   display: Record<string, DisplayOptions>;
 }
