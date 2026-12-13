@@ -1,0 +1,121 @@
+import seed from "../../seed/workspace.json";
+import type { Command, Issue, Snapshot } from "./types";
+
+/**
+ * The browser stand-in for the Rust core. It exists so a screen can be drawn
+ * and measured without building the app; the real store lives in Rust and this
+ * only covers the changes a screen makes while someone is looking at it.
+ */
+export function fixtureBackend() {
+  let state = structuredClone(seed) as unknown as Snapshot;
+
+  const clone = () => structuredClone(state) as Snapshot;
+
+  return {
+    async snapshot(): Promise<Snapshot> {
+      return clone();
+    },
+
+    async mutate(command: Command): Promise<Snapshot> {
+      const { store, ui } = state;
+      switch (command.type) {
+        case "SetUi":
+          Object.assign(ui, command.patch);
+          break;
+
+        case "UpdateIssue": {
+          const issue = store.issues.find((i) => i.number === command.number);
+          if (issue) Object.assign(issue, command.patch);
+          break;
+        }
+
+        case "CreateIssue": {
+          const number = store.next_number++;
+          const issue: Issue = {
+            number,
+            title: command.title,
+            description: command.description,
+            status: command.status,
+            priority: command.priority,
+            assignee: null,
+            labels: command.labels,
+            project: command.project,
+            due: null,
+            estimate: null,
+            created: Math.floor(Date.now() / 86400000),
+            updated: Math.floor(Date.now() / 86400000),
+            comments: [],
+            parent: command.parent,
+            cycle: null,
+            team: command.team,
+            creator: store.me,
+            links: [],
+            subscribers: [store.me],
+            relations: [],
+          };
+          store.issues.unshift(issue);
+          break;
+        }
+
+        case "DeleteIssue": {
+          const doomed = new Set<number>([command.number]);
+          let grew = true;
+          while (grew) {
+            grew = false;
+            for (const i of store.issues) {
+              if (i.parent !== null && doomed.has(i.parent) && !doomed.has(i.number)) {
+                doomed.add(i.number);
+                grew = true;
+              }
+            }
+          }
+          store.issues = store.issues.filter((i) => !doomed.has(i.number));
+          break;
+        }
+
+        case "AddComment": {
+          const issue = store.issues.find((i) => i.number === command.number);
+          if (issue) {
+            issue.comments.push({
+              author: store.me,
+              body: command.body,
+              day: Math.floor(Date.now() / 86400000),
+            });
+          }
+          break;
+        }
+
+        case "SetIssueSubscribed": {
+          const issue = store.issues.find((i) => i.number === command.number);
+          if (issue) {
+            const mine = issue.subscribers.filter((s) => s !== store.me);
+            issue.subscribers = command.subscribed ? [...mine, store.me] : mine;
+          }
+          break;
+        }
+
+        case "AddProjectUpdate": {
+          const project = store.projects.find((p) => p.name === command.project);
+          if (project) {
+            project.updates.push({
+              author: store.me,
+              body: command.body,
+              day: Math.floor(Date.now() / 86400000),
+              via: command.via,
+            });
+          }
+          break;
+        }
+
+        case "MarkNotificationsRead":
+          for (const n of store.notifications) n.read = true;
+          store.inbox_seen = Math.floor(Date.now() / 86400000);
+          break;
+
+        default:
+          throw new Error(`The preview cannot apply ${command.type}`);
+      }
+      return clone();
+    },
+  };
+}

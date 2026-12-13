@@ -1,0 +1,6 @@
+# Build output goes to app\target. The antivirus on this machine deletes cargo's
+# temporary build-script helper (build_script_build.exe) before it can run, so
+# the build fails with "Access is denied" unless this folder is excluded.
+# See BUILD_NOTES.local.md, which is deliberately not committed.
+[build]
+target-dir = "target"

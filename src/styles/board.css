@@ -1,0 +1,158 @@
+/* Board */
+
+.board {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  align-items: flex-start;
+  gap: 11px;
+  padding: 14px 8px 0;
+  overflow-x: auto;
+  overflow-y: hidden;
+}
+
+.column {
+  width: 338px;
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 0 4px 0 9px;
+  max-height: 100%;
+  overflow-y: auto;
+}
+
+.column::-webkit-scrollbar {
+  width: 8px;
+}
+
+.column::-webkit-scrollbar-thumb {
+  background: #2a2a2a;
+  border-radius: 4px;
+}
+
+.column-head {
+  height: 28px;
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 4px;
+  margin-bottom: 2px;
+}
+
+.column-name {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-heading);
+}
+
+.column-count {
+  font-size: 13px;
+  color: var(--text-muted);
+}
+
+.column-head svg:last-child,
+.column-head svg:nth-last-child(2) {
+  margin-left: 0;
+}
+
+.column-head svg:nth-last-child(2) {
+  margin-left: auto;
+}
+
+.card {
+  background: #1a1a1a;
+  border: 1px solid #1c1c1c;
+  border-radius: 8px;
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.card-parent {
+  font-size: 12px;
+  color: var(--text-muted);
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.card-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.card-id {
+  font-size: 12px;
+  color: var(--text-secondary);
+  font-variant-numeric: tabular-nums;
+}
+
+.card-title {
+  display: flex;
+  align-items: flex-start;
+  gap: 7px;
+  max-width: calc(100% - 40px);
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 19px;
+  color: var(--text-primary);
+}
+
+.card-title span {
+  min-width: 0;
+}
+
+.card-chips {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  max-width: calc(100% - 40px);
+}
+
+.card-foot {
+  font-size: 12px;
+  color: var(--text-dim);
+}
+
+.column-add {
+  height: 32px;
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 8px;
+  border: 1px dashed #1f1f1f;
+  color: #8a8f98;
+}
+
+.hidden-columns {
+  width: 200px;
+  flex: none;
+  padding: 0 4px;
+}
+
+.hidden-head {
+  height: 28px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  color: var(--text-muted);
+  margin-bottom: 2px;
+}
+
+.hidden-row {
+  height: 28px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  color: var(--text-secondary);
+}

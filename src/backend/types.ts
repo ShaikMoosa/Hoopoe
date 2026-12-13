@@ -1,0 +1,237 @@
+// The shape the Rust core hands to the window. Field names follow the store's
+// own serialisation, so there is no translation layer between the two.
+
+export type Status =
+  | "Backlog"
+  | "Todo"
+  | "InProgress"
+  | "InReview"
+  | "Done"
+  | "Canceled"
+  | "Duplicate";
+
+export type Priority = "None" | "Urgent" | "High" | "Medium" | "Low";
+
+export type Rgb = [number, number, number];
+
+export interface Member {
+  name: string;
+  handle: string;
+  initials: string;
+  rgb: Rgb;
+}
+
+export interface Label {
+  name: string;
+  rgb: Rgb;
+}
+
+export interface Comment {
+  author: string;
+  body: string;
+  day: number;
+}
+
+export interface IssueLink {
+  kind: "PullRequest" | "Url" | "Document";
+  label: string;
+  url: string;
+  state: "Open" | "Merged" | "Closed" | null;
+}
+
+export interface IssueRelation {
+  kind: "Blocks" | "BlockedBy" | "Related" | "DuplicateOf";
+  other: number;
+}
+
+export interface Issue {
+  number: number;
+  title: string;
+  description: string;
+  status: Status;
+  priority: Priority;
+  assignee: string | null;
+  labels: string[];
+  project: string;
+  due: number | null;
+  estimate: number | null;
+  created: number;
+  updated: number;
+  comments: Comment[];
+  parent: number | null;
+  cycle: string | null;
+  team: string;
+  creator: string;
+  links: IssueLink[];
+  subscribers: string[];
+  relations: IssueRelation[];
+}
+
+export type ProjectStatus = "Backlog" | "Planned" | "InProgress" | "Completed" | "Canceled";
+export type ProjectHealth = "OnTrack" | "AtRisk" | "OffTrack" | null;
+
+export interface ProjectResource {
+  label: string;
+  url: string;
+}
+
+export interface ProjectUpdate {
+  author: string;
+  body: string;
+  day: number;
+  via: string | null;
+}
+
+export interface Project {
+  name: string;
+  key: string;
+  description: string;
+  rgb: Rgb;
+  lead: string | null;
+  target: number | null;
+  start: number | null;
+  team: string;
+  status: ProjectStatus;
+  health: ProjectHealth;
+  priority: Priority;
+  members: string[];
+  resources: ProjectResource[];
+  updates: ProjectUpdate[];
+  archived: boolean;
+}
+
+export interface Team {
+  name: string;
+  key: string;
+  rgb: Rgb;
+}
+
+export interface Milestone {
+  name: string;
+  project: string;
+  target: number | null;
+}
+
+export interface Cycle {
+  name: string;
+  start: number;
+  end: number;
+  closed: boolean;
+}
+
+export interface SavedView {
+  name: string;
+  filter_label: string | null;
+  filter_status: Status[];
+  project: string | null;
+  mine: boolean;
+}
+
+export type NotificationKind = "Comment" | "Mention" | "Assigned" | "StatusChange" | "Review";
+
+export interface Notification {
+  id: number;
+  kind: NotificationKind;
+  issue: number;
+  actor: string;
+  body: string;
+  day: number;
+  read: boolean;
+}
+
+export interface Store {
+  workspace: string;
+  me: string;
+  teams: Team[];
+  members: Member[];
+  labels: Label[];
+  projects: Project[];
+  issues: Issue[];
+  views: SavedView[];
+  cycles: Cycle[];
+  milestones: Milestone[];
+  notifications: Notification[];
+  next_number: number;
+  inbox_seen: number;
+}
+
+export type ScreenKind =
+  | "inbox"
+  | "issues"
+  | "projects"
+  | "views"
+  | "issue"
+  | "project"
+  | "home";
+
+export interface Tab {
+  /** Stable identity so a tab keeps its place when the same screen opens twice. */
+  id: string;
+  kind: ScreenKind;
+  /** The team the screen belongs to, when it is a team screen. */
+  team: string | null;
+  /** Issue number for an issue tab, project name for a project tab. */
+  target: string | null;
+  /** Which view tab is selected, e.g. Active / Backlog / All issues. */
+  view: string | null;
+  title: string;
+}
+
+export interface DisplayOptions {
+  layout: "list" | "board";
+  group: string;
+  subGroup: string;
+  order: string;
+  orderCompletedByRecency: boolean;
+  completed: string;
+  showSubIssues: boolean;
+  nested: string;
+  showEmptyGroups: boolean;
+  showEmptyColumns: boolean;
+  properties: string[];
+  /** Group keys the person has folded away in this view. */
+  collapsed: string[];
+}
+
+export interface UiState {
+  tabs: Tab[];
+  active: number;
+  sidebarOpen: boolean;
+  railOpen: boolean;
+  /** Display options per view, keyed by the view's own key. */
+  display: Record<string, DisplayOptions>;
+}
+
+export interface Snapshot {
+  store: Store;
+  ui: UiState;
+}
+
+export type Command =
+  | { type: "UpdateIssue"; number: number; patch: Partial<Issue> }
+  | {
+      type: "CreateIssue";
+      title: string;
+      description: string;
+      project: string;
+      team: string;
+      status: Status;
+      priority: Priority;
+      labels: string[];
+      parent: number | null;
+    }
+  | { type: "DeleteIssue"; number: number }
+  | { type: "AddComment"; number: number; body: string }
+  | { type: "SetIssueSubscribed"; number: number; subscribed: boolean }
+  | { type: "UpdateProject"; name: string; patch: Partial<Project> }
+  | { type: "AddProjectUpdate"; project: string; body: string; via: string | null }
+  | { type: "CreateProject"; name: string; key: string; team: string }
+  | { type: "DeleteProject"; name: string }
+  | { type: "AddLabel"; name: string; rgb: Rgb }
+  | { type: "DeleteLabel"; name: string }
+  | { type: "CreateView"; name: string; view: SavedView }
+  | { type: "DeleteView"; name: string }
+  | { type: "CreateCycle"; name: string; start: number; end: number }
+  | { type: "DeleteCycle"; name: string }
+  | { type: "MarkNotificationsRead" }
+  | { type: "SetUi"; patch: Partial<UiState> };

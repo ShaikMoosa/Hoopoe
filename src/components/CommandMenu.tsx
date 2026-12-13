@@ -1,0 +1,413 @@
+import { Fragment, useEffect, useMemo, useRef, useState } from "react";
+import type { JSX } from "react";
+import type { Issue, Snapshot, Status } from "../backend/types";
+import { useApp } from "../store";
+import { IconHelp, IconSearch, StatusIcon } from "./Icons";
+import "../styles/command-menu.css";
+
+export type CommandAction =
+  | { kind: "navigate"; id: string } // "inbox" | "issues" | "projects" | "views" | "home"
+  | { kind: "openIssue"; number: number }
+  | { kind: "openShortcuts" };
+
+type Shortcut = { keys: string[]; chord: boolean };
+
+type Row =
+  | {
+      key: string;
+      kind: "command";
+      icon: "go" | "help";
+      label: string;
+      shortcut: Shortcut | null;
+      /** Null until the command has something behind it. */
+      action: CommandAction | null;
+    }
+  | {
+      key: string;
+      kind: "issue";
+      status: Status;
+      identifier: string;
+      title: string;
+      action: CommandAction;
+    }
+  | {
+      key: string;
+      kind: "info";
+      label: string;
+      suffix: string;
+      suffixKind: "query" | "hint";
+      action: null;
+    };
+
+type Group = { key: string; title: string | null; rows: Row[] };
+
+/* Shortcuts: inbox "G then I" is confirmed by 05-palette-search.png; issues
+   (G M), projects (G P) and views (O V) come from reference/SCREENS.md. No
+   chord is documented for home, so that row shows none. */
+const NAVIGATION: { id: string; label: string; shortcut: Shortcut | null }[] = [
+  { id: "inbox", label: "Go to inbox", shortcut: { keys: ["G", "I"], chord: true } },
+  { id: "issues", label: "Go to issues", shortcut: { keys: ["G", "M"], chord: true } },
+  { id: "projects", label: "Go to projects", shortcut: { keys: ["G", "P"], chord: true } },
+  { id: "views", label: "Go to views", shortcut: { keys: ["O", "V"], chord: true } },
+  { id: "home", label: "Go to home", shortcut: null },
+];
+
+const HELP: { key: string; label: string; action: CommandAction }[] = [
+  { key: "shortcuts", label: "Keyboard shortcuts", action: { kind: "openShortcuts" } },
+];
+
+/* What the menu offers before anything is typed, from
+   34-palette-team-default.png and 35-palette-team-default-2.png. */
+const DEFAULT_COMMANDS: {
+  group: string;
+  label: string;
+  shortcut: Shortcut | null;
+}[] = [
+  { group: "Issues", label: "Create new issue...", shortcut: { keys: ["C"], chord: false } },
+  { group: "Issues", label: "Create issue in fullscreen...", shortcut: { keys: ["V"], chord: false } },
+  { group: "Issues", label: "Create new label...", shortcut: null },
+  { group: "Projects", label: "Create new project...", shortcut: { keys: ["N", "P"], chord: true } },
+  { group: "Documents", label: "Create new document in...", shortcut: { keys: ["N", "D"], chord: true } },
+  { group: "Documents", label: "View recently deleted documents", shortcut: null },
+  { group: "Views", label: "Create view...", shortcut: null },
+  { group: "Team", label: "Copy team title", shortcut: { keys: ["Ctrl", "⇧", "↵"], chord: false } },
+  { group: "Team", label: "Copy title as link", shortcut: { keys: ["Ctrl", "C"], chord: false } },
+  { group: "Automations", label: "Create new automation...", shortcut: null },
+  { group: "Automations", label: "Run automation on the team...", shortcut: null },
+];
+
+const MAX_ISSUE_ROWS = 6;
+
+const IconGo = () => (
+  <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+    <g stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round">
+      <path d="M3.5 8h9" />
+      <path d="M9.5 5l3 3-3 3" />
+    </g>
+  </svg>
+);
+
+const IconEnter = () => (
+  <svg width="12" height="12" viewBox="0 0 12 12" fill="none" aria-hidden="true">
+    <g stroke="currentColor" strokeWidth="1.2" strokeLinecap="round" strokeLinejoin="round">
+      <path d="M10.5 2.5v4.5h-8" />
+      <path d="M5 4.5L2.5 7 5 9.5" />
+    </g>
+  </svg>
+);
+
+const IconArrowSmall = () => (
+  <svg width="12" height="12" viewBox="0 0 12 12" fill="none" aria-hidden="true">
+    <g stroke="currentColor" strokeWidth="1.2" strokeLinecap="round" strokeLinejoin="round">
+      <path d="M2.5 6h7" />
+      <path d="M7 3.5L9.5 6 7 8.5" />
+    </g>
+  </svg>
+);
+
+function identifierOf(issue: Issue, snap: Snapshot): string {
+  const key = snap.store.teams.find((t) => t.name === issue.team)?.key ?? "ISS";
+  return `${key}-${issue.number}`;
+}
+
+function matchIssues(snap: Snapshot | null, query: string): Row[] {
+  if (!snap) return [];
+  const scored: { row: Row; score: number; number: number }[] = [];
+  for (const issue of snap.store.issues) {
+    const identifier = identifierOf(issue, snap);
+    const id = identifier.toLowerCase();
+    const title = issue.title.toLowerCase();
+    let score = -1;
+    if (id === query) score = 0;
+    else if (id.startsWith(query)) score = 1;
+    else if (id.includes(query)) score = 2;
+    else if (title.includes(query)) score = 3;
+    else if (title.split(/[^a-z0-9]+/).some((w) => w.startsWith(query))) score = 4;
+    if (score < 0) continue;
+    scored.push({
+      row: {
+        key: `issue:${issue.number}`,
+        kind: "issue",
+        status: issue.status,
+        identifier,
+        title: issue.title,
+        action: { kind: "openIssue", number: issue.number },
+      },
+      score,
+      number: issue.number,
+    });
+  }
+  scored.sort((a, b) => a.score - b.score || a.number - b.number);
+  return scored.slice(0, MAX_ISSUE_ROWS).map((s) => s.row);
+}
+
+function buildGroups(snap: Snapshot | null, rawQuery: string): Group[] {
+  const query = rawQuery.trim().toLowerCase();
+  const groups: Group[] = [];
+  const teamName = snap?.store.teams[0]?.name ?? "Team";
+
+  const commandRows: Row[] = DEFAULT_COMMANDS.filter(
+    (c) => !query || c.label.toLowerCase().includes(query),
+  ).map((c, i) => ({
+    key: `cmd:${i}`,
+    kind: "command",
+    icon: "go",
+    label: c.label,
+    shortcut: c.shortcut,
+    action: null,
+  }));
+
+  const byGroup = new Map<string, Row[]>();
+  DEFAULT_COMMANDS.filter((c) => !query || c.label.toLowerCase().includes(query)).forEach(
+    (c, i) => {
+      const title = c.group === "Team" ? `Team ${teamName}` : c.group;
+      const list = byGroup.get(title) ?? [];
+      list.push(commandRows[i]);
+      byGroup.set(title, list);
+    },
+  );
+  for (const [title, rows] of byGroup) {
+    if (rows.length > 0) groups.push({ key: `group:${title}`, title, rows });
+  }
+
+  const navRows: Row[] = query
+    ? NAVIGATION.filter((n) => n.label.toLowerCase().includes(query)).map((n) => ({
+        key: `nav:${n.id}`,
+        kind: "command",
+        icon: "go",
+        label: n.label,
+        shortcut: n.shortcut,
+        action: { kind: "navigate", id: n.id },
+      }))
+    : [];
+  if (navRows.length > 0) groups.push({ key: "navigation", title: "Navigation", rows: navRows });
+
+  const helpRows: Row[] = query
+    ? HELP.filter((h) => h.label.toLowerCase().includes(query)).map((h) => ({
+        key: `help:${h.key}`,
+        kind: "command",
+        icon: "help",
+        label: h.label,
+        shortcut: null,
+        action: h.action,
+      }))
+    : [];
+  if (helpRows.length > 0) groups.push({ key: "help", title: "Help", rows: helpRows });
+
+  const issueRows = query ? matchIssues(snap, query) : [];
+  if (issueRows.length > 0) groups.push({ key: "issues", title: null, rows: issueRows });
+
+  if (query) {
+    const trimmed = rawQuery.trim();
+    groups.push({
+      key: "quick",
+      title: `Quick results for "${trimmed}"`,
+      rows: [
+        issueRows.length > 0
+          ? {
+              key: "quick:workspace",
+              kind: "info",
+              label: "Search entire workspace",
+              suffix: trimmed,
+              suffixKind: "query",
+              action: null,
+            }
+          : {
+              key: "quick:none",
+              kind: "info",
+              label: "No results found",
+              suffix: "Go to advanced search",
+              suffixKind: "hint",
+              action: null,
+            },
+      ],
+    });
+  }
+
+  return groups;
+}
+
+export function CommandMenu(props: {
+  open: boolean;
+  onClose: () => void;
+  onRun: (action: CommandAction) => void;
+  contextLabel: string;
+}): JSX.Element | null {
+  const { open, onClose, onRun, contextLabel } = props;
+  const snap = useApp((s) => s.snap);
+  const [query, setQuery] = useState("");
+  const [index, setIndex] = useState(0);
+  const inputRef = useRef<HTMLInputElement>(null);
+
+  const groups = useMemo(() => buildGroups(snap, query), [snap, query]);
+  const rows = useMemo(() => groups.flatMap((g) => g.rows), [groups]);
+  const active = rows.length > 0 ? Math.min(index, rows.length - 1) : 0;
+
+  // Open: empty query, first row highlighted, search field focused.
+  useEffect(() => {
+    if (!open) return;
+    setQuery("");
+    setIndex(0);
+    inputRef.current?.focus();
+  }, [open]);
+
+  // Typing starts again from the top row.
+  useEffect(() => {
+    setIndex(0);
+  }, [query]);
+
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        e.preventDefault();
+        onClose();
+      } else if (e.key === "ArrowDown") {
+        e.preventDefault();
+        setIndex((i) => (rows.length > 0 ? (i + 1) % rows.length : 0));
+      } else if (e.key === "ArrowUp") {
+        e.preventDefault();
+        setIndex((i) => (rows.length > 0 ? (i - 1 + rows.length) % rows.length : 0));
+      } else if (e.key === "Enter") {
+        e.preventDefault();
+        const row = rows[active];
+        if (row && row.action) {
+          onRun(row.action);
+          onClose();
+        }
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [open, rows, active, onClose, onRun]);
+
+  if (!open) return null;
+
+  const run = (row: Row | undefined) => {
+    if (!row || !row.action) return;
+    onRun(row.action);
+    onClose();
+  };
+
+  let flat = -1;
+
+  return (
+    <div className="cm-backdrop" onMouseDown={onClose}>
+      <div
+        className="cm-panel"
+        role="dialog"
+        aria-modal="true"
+        aria-label="Command menu"
+        onMouseDown={(e) => e.stopPropagation()}
+      >
+        <div className="cm-chip-row">
+          {query ? <span className="cm-chip">{contextLabel}</span> : null}
+        </div>
+
+        <div className="cm-search">
+          <input
+            ref={inputRef}
+            className="cm-input"
+            value={query}
+            placeholder="Type a command or search..."
+            spellCheck={false}
+            autoComplete="off"
+            autoFocus
+            onChange={(e) => setQuery(e.target.value)}
+          />
+          <span className="cm-ask">Ask Hoopoe</span>
+          <kbd className="cm-kbd">Tab</kbd>
+        </div>
+
+        <div className="cm-list" role="listbox">
+          {groups.map((group) => (
+            <div className="cm-group" key={group.key}>
+              {group.title ? <div className="cm-group-head">{group.title}</div> : null}
+              {group.rows.map((row) => {
+                flat += 1;
+                const here = flat;
+                const shortcut = row.kind === "command" ? row.shortcut : null;
+                const isGo = row.kind === "command" && row.icon === "go";
+                const icon =
+                  row.kind === "command" ? (
+                    row.icon === "go" ? (
+                      <IconGo />
+                    ) : (
+                      <IconHelp size={16} />
+                    )
+                  ) : row.kind === "issue" ? (
+                    <StatusIcon status={row.status} size={16} />
+                  ) : (
+                    <IconSearch size={16} />
+                  );
+                return (
+                  <div
+                    className={here === active ? "cm-row is-on" : "cm-row"}
+                    key={row.key}
+                    role="option"
+                    aria-selected={here === active}
+                    onMouseMove={() => setIndex(here)}
+                    onClick={() => run(row)}
+                  >
+                    <div className="cm-row-inner">
+                      <span className={isGo ? "cm-row-icon is-go" : "cm-row-icon"}>{icon}</span>
+
+                      {row.kind === "issue" ? (
+                        <>
+                          <span className="cm-row-id">{row.identifier}</span>
+                          <span className="cm-row-title">{row.title}</span>
+                        </>
+                      ) : (
+                        <span className="cm-row-label">{row.label}</span>
+                      )}
+
+                      {row.kind === "info" ? (
+                        <span className={`cm-row-suffix is-${row.suffixKind}`}>{row.suffix}</span>
+                      ) : null}
+
+                      {shortcut ? (
+                        <span className="cm-row-shortcut">
+                          {shortcut.keys.map((k, i) => (
+                            <Fragment key={`${row.key}:${k}`}>
+                              {i > 0 && shortcut.chord ? <span className="cm-then">then</span> : null}
+                              <kbd className="cm-kbd">{k}</kbd>
+                            </Fragment>
+                          ))}
+                        </span>
+                      ) : null}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          ))}
+        </div>
+
+        {query ? <div className="cm-footer">
+          <div className="cm-fgroup">
+            <kbd className="cm-kbd">
+              <IconEnter />
+            </kbd>
+            <span className="cm-flabel">Open</span>
+            <span className="cm-fgap" />
+            <span className="cm-flabel">Advanced search</span>
+            <kbd className="cm-kbd">Ctrl</kbd>
+            <kbd className="cm-kbd">/</kbd>
+          </div>
+          <div className="cm-fgroup">
+            <kbd className="cm-kbd">Alt</kbd>
+            <kbd className="cm-kbd">
+              <IconEnter />
+            </kbd>
+            <span className="cm-flabel">More actions</span>
+            <span className="cm-fgap" />
+            <span className="cm-flabel">Quick look</span>
+            <kbd className="cm-kbd">
+              <IconArrowSmall />
+            </kbd>
+          </div>
+        </div> : null}
+      </div>
+    </div>
+  );
+}

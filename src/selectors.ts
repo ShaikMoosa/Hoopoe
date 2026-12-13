@@ -1,0 +1,246 @@
+import type { DisplayOptions, Issue, Priority, Status, Team } from "./backend/types";
+
+export const STATUS_ORDER: Status[] = [
+  "InProgress",
+  "InReview",
+  "Todo",
+  "Backlog",
+  "Done",
+  "Canceled",
+  "Duplicate",
+];
+
+/** The board lays its columns out in workflow order, not list order. */
+export const BOARD_STATUS_ORDER: Status[] = [
+  "Backlog",
+  "Todo",
+  "InProgress",
+  "InReview",
+  "Done",
+  "Canceled",
+  "Duplicate",
+];
+
+export const STATUS_LABEL: Record<Status, string> = {
+  Backlog: "Backlog",
+  Todo: "Todo",
+  InProgress: "In Progress",
+  InReview: "In Review",
+  Done: "Done",
+  Canceled: "Canceled",
+  Duplicate: "Duplicate",
+};
+
+/** A list can group by status type as well as by status. */
+export const STATUS_TYPE: Record<Status, string> = {
+  Backlog: "Backlog",
+  Todo: "Unstarted",
+  InProgress: "Started",
+  InReview: "Started",
+  Done: "Completed",
+  Canceled: "Canceled",
+  Duplicate: "Canceled",
+};
+
+export const PRIORITY_ORDER: Priority[] = ["Urgent", "High", "Medium", "Low", "None"];
+
+export const PRIORITY_LABEL: Record<Priority, string> = {
+  Urgent: "Urgent",
+  High: "High",
+  Medium: "Medium",
+  Low: "Low",
+  None: "No priority",
+};
+
+export interface Row {
+  issue: Issue;
+  depth: number;
+  /** Shown only for context: an ancestor of an issue that is in this group. */
+  ancestor: boolean;
+}
+
+export interface Group {
+  key: string;
+  label: string;
+  status: Status | null;
+  rows: Row[];
+  /** The group's issues in display order, unnested: what the board draws. */
+  issues: Issue[];
+  count: number;
+}
+
+export function issueKey(issue: Issue, teams: Team[]): string {
+  const team = teams.find((t) => t.name === issue.team);
+  return `${team?.key ?? "ISS"}-${issue.number}`;
+}
+
+export function sortIssues(issues: Issue[], order: string): Issue[] {
+  const out = [...issues];
+  switch (order) {
+    case "Created":
+      return out.sort((a, b) => b.created - a.created || a.number - b.number);
+    case "Updated":
+      return out.sort((a, b) => b.updated - a.updated || a.number - b.number);
+    case "Title":
+      return out.sort((a, b) => a.title.localeCompare(b.title));
+    default:
+      return out.sort(
+        (a, b) =>
+          PRIORITY_ORDER.indexOf(a.priority) - PRIORITY_ORDER.indexOf(b.priority),
+      );
+  }
+}
+
+/** Sub-issues directly and indirectly under an issue, and how many are done. */
+export function childProgress(issue: Issue, all: Issue[]): { done: number; total: number } {
+  const byNumber = new Map(all.map((i) => [i.number, i]));
+  let total = 0;
+  let done = 0;
+  const stack = [issue.number];
+  const seen = new Set<number>([issue.number]);
+  while (stack.length) {
+    const n = stack.pop()!;
+    for (const i of all) {
+      if (i.parent !== n || seen.has(i.number)) continue;
+      seen.add(i.number);
+      total += 1;
+      if (i.status === "Done") done += 1;
+      stack.push(i.number);
+    }
+  }
+  void byNumber;
+  return { done, total };
+}
+
+/**
+ * Lay one group's issues out as rows: parents first, children indented under
+ * them, and an ancestor that is not itself in the group shown dimmed above the
+ * issue that brought it here.
+ */
+export function buildRows(groupIssues: Issue[], all: Issue[], nested: string): Row[] {
+  const inGroup = new Set(groupIssues.map((i) => i.number));
+  const byNumber = new Map(all.map((i) => [i.number, i]));
+  const rendered = new Set<number>();
+  const rows: Row[] = [];
+
+  const withChildren = (issue: Issue, depth: number, ancestor: boolean) => {
+    if (rendered.has(issue.number)) return;
+    rendered.add(issue.number);
+    rows.push({ issue, depth, ancestor });
+    for (const child of groupIssues) {
+      if (child.parent === issue.number) withChildren(child, depth + 1, ancestor);
+    }
+  };
+
+  for (const issue of groupIssues) {
+    if (rendered.has(issue.number)) continue;
+    if (issue.parent !== null && inGroup.has(issue.parent)) continue;
+
+    let depth = 0;
+    if (nested !== "Hide" && issue.parent !== null) {
+      const chain: Issue[] = [];
+      let p: number | null = issue.parent;
+      while (p !== null && !inGroup.has(p)) {
+        const parent = byNumber.get(p);
+        if (!parent) break;
+        chain.unshift(parent);
+        p = parent.parent;
+      }
+      for (const ancestor of chain) {
+        if (!rendered.has(ancestor.number)) {
+          rendered.add(ancestor.number);
+          rows.push({ issue: ancestor, depth, ancestor: true });
+        }
+        depth += 1;
+      }
+    }
+    withChildren(issue, depth, false);
+  }
+
+  // Anything whose parent was skipped and never drawn still has to appear.
+  for (const issue of groupIssues) {
+    if (!rendered.has(issue.number)) withChildren(issue, 0, false);
+  }
+  return rows;
+}
+
+export interface GroupContext {
+  all: Issue[];
+  options: DisplayOptions;
+  team: string | null;
+}
+
+export function groupIssues(issues: Issue[], ctx: GroupContext): Group[] {
+  const { options, all } = ctx;
+  const visible = options.showSubIssues ? issues : issues.filter((i) => i.parent === null);
+  const sorted = sortIssues(visible, options.order);
+
+  const buckets = new Map<string, { label: string; status: Status | null; issues: Issue[] }>();
+  const push = (key: string, label: string, status: Status | null, issue: Issue) => {
+    const b = buckets.get(key) ?? { label, status, issues: [] };
+    b.issues.push(issue);
+    buckets.set(key, b);
+  };
+
+  for (const issue of sorted) {
+    switch (options.group) {
+      case "Status type":
+        push(STATUS_TYPE[issue.status], STATUS_TYPE[issue.status], null, issue);
+        break;
+      case "Priority":
+        push(issue.priority, PRIORITY_LABEL[issue.priority], null, issue);
+        break;
+      case "Assignee":
+        push(issue.assignee ?? "Unassigned", issue.assignee ?? "Unassigned", null, issue);
+        break;
+      case "Project":
+        push(issue.project, issue.project, null, issue);
+        break;
+      case "Label":
+        if (issue.labels.length === 0) push("No label", "No label", null, issue);
+        for (const l of issue.labels) push(l, l, null, issue);
+        break;
+      default:
+        push(issue.status, STATUS_LABEL[issue.status], issue.status, issue);
+    }
+  }
+
+  const groups: Group[] = [];
+  for (const [key, bucket] of buckets) {
+    groups.push({
+      key,
+      label: bucket.label,
+      status: bucket.status,
+      rows: buildRows(bucket.issues, all, options.nested),
+      issues: bucket.issues,
+      count: bucket.issues.length,
+    });
+  }
+
+  if (options.group === "Status") {
+    const rank = (s: Status | null) => (s ? STATUS_ORDER.indexOf(s) : 99);
+    groups.sort((a, b) => rank(a.status) - rank(b.status));
+    if (options.showEmptyGroups) {
+      for (const s of STATUS_ORDER) {
+        if (!groups.some((g) => g.status === s)) {
+          groups.push({ key: s, label: STATUS_LABEL[s], status: s, rows: [], issues: [], count: 0 });
+        }
+      }
+      groups.sort((a, b) => rank(a.status) - rank(b.status));
+    }
+  }
+  return groups;
+}
+
+/** The issues a view tab shows before grouping. */
+export function issuesForView(all: Issue[], view: string | null, team: string | null): Issue[] {
+  const mine = team ? all.filter((i) => i.team === team) : all;
+  switch (view) {
+    case "active":
+      return mine.filter((i) => i.status === "Todo" || i.status === "InProgress" || i.status === "InReview");
+    case "backlog":
+      return mine.filter((i) => i.status === "Backlog");
+    default:
+      return mine;
+  }
+}

@@ -1,3 +1,9 @@
 /target
+/node_modules
+/dist
+/src-tauri/target
+/src-tauri/gen
 /shots
 /BUILD_NOTES.local.md
+# A workspace captured from a real tracker stays on this machine only.
+/seed/*.mirror.json
