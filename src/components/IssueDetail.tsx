@@ -311,14 +311,21 @@ function ActivityBlock({
     return () => window.removeEventListener("mousedown", onDown);
   }, [subsOpen]);
 
+  // A file can be sent on its own; a blank comment with nothing attached is not.
   const send = () => {
     const body = draft.trim();
-    if (!body) return;
+    if (!body && !attachment) return;
     setDraft("");
     const attached = attachment;
     setAttachment(null);
     void run({ type: "AddComment", number: issue.number, body, attachment: attached });
   };
+
+  // Opening another issue starts the comment again.
+  useEffect(() => {
+    setDraft("");
+    setAttachment(null);
+  }, [issue.number]);
 
   const toggleSubscriber = (name: string) => {
     const next = issue.subscribers.includes(name)
@@ -461,7 +468,7 @@ export function IssueDetail({
   const snap = useApp((s) => s.snap)!;
   const { store } = snap;
   const children = useMemo(
-    () => store.issues.filter((i) => i.parent === issue.number),
+    () => store.issues.filter((i) => i.parent === issue.number && !i.deleted),
     [store.issues, issue.number],
   );
   const progress = useMemo(() => childProgress(issue, store.issues), [issue, store.issues]);

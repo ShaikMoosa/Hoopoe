@@ -150,13 +150,25 @@ function dayText(day: number): string {
   return `${MONTHS[d.getUTCMonth()]} ${d.getUTCDate()}`;
 }
 
-/** The members a piece of text mentions, by `@handle` or `@Name`. */
+/** The members a piece of text mentions, by `@handle` or `@Name`. A mention
+ *  ends at a word boundary, so `@jo` does not match `x@johnson.com`. */
 function mentions(store: Snapshot["store"], text: string): string[] {
   const lower = text.toLowerCase();
   const out: string[] = [];
+  const hit = (token: string) => {
+    if (token === "@") return false;
+    let from = 0;
+    while (true) {
+      const at = lower.indexOf(token, from);
+      if (at < 0) return false;
+      const after = lower.slice(at + token.length);
+      if (after === "" || !/^[\p{L}\p{N}]/u.test(after)) return true;
+      from = at + token.length;
+    }
+  };
   for (const member of store.members) {
-    const byHandle = member.handle !== "" && lower.includes(`@${member.handle.toLowerCase()}`);
-    const byName = lower.includes(`@${member.name.toLowerCase()}`);
+    const byHandle = member.handle !== "" && hit(`@${member.handle.toLowerCase()}`);
+    const byName = hit(`@${member.name.toLowerCase()}`);
     if ((byHandle || byName) && !out.includes(member.name)) out.push(member.name);
   }
   return out;
@@ -275,7 +287,9 @@ function applyPatchTo(
     notify(store, "Assigned", number, actor, "", day, [issue.assignee]);
   }
   if (issue.description !== before.description) {
-    notify(store, "Mention", number, actor, "mentioned you in the description", day, mentions(store, issue.description));
+    const already = mentions(store, before.description);
+    const fresh = mentions(store, issue.description).filter((m) => !already.includes(m));
+    notify(store, "Mention", number, actor, "mentioned you in the description", day, fresh);
   }
 }
 
@@ -477,7 +491,10 @@ export function fixtureBackend() {
 
         case "SetIssueFavourite": {
           store.favourites = store.favourites.filter((n) => n !== command.number);
-          if (command.favourite && store.issues.some((i) => i.number === command.number)) {
+          if (
+            command.favourite &&
+            store.issues.some((i) => i.number === command.number && !i.deleted)
+          ) {
             store.favourites.push(command.number);
           }
           break;
@@ -655,7 +672,9 @@ export function fixtureBackend() {
         }
 
         case "MarkNotificationsRead": {
-          for (const n of store.notifications) n.read = true;
+          for (const n of store.notifications) {
+            if (n.to === "" || n.to === store.me) n.read = true;
+          }
           store.inbox_seen = now;
           break;
         }

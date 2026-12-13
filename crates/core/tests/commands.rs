@@ -1050,3 +1050,111 @@ fn a_bulk_parent_is_judged_for_each_issue_separately() {
     assert_eq!(issue(&w, 1).parent, None, "1 cannot sit under its own sub-issue");
     assert_eq!(issue(&w, 5).parent, Some(2), "5 takes it");
 }
+
+#[test]
+fn a_mention_ends_at_a_word_boundary() {
+    let mut w = ws();
+    run(
+        &mut w,
+        json!({ "type": "SetIssueSubscribers", "number": 2, "subscribers": [] }),
+    );
+    run(
+        &mut w,
+        json!({ "type": "AddComment", "number": 2, "body": "mail x@johnson.com about it" }),
+    );
+    assert!(
+        !w.store.notifications.iter().any(|n| n.kind == model::NotificationKind::Mention),
+        "x@johnson.com is not a mention of jo"
+    );
+    run(
+        &mut w,
+        json!({ "type": "AddComment", "number": 2, "body": "@jo can you look?" }),
+    );
+    assert!(
+        w.store
+            .notifications
+            .iter()
+            .any(|n| n.kind == model::NotificationKind::Mention && n.to == "Jo Okafor")
+    );
+    // a full name works too
+    run(
+        &mut w,
+        json!({ "type": "AddComment", "number": 2, "body": "@Sam Rivera please review" }),
+    );
+    assert!(
+        w.store
+            .notifications
+            .iter()
+            .filter(|n| n.kind == model::NotificationKind::Mention && n.to == "Sam Rivera")
+            .count()
+            >= 1
+    );
+}
+
+#[test]
+fn only_a_new_description_mention_notifies() {
+    let mut w = ws();
+    run(
+        &mut w,
+        json!({ "type": "UpdateIssue", "number": 2, "patch": { "description": "Ask @jo first" } }),
+    );
+    let first = w
+        .store
+        .notifications
+        .iter()
+        .filter(|n| n.kind == model::NotificationKind::Mention)
+        .count();
+    assert_eq!(first, 1, "the first mention is news");
+    run(
+        &mut w,
+        json!({ "type": "UpdateIssue", "number": 2, "patch": { "description": "Ask @jo first, then ship" } }),
+    );
+    let second = w
+        .store
+        .notifications
+        .iter()
+        .filter(|n| n.kind == model::NotificationKind::Mention)
+        .count();
+    assert_eq!(second, first, "editing around an existing mention is not news");
+}
+
+#[test]
+fn a_bulk_edit_records_events_and_tells_subscribers() {
+    let mut w = ws();
+    run(
+        &mut w,
+        json!({ "type": "SetIssueSubscribers", "number": 2, "subscribers": ["Sam Rivera"] }),
+    );
+    run(
+        &mut w,
+        json!({ "type": "UpdateIssues", "numbers": [2, 3], "patch": { "status": "Done" } }),
+    );
+    for n in [2, 3] {
+        assert!(
+            issue(&w, n)
+                .events
+                .iter()
+                .any(|e| e.kind == model::IssueEventKind::Status && e.to.as_deref() == Some("Done")),
+            "{} recorded the change",
+            n
+        );
+    }
+    assert!(
+        w.store
+            .notifications
+            .iter()
+            .any(|n| n.kind == model::NotificationKind::StatusChange && n.to == "Sam Rivera"),
+        "the subscriber was told"
+    );
+}
+
+#[test]
+fn a_deleted_issue_cannot_be_starred() {
+    let mut w = ws();
+    run(&mut w, json!({ "type": "DeleteIssue", "number": 3 }));
+    run(
+        &mut w,
+        json!({ "type": "SetIssueFavourite", "number": 3, "favourite": true }),
+    );
+    assert!(!w.store.favourites.contains(&3));
+}

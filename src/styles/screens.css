@@ -468,8 +468,12 @@
 
 /* The inbox header: a title and, while anything is unread, one way to clear it. */
 .inbox-head {
+  position: sticky;
+  top: 0;
+  z-index: 1;
   height: 36px;
   flex: none;
+  background: var(--bg-content);
   display: flex;
   align-items: center;
   gap: 10px;

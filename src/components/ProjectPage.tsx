@@ -705,7 +705,7 @@ function Activity({
       issue: null,
     })),
     ...store.issues
-      .filter((i) => i.project === project.name)
+      .filter((i) => i.project === project.name && !i.deleted)
       .flatMap((issue) =>
         issue.comments.map((c, n) => ({
           key: `comment:${issue.number}:${n}`,

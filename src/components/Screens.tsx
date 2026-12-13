@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useApp } from "../store";
-import { describeView, issuesForSavedView, PRIORITY_ORDER, STATUS_LABEL } from "../selectors";
+import { describeView, issuesForSavedView, visibleIssues, PRIORITY_ORDER, STATUS_LABEL } from "../selectors";
 import "../styles/screens.css";
 import type { Issue, Project, SavedView, Status } from "../backend/types";
 import {
@@ -325,7 +325,7 @@ export function ViewsScreen({
         ) : (
           <div className="views-list">
             {views.map((v) => {
-              const count = issuesForSavedView(store.issues, v, me).length;
+              const count = issuesForSavedView(visibleIssues(store), v, me).length;
               return (
                 <button className="view-row" key={v.name} onClick={() => onOpenView(v)}>
                   <IconViews size={15} color="#8a8f98" />

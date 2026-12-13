@@ -132,7 +132,7 @@ function SettingsBody({ page: current }: { page: SettingsPage }) {
         { label: "Saved views", done: store.views.length > 0, count: store.views.length },
         { label: "Members", done: store.members.length > 1, count: store.members.length },
       ];
-      const open = store.issues.filter((i) => i.status !== "Done" && i.status !== "Canceled").length;
+      const open = store.issues.filter((i) => !i.deleted && i.status !== "Done" && i.status !== "Canceled").length;
       return (
         <>
           <section className="set-card">

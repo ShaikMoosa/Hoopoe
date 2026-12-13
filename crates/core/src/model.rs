@@ -670,25 +670,6 @@ impl Store {
         back
     }
 
-    /// Removes an issue together with everything under it, so a parent never
-    /// leaves orphans behind. Returns how many issues went.
-    pub fn remove_issue_tree(&mut self, number: u32) -> usize {
-        let mut gone = vec![number];
-        let mut i = 0;
-        while i < gone.len() {
-            let n = gone[i];
-            for issue in &self.issues {
-                if issue.parent == Some(n) && !gone.contains(&issue.number) {
-                    gone.push(issue.number);
-                }
-            }
-            i += 1;
-        }
-        let before = self.issues.len();
-        self.issues.retain(|i| !gone.contains(&i.number));
-        before - self.issues.len()
-    }
-
     pub fn cycle(&self, name: &str) -> Option<&Cycle> {
         self.cycles.iter().find(|c| c.name == name)
     }

@@ -174,7 +174,7 @@ export function childProgress(issue: Issue, all: Issue[]): { done: number; total
   while (stack.length) {
     const n = stack.pop()!;
     for (const i of all) {
-      if (i.parent !== n || seen.has(i.number)) continue;
+      if (i.deleted || i.parent !== n || seen.has(i.number)) continue;
       seen.add(i.number);
       total += 1;
       if (i.status === "Done") done += 1;

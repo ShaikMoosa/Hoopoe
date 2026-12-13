@@ -463,13 +463,32 @@ pub enum Command {
     },
 }
 
-/// The members a piece of text mentions, by `@handle` or `@Name`.
+/// The members a piece of text mentions, by `@handle` or `@Name`. A mention
+/// ends at a word boundary, so `@jo` does not match `x@johnson.com`.
 fn mentions(store: &Store, text: &str) -> Vec<String> {
     let lower = text.to_lowercase();
     let mut out: Vec<String> = Vec::new();
+    let token_hit = |token: &str| {
+        if token == "@" {
+            return false;
+        }
+        let mut from = 0;
+        while let Some(at) = lower[from..].find(token) {
+            let end = from + at + token.len();
+            let after_ok = lower[end..]
+                .chars()
+                .next()
+                .map_or(true, |c| !c.is_alphanumeric());
+            if after_ok {
+                return true;
+            }
+            from = end;
+        }
+        false
+    };
     for member in &store.members {
-        let by_handle = !member.handle.is_empty() && lower.contains(&format!("@{}", member.handle.to_lowercase()));
-        let by_name = lower.contains(&format!("@{}", member.name.to_lowercase()));
+        let by_handle = !member.handle.is_empty() && token_hit(&format!("@{}", member.handle.to_lowercase()));
+        let by_name = token_hit(&format!("@{}", member.name.to_lowercase()));
         if (by_handle || by_name) && !out.contains(&member.name) {
             out.push(member.name.clone());
         }
@@ -648,7 +667,12 @@ fn apply_patch_to(store: &mut Store, number: u32, mut patch: IssuePatch, actor: 
         }
     }
     if after.description != before.description {
-        let mentioned = mentions(store, &after.description);
+        // Only a mention that was not already there is news.
+        let already = mentions(store, &before.description);
+        let mentioned: Vec<String> = mentions(store, &after.description)
+            .into_iter()
+            .filter(|m| !already.contains(m))
+            .collect();
         notify(
             store,
             model::NotificationKind::Mention,
@@ -830,7 +854,11 @@ pub fn apply(store: &mut Store, ui: &mut UiState, command: Command) {
         }
         Command::SetIssueFavourite { number, favourite } => {
             store.favourites.retain(|n| *n != number);
-            if favourite && store.issue_index(number).is_some() {
+            if favourite
+                && store
+                    .issue_index(number)
+                    .map_or(false, |i| !store.issues[i].deleted)
+            {
                 store.favourites.push(number);
             }
         }
@@ -960,7 +988,9 @@ pub fn apply(store: &mut Store, ui: &mut UiState, command: Command) {
         }
         Command::MarkNotificationsRead => {
             for n in store.notifications.iter_mut() {
-                n.read = true;
+                if n.to.is_empty() || n.to == me {
+                    n.read = true;
+                }
             }
             store.inbox_seen = today;
         }
