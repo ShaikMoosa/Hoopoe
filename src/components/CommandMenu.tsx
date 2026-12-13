@@ -1,18 +1,33 @@
 import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import type { JSX } from "react";
-import type { Issue, Snapshot, Status } from "../backend/types";
+import type { Command, Issue, Snapshot, Status } from "../backend/types";
 import { useApp } from "../store";
-import { IconHelp, IconSearch, StatusIcon } from "./Icons";
+import { PRIORITY_ORDER } from "../selectors";
+import {
+  IconCube,
+  IconDocuments,
+  IconHelp,
+  IconSearch,
+  IconTarget,
+  IconViews,
+  StatusIcon,
+} from "./Icons";
 import "../styles/command-menu.css";
+
+export type ChoiceKind = "status" | "priority" | "assignee" | "label" | "project" | "cycle";
 
 export type CommandAction =
   | { kind: "navigate"; id: string } // "inbox" | "issues" | "projects" | "views" | "home"
   | { kind: "openIssue"; number: number }
+  | { kind: "openProject"; name: string }
   | { kind: "openShortcuts" }
   | { kind: "createIssue"; fullscreen: boolean }
   | { kind: "createLabel" }
   | { kind: "createProject" }
-  | { kind: "copy"; text: string };
+  | { kind: "copy"; text: string }
+  | { kind: "run"; command: Command }
+  /** A second step: the menu swaps its list for this action's choices. */
+  | { kind: "choose"; number: number; choice: ChoiceKind };
 
 type Shortcut = { keys: string[]; chord: boolean };
 
@@ -32,6 +47,18 @@ type Row =
       status: Status;
       identifier: string;
       title: string;
+      action: CommandAction;
+      /** The part of the title the query matched, to be highlighted. */
+      hit: { start: number; length: number } | null;
+      /** True for the sub-rows of an issue: its actions, or their choices. */
+      sub?: boolean;
+    }
+  | {
+      key: string;
+      kind: "entity";
+      icon: "project" | "cycle" | "view" | "document";
+      label: string;
+      suffix: string | null;
       action: CommandAction;
     }
   | {
@@ -144,8 +171,17 @@ function identifierOf(issue: Issue, snap: Snapshot): string {
   return `${key}-${issue.number}`;
 }
 
+/** Where a title or key matched, so the row can show it. */
+function titleHit(title: string, query: string): { start: number; length: number } | null {
+  const at = title.toLowerCase().indexOf(query);
+  if (at < 0) return null;
+  return { start: at, length: query.length };
+}
+
 function matchIssues(snap: Snapshot | null, query: string): Row[] {
   if (!snap) return [];
+  // A bare number is the issue's own number: "123" and "SMO-123" both find it.
+  const digits = /^\d+$/.test(query);
   const scored: { row: Row; score: number; number: number }[] = [];
   for (const issue of snap.store.issues) {
     const identifier = identifierOf(issue, snap);
@@ -153,7 +189,9 @@ function matchIssues(snap: Snapshot | null, query: string): Row[] {
     const title = issue.title.toLowerCase();
     let score = -1;
     if (id === query) score = 0;
+    else if (digits && String(issue.number) === query) score = 0;
     else if (id.startsWith(query)) score = 1;
+    else if (digits && String(issue.number).startsWith(query)) score = 1;
     else if (id.includes(query)) score = 2;
     else if (title.includes(query)) score = 3;
     else if (title.split(/[^a-z0-9]+/).some((w) => w.startsWith(query))) score = 4;
@@ -166,6 +204,7 @@ function matchIssues(snap: Snapshot | null, query: string): Row[] {
         identifier,
         title: issue.title,
         action: { kind: "openIssue", number: issue.number },
+        hit: score >= 3 ? titleHit(issue.title, query) : null,
       },
       score,
       number: issue.number,
@@ -174,6 +213,192 @@ function matchIssues(snap: Snapshot | null, query: string): Row[] {
   scored.sort((a, b) => a.score - b.score || a.number - b.number);
   return scored.slice(0, MAX_ISSUE_ROWS).map((s) => s.row);
 }
+
+function matchEntities(snap: Snapshot | null, query: string): Group[] {
+  if (!snap) return [];
+  const { store } = snap;
+  const hit = (name: string) => name.toLowerCase().includes(query);
+  const groups: Group[] = [];
+
+  const projects = store.projects
+    .filter((p) => !p.archived && hit(p.name))
+    .slice(0, 4)
+    .map<Row>((p) => ({
+      key: `project:${p.name}`,
+      kind: "entity",
+      icon: "project",
+      label: p.name,
+      suffix: "Project",
+      action: { kind: "openProject", name: p.name },
+    }));
+  if (projects.length) groups.push({ key: "projects", title: "Projects", rows: projects });
+
+  const cycles = store.cycles
+    .filter((c) => hit(c.name))
+    .slice(0, 4)
+    .map<Row>((c) => ({
+      key: `cycle:${c.name}`,
+      kind: "entity",
+      icon: "cycle",
+      label: c.name,
+      suffix: "Cycle",
+      action: { kind: "navigate", id: "cycles" },
+    }));
+  if (cycles.length) groups.push({ key: "cycles", title: "Cycles", rows: cycles });
+
+  const views = store.views
+    .filter((v) => hit(v.name))
+    .slice(0, 4)
+    .map<Row>((v) => ({
+      key: `view:${v.name}`,
+      kind: "entity",
+      icon: "view",
+      label: v.name,
+      suffix: "View",
+      action: { kind: "navigate", id: "views" },
+    }));
+  if (views.length) groups.push({ key: "views", title: "Views", rows: views });
+
+  const seen = new Set<string>();
+  const documents: Row[] = [];
+  for (const issue of store.issues) {
+    for (const link of issue.links) {
+      if (link.kind !== "Document" || seen.has(link.label) || !hit(link.label)) continue;
+      seen.add(link.label);
+      documents.push({
+        key: `document:${link.label}`,
+        kind: "entity",
+        icon: "document",
+        label: link.label,
+        suffix: identifierOf(issue, snap),
+        action: { kind: "openIssue", number: issue.number },
+      });
+    }
+  }
+  if (documents.length) {
+    groups.push({ key: "documents", title: "Documents", rows: documents.slice(0, 4) });
+  }
+
+  return groups;
+}
+
+const STATUS_CHOICES: Status[] = [
+  "Backlog",
+  "Todo",
+  "InProgress",
+  "InReview",
+  "Done",
+  "Canceled",
+  "Duplicate",
+];
+
+const STATUS_LABEL: Record<Status, string> = {
+  Backlog: "Backlog",
+  Todo: "Todo",
+  InProgress: "In Progress",
+  InReview: "In Review",
+  Done: "Done",
+  Canceled: "Canceled",
+  Duplicate: "Duplicate",
+};
+
+/** The actions offered on the top issue match, each a step that may ask for a
+ *  second choice. Shortcuts follow the drawer's issue section. */
+const ISSUE_ACTIONS: { choice: ChoiceKind; label: string; shortcut: string | null }[] = [
+  { choice: "status", label: "Set status...", shortcut: "S" },
+  { choice: "priority", label: "Set priority...", shortcut: "P" },
+  { choice: "assignee", label: "Assign...", shortcut: "A" },
+  { choice: "label", label: "Add label...", shortcut: "L" },
+  { choice: "project", label: "Move to project...", shortcut: null },
+  { choice: "cycle", label: "Add to cycle...", shortcut: "⇧ C" },
+];
+
+function actionRows(issue: Issue): Row[] {
+  return ISSUE_ACTIONS.map((a) => ({
+    key: `choose:${issue.number}:${a.choice}`,
+    kind: "command" as const,
+    icon: "go" as const,
+    label: a.label,
+    shortcut: a.shortcut
+      ? { keys: a.shortcut.split(" "), chord: a.shortcut.includes(" ") }
+      : null,
+    action: { kind: "choose" as const, number: issue.number, choice: a.choice },
+  }));
+}
+
+/** The second step: the values an action can take for one issue. */
+function choiceRows(snap: Snapshot, number: number, choice: ChoiceKind): Row[] {
+  const issue = snap.store.issues.find((i) => i.number === number);
+  if (!issue) return [];
+  const { store } = snap;
+  const run = (patch: Partial<Issue>): CommandAction => ({
+    kind: "run",
+    command: { type: "UpdateIssue", number, patch },
+  });
+  const row = (key: string, label: string, action: CommandAction, icon: "go" | "help" = "go"): Row => ({
+    key: `choice:${number}:${key}`,
+    kind: "command",
+    icon,
+    label,
+    shortcut: null,
+    action,
+  });
+
+  switch (choice) {
+    case "status":
+      return STATUS_CHOICES.map((s) =>
+        row(`status:${s}`, `${STATUS_LABEL[s]}${s === issue.status ? " · current" : ""}`, run({ status: s })),
+      );
+    case "priority":
+      return PRIORITY_ORDER.map((p) =>
+        row(
+          `priority:${p}`,
+          `${p === "None" ? "No priority" : p}${p === issue.priority ? " · current" : ""}`,
+          run({ priority: p }),
+        ),
+      );
+    case "assignee":
+      return [
+        ...store.members.map((m) =>
+          row(`assignee:${m.name}`, `${m.name}${m.name === issue.assignee ? " · current" : ""}`, run({ assignee: m.name })),
+        ),
+        row("assignee:none", "No assignee", run({ assignee: null })),
+      ];
+    case "label":
+      return store.labels.map((l) => {
+        const on = issue.labels.includes(l.name);
+        return row(
+          `label:${l.name}`,
+          `${on ? "Remove" : "Add"} label: ${l.name}`,
+          run({
+            labels: on ? issue.labels.filter((n) => n !== l.name) : [...issue.labels, l.name],
+          }),
+        );
+      });
+    case "project":
+      return store.projects
+        .filter((p) => !p.archived)
+        .map((p) =>
+          row(`project:${p.name}`, `${p.name}${p.name === issue.project ? " · current" : ""}`, run({ project: p.name })),
+        );
+    case "cycle":
+      return [
+        ...store.cycles.map((c) =>
+          row(`cycle:${c.name}`, `${c.name}${c.name === issue.cycle ? " · current" : ""}`, run({ cycle: c.name })),
+        ),
+        row("cycle:none", "No cycle", run({ cycle: null })),
+      ];
+  }
+}
+
+const CHOICE_TITLE: Record<ChoiceKind, string> = {
+  status: "Set status",
+  priority: "Set priority",
+  assignee: "Assign",
+  label: "Add or remove label",
+  project: "Move to project",
+  cycle: "Add to cycle",
+};
 
 function buildGroups(snap: Snapshot | null, rawQuery: string): Group[] {
   const query = rawQuery.trim().toLowerCase();
@@ -231,6 +456,18 @@ function buildGroups(snap: Snapshot | null, rawQuery: string): Group[] {
   const issueRows = query ? matchIssues(snap, query) : [];
   if (issueRows.length > 0) groups.push({ key: "issues", title: null, rows: issueRows });
 
+  // Actions follow the top match, so the menu can change the issue it found.
+  const top = issueRows[0];
+  if (query && top && top.kind === "issue" && snap) {
+    const number = top.action.kind === "openIssue" ? top.action.number : null;
+    const found = number !== null ? snap.store.issues.find((i) => i.number === number) : null;
+    if (found) groups.push({ key: "actions", title: "Actions", rows: actionRows(found) });
+  }
+
+  if (query && snap) {
+    for (const g of matchEntities(snap, query)) groups.push(g);
+  }
+
   if (query) {
     const trimmed = rawQuery.trim();
     groups.push({
@@ -271,9 +508,22 @@ export function CommandMenu(props: {
   const snap = useApp((s) => s.snap);
   const [query, setQuery] = useState("");
   const [index, setIndex] = useState(0);
+  /** The second step an action asked for: a value to pick for one issue. */
+  const [choosing, setChoosing] = useState<{ number: number; choice: ChoiceKind } | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
 
-  const groups = useMemo(() => buildGroups(snap, query), [snap, query]);
+  const groups = useMemo(() => {
+    if (choosing && snap) {
+      return [
+        {
+          key: "choices",
+          title: CHOICE_TITLE[choosing.choice],
+          rows: choiceRows(snap, choosing.number, choosing.choice),
+        },
+      ];
+    }
+    return buildGroups(snap, query);
+  }, [snap, query, choosing]);
   const rows = useMemo(() => groups.flatMap((g) => g.rows), [groups]);
   const active = rows.length > 0 ? Math.min(index, rows.length - 1) : 0;
 
@@ -282,19 +532,36 @@ export function CommandMenu(props: {
     if (!open) return;
     setQuery("");
     setIndex(0);
+    setChoosing(null);
     inputRef.current?.focus();
   }, [open]);
 
   // Typing starts again from the top row.
   useEffect(() => {
     setIndex(0);
-  }, [query]);
+  }, [query, choosing]);
+
+  const run = (row: Row | undefined) => {
+    if (!row || !row.action) return;
+    // An action that needs a value swaps the list for that value's choices.
+    if (row.action.kind === "choose") {
+      setChoosing({ number: row.action.number, choice: row.action.choice });
+      setQuery("");
+      return;
+    }
+    onRun(row.action);
+    onClose();
+  };
 
   useEffect(() => {
     if (!open) return;
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
         e.preventDefault();
+        if (choosing) {
+          setChoosing(null);
+          return;
+        }
         onClose();
       } else if (e.key === "ArrowDown") {
         e.preventDefault();
@@ -304,23 +571,40 @@ export function CommandMenu(props: {
         setIndex((i) => (rows.length > 0 ? (i - 1 + rows.length) % rows.length : 0));
       } else if (e.key === "Enter") {
         e.preventDefault();
-        const row = rows[active];
-        if (row && row.action) {
-          onRun(row.action);
-          onClose();
-        }
+        run(rows[active]);
       }
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [open, rows, active, onClose, onRun]);
+  });
 
   if (!open) return null;
 
-  const run = (row: Row | undefined) => {
-    if (!row || !row.action) return;
-    onRun(row.action);
-    onClose();
+  const title = (row: Extract<Row, { kind: "issue" }>) => {
+    if (!row.hit) return <span className="cm-row-title">{row.title}</span>;
+    const before = row.title.slice(0, row.hit.start);
+    const hit = row.title.slice(row.hit.start, row.hit.start + row.hit.length);
+    const after = row.title.slice(row.hit.start + row.hit.length);
+    return (
+      <span className="cm-row-title">
+        {before}
+        <mark className="cm-mark">{hit}</mark>
+        {after}
+      </span>
+    );
+  };
+
+  const entityIcon = (icon: "project" | "cycle" | "view" | "document") => {
+    switch (icon) {
+      case "project":
+        return <IconCube size={16} color="#8a8f98" />;
+      case "cycle":
+        return <IconTarget size={16} color="#8a8f98" />;
+      case "view":
+        return <IconViews size={16} color="#8a8f98" />;
+      case "document":
+        return <IconDocuments size={16} color="#8a8f98" />;
+    }
   };
 
   let flat = -1;
@@ -335,7 +619,15 @@ export function CommandMenu(props: {
         onMouseDown={(e) => e.stopPropagation()}
       >
         <div className="cm-chip-row">
-          {query ? <span className="cm-chip">{contextLabel}</span> : null}
+          {choosing ? (
+            <span className="cm-chip">
+              {choosing.number !== null
+                ? `Issue ${snap?.store.teams.find((t) => t.name === snap?.store.issues.find((i) => i.number === choosing.number)?.team)?.key ?? "ISS"}-${choosing.number}`
+                : ""}
+            </span>
+          ) : query ? (
+            <span className="cm-chip">{contextLabel}</span>
+          ) : null}
         </div>
 
         <div className="cm-search">
@@ -343,7 +635,7 @@ export function CommandMenu(props: {
             ref={inputRef}
             className="cm-input"
             value={query}
-            placeholder="Type a command or search..."
+            placeholder={choosing ? `Search ${CHOICE_TITLE[choosing.choice].toLowerCase()}...` : "Type a command or search..."}
             spellCheck={false}
             autoComplete="off"
             autoFocus
@@ -371,6 +663,8 @@ export function CommandMenu(props: {
                     )
                   ) : row.kind === "issue" ? (
                     <StatusIcon status={row.status} size={16} />
+                  ) : row.kind === "entity" ? (
+                    entityIcon(row.icon)
                   ) : (
                     <IconSearch size={16} />
                   );
@@ -389,7 +683,12 @@ export function CommandMenu(props: {
                       {row.kind === "issue" ? (
                         <>
                           <span className="cm-row-id">{row.identifier}</span>
-                          <span className="cm-row-title">{row.title}</span>
+                          {title(row)}
+                        </>
+                      ) : row.kind === "entity" ? (
+                        <>
+                          <span className="cm-row-label">{row.label}</span>
+                          {row.suffix ? <span className="cm-row-suffix">{row.suffix}</span> : null}
                         </>
                       ) : (
                         <span className="cm-row-label">{row.label}</span>
@@ -417,12 +716,12 @@ export function CommandMenu(props: {
           ))}
         </div>
 
-        {query ? <div className="cm-footer">
+        {query || choosing ? <div className="cm-footer">
           <div className="cm-fgroup">
             <kbd className="cm-kbd">
               <IconEnter />
             </kbd>
-            <span className="cm-flabel">Open</span>
+            <span className="cm-flabel">{choosing ? "Choose" : "Open"}</span>
             <span className="cm-fgap" />
             <span className="cm-flabel">Advanced search</span>
             <kbd className="cm-kbd">Ctrl</kbd>

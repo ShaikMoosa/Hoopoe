@@ -237,6 +237,17 @@
   font-weight: 500;
 }
 
+.cm-mark {
+  padding: 0;
+  border-radius: 2px;
+  background: transparent;
+  color: #f7f8f8;
+  font-weight: 600;
+  text-decoration: underline;
+  text-decoration-color: #5e6ad2;
+  text-underline-offset: 3px;
+}
+
 .cm-row-suffix {
   flex: 0 1 auto;
   min-width: 0;

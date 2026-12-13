@@ -374,6 +374,20 @@ export function App() {
             setQuickCreate("project");
           } else if (action.kind === "copy") {
             void copyText(action.text);
+          } else if (action.kind === "run") {
+            void useApp.getState().run(action.command);
+          } else if (action.kind === "openProject") {
+            const project = store.projects.find((p) => p.name === action.name);
+            if (project) {
+              openTab({
+                id: `project:${project.name}`,
+                kind: "project",
+                team: project.team,
+                target: project.name,
+                view: "overview",
+                title: project.name,
+              });
+            }
           } else if (action.kind === "navigate") {
             const teamName = store.teams[0]?.name ?? null;
             const titles: Record<string, string> = {
