@@ -556,6 +556,7 @@ export function ProjectTabs({
         <button
           className={`round-btn${displayOpen ? " on" : ""}`}
           title="Display options"
+          data-dop-trigger
           onClick={onDisplay}
         >
           <IconDisplay size={15} color="#c9c9c9" />
