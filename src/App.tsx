@@ -11,9 +11,22 @@ import { IssueComposer } from "./components/Composer";
 import { copyText } from "./clipboard";
 import { QuickCreate } from "./components/QuickCreate";
 import { SETTINGS_PAGES, SettingsScreen } from "./components/Settings";
-import { ProjectPicker } from "./components/ProjectPicker";
+import {
+  FavouritePicker,
+  IssuePicker,
+  ProjectPicker,
+  ViewPicker,
+} from "./components/Picker";
+import { HelpMenu } from "./components/HelpMenu";
 import { Keyboard, isTyping } from "./keyboard";
-import { branchName, handleOf, issueKey, issueUrl } from "./selectors";
+import {
+  branchName,
+  handleOf,
+  issueKey,
+  issueMarkdown,
+  issuePrompt,
+  issueUrl,
+} from "./selectors";
 import type { Issue, Priority, Snapshot, Status, Tab } from "./backend/types";
 
 const VIEW_TITLES: Record<string, string> = {
@@ -21,6 +34,17 @@ const VIEW_TITLES: Record<string, string> = {
   backlog: "Backlog",
   all: "All issues",
 };
+
+/** The personal rail, in the order the sidebar lists it, for `1`-`9`. */
+const RAIL_ITEMS: { id: string; label: string }[] = [
+  { id: "inbox", label: "Inbox" },
+  { id: "issues", label: "Issues" },
+  { id: "reviews", label: "Reviews" },
+  { id: "documents", label: "Documents" },
+  { id: "agent", label: "Agent" },
+];
+
+type PickerKind = "project" | "issue" | "view" | "favourite";
 
 /** The issue the active tab shows, for shortcuts that act on it. */
 function activeIssue(snap: Snapshot | null): Issue | null {
@@ -53,21 +77,57 @@ export function App() {
     } | null,
   });
   const [quickCreate, setQuickCreate] = useState<"label" | "project" | null>(null);
-  const [pickerOpen, setPickerOpen] = useState(false);
+  const [picker, setPicker] = useState<PickerKind | null>(null);
+  const [helpOpen, setHelpOpen] = useState(false);
+  /** A property menu or editor a shortcut asked for on the open issue. */
+  const [railMenu, setRailMenu] = useState<{ field: string; nonce: number } | null>(null);
+  const [focusRequest, setFocusRequest] = useState<{ what: "title" | "body"; nonce: number } | null>(
+    null,
+  );
+  const requestSeq = useRef(0);
   const keyboard = useRef(new Keyboard());
 
   useEffect(() => {
     void load();
   }, [load]);
 
+  // What is open right now, readable from the one key listener without
+  // registering it again on every render.
+  const overlays = useRef({
+    quickCreate,
+    composer: false,
+    display: false,
+    command: false,
+    shortcuts: false,
+    help: false,
+    picker: false,
+  });
+  overlays.current = {
+    quickCreate,
+    composer: composer.open,
+    display: displayOpen,
+    command: commandOpen,
+    shortcuts: shortcutsOpen,
+    help: helpOpen,
+    picker: picker !== null,
+  };
+
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
+      // A dialog that handled the key itself has already prevented this one.
+      if (e.defaultPrevented) return;
       if (e.key === "Escape") {
-        keyboard.current.reset();
-        setDisplayOpen(false);
-        setCommandOpen(false);
-        setShortcutsOpen(false);
-        setComposer((c) => ({ ...c, open: false }));
+        // Escape closes what is open; only with nothing open does it drop a
+        // half-finished chord.
+        const open = overlays.current;
+        if (open.quickCreate) setQuickCreate(null);
+        else if (open.composer) setComposer({ open: false, fullscreen: false, preset: null });
+        else if (open.display) setDisplayOpen(false);
+        else if (open.command) setCommandOpen(false);
+        else if (open.shortcuts) setShortcutsOpen(false);
+        else if (open.help) setHelpOpen(false);
+        else if (open.picker) setPicker(null);
+        else keyboard.current.reset();
         return;
       }
       if (isTyping(e.target)) return;
@@ -78,7 +138,12 @@ export function App() {
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  });
+    // dispatchShortcut reads the live store and stable setters, so the
+    // listener can be registered once.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const nextRequest = () => (requestSeq.current += 1);
 
   const dispatchShortcut = (id: string, key: string) => {
     const state = useApp.getState();
@@ -92,6 +157,25 @@ export function App() {
         view,
         title,
       });
+    // The sidebar's own scope: workspace-wide items carry no team.
+    const openAt = (kind: Tab["kind"], scope: string | null, view: string | null, title: string) =>
+      state.openTab({
+        id: `${kind}:${scope ?? ""}:${view ?? ""}`,
+        kind,
+        team: scope,
+        target: null,
+        view,
+        title,
+      });
+    const issue = activeIssue(state.snap);
+    const patchIssue = (patch: Partial<Issue>) => {
+      if (!issue) return;
+      void state.run({ type: "UpdateIssue", number: issue.number, patch });
+    };
+    const openRail = (field: string) => {
+      if (!issue) return;
+      setRailMenu({ field, nonce: nextRequest() });
+    };
 
     switch (id) {
       case "go-inbox":
@@ -105,6 +189,21 @@ export function App() {
         return open("issues", "backlog", "Backlog");
       case "go-projects":
         return open("projects", null, "Projects");
+      case "go-rail-item": {
+        const item = RAIL_ITEMS[Number(key) - 1];
+        if (!item) return;
+        return openAt(
+          item.id as Tab["kind"],
+          null,
+          item.id === "issues" ? "assigned" : "all",
+          item.label,
+        );
+      }
+      case "go-team": {
+        const team = state.snap?.store.teams[Number(key) - 1];
+        if (!team) return;
+        return openAt("issues", team.name, "all", "All issues");
+      }
       case "go-view-tab": {
         const tab = activeTab(state.snap);
         if (!tab || tab.kind !== "issues") return;
@@ -126,7 +225,13 @@ export function App() {
       case "toggle-right-sidebar":
         return state.setUi({ railOpen: !state.snap?.ui.railOpen });
       case "open-project":
-        return setPickerOpen(true);
+        return setPicker("project");
+      case "open-issue":
+        return setPicker("issue");
+      case "open-view":
+        return setPicker("view");
+      case "open-favourite":
+        return setPicker("favourite");
       case "go-workspace-settings":
         return state.openInNewTab({
           id: "settings:overview",
@@ -140,17 +245,56 @@ export function App() {
       case "search":
         return setCommandOpen(true);
       case "shortcuts":
-      case "help":
         return setShortcutsOpen(true);
+      case "help":
+        return setHelpOpen(true);
       case "new-issue":
         return setComposer({ open: true, fullscreen: false, preset: null });
       case "new-issue-fullscreen":
         return setComposer({ open: true, fullscreen: true, preset: null });
+      case "rename":
+        if (!issue) return;
+        return setFocusRequest({ what: "title", nonce: nextRequest() });
+      case "focus-description":
+        if (!issue) return;
+        return setFocusRequest({ what: "body", nonce: nextRequest() });
+      case "assign-issue":
+        return openRail("assignee");
+      case "change-labels":
+        return openRail("labels");
+      case "change-status":
+        return openRail("status");
+      case "change-priority":
+        return openRail("priority");
+      case "change-estimate":
+        return openRail("estimate");
+      case "set-due-date":
+        return openRail("due");
+      case "add-to-cycle":
+        return openRail("cycle");
+      case "add-to-project":
+        return openRail("project");
+      case "add-to-milestone":
+        return openRail("milestone");
+      case "assign-me":
+        return patchIssue({ assignee: state.snap!.store.me });
+      case "remove-due-date":
+        return patchIssue({ due: null });
+      case "mark-favourite": {
+        if (!issue) return;
+        const starred = state.snap!.store.favourites.includes(issue.number);
+        return void state.run({
+          type: "SetIssueFavourite",
+          number: issue.number,
+          favourite: !starred,
+        });
+      }
       case "copy-id":
       case "copy-url":
       case "copy-title":
-      case "copy-branch": {
-        const issue = activeIssue(state.snap);
+      case "copy-branch":
+      case "copy-markdown":
+      case "copy-prompt": {
         if (!issue) return;
         const { store } = state.snap!;
         const text =
@@ -160,7 +304,11 @@ export function App() {
               ? issueUrl(issue, store.teams)
               : id === "copy-title"
                 ? issue.title
-                : branchName(issue, store.teams, handleOf(store));
+                : id === "copy-branch"
+                  ? branchName(issue, store.teams, handleOf(store))
+                  : id === "copy-markdown"
+                    ? issueMarkdown(issue, store)
+                    : issuePrompt(issue, store);
         return void copyText(text);
       }
       case "subscribe": {
@@ -312,7 +460,12 @@ export function App() {
           onOpenIssue={openRelated}
           onDelete={() => closeIssueTab(tab.id)}
         />
-        <IssueDetail issue={issue} onOpenIssue={openRelated} />
+        <IssueDetail
+          issue={issue}
+          onOpenIssue={openRelated}
+          menuRequest={railMenu}
+          focusRequest={focusRequest}
+        />
       </>
     ) : null;
   } else if (tab.kind === "project") {
@@ -516,9 +669,26 @@ export function App() {
             if (action.kind === "openShortcuts") setShortcutsOpen(true);
             else if (action.kind === "createIssue")
               setComposer({ open: true, fullscreen: action.fullscreen, preset: null });
+            else if (action.kind === "shortcut") dispatchShortcut(action.id, "");
           }}
         />
         <ShortcutsDrawer open={shortcutsOpen} onClose={() => setShortcutsOpen(false)} />
+        <HelpMenu
+          open={helpOpen}
+          onClose={() => setHelpOpen(false)}
+          onShortcuts={() => {
+            setHelpOpen(false);
+            setShortcutsOpen(true);
+          }}
+        />
+        <IssueComposer
+          open={composer.open}
+          fullscreen={composer.fullscreen}
+          team={team}
+          project={null}
+          preset={composer.preset}
+          onClose={() => setComposer({ open: false, fullscreen: false, preset: null })}
+        />
       </>
     );
   }
@@ -545,6 +715,8 @@ export function App() {
             setQuickCreate("project");
           } else if (action.kind === "copy") {
             void copyText(action.text);
+          } else if (action.kind === "shortcut") {
+            dispatchShortcut(action.id, "");
           } else if (action.kind === "run") {
             void useApp.getState().run(action.command);
           } else if (action.kind === "openProject") {
@@ -590,10 +762,18 @@ export function App() {
         }}
       />
       <ShortcutsDrawer open={shortcutsOpen} onClose={() => setShortcutsOpen(false)} />
+      <HelpMenu
+        open={helpOpen}
+        onClose={() => setHelpOpen(false)}
+        onShortcuts={() => {
+          setHelpOpen(false);
+          setShortcutsOpen(true);
+        }}
+      />
       <QuickCreate kind={quickCreate} team={team} onClose={() => setQuickCreate(null)} />
       <ProjectPicker
-        open={pickerOpen}
-        onClose={() => setPickerOpen(false)}
+        open={picker === "project"}
+        onClose={() => setPicker(null)}
         onPick={(p) =>
           openTab({
             id: `project:${p.name}`,
@@ -604,6 +784,26 @@ export function App() {
             title: p.name,
           })
         }
+      />
+      <IssuePicker open={picker === "issue"} onClose={() => setPicker(null)} onPick={openIssue} />
+      <ViewPicker
+        open={picker === "view"}
+        onClose={() => setPicker(null)}
+        onPick={(v) =>
+          openTab({
+            id: `view:${v.name}`,
+            kind: "view",
+            team,
+            target: v.name,
+            view: null,
+            title: v.name,
+          })
+        }
+      />
+      <FavouritePicker
+        open={picker === "favourite"}
+        onClose={() => setPicker(null)}
+        onPick={openIssue}
       />
       <IssueComposer
         open={composer.open}

@@ -109,34 +109,59 @@ export const SHORTCUTS: Shortcut[] = [
  * nothing.
  */
 export const IMPLEMENTED = new Set([
+  // General. Save and send only mean something while typing, so the composer
+  // and the comment box answer them there.
   "command-menu",
+  "save",
+  "send-comment",
   "search",
   "help",
   "shortcuts",
   "back",
+  // Navigation
   "toggle-left-sidebar",
   "toggle-right-sidebar",
   "display-options",
+  "open-issue",
+  "open-parent-issue",
+  "go-team",
+  "go-rail-item",
+  "go-view-tab",
   "go-inbox",
   "go-issues",
   "go-active-issues",
   "go-backlog",
   "go-all-issues",
   "go-projects",
-  "go-view-tab",
   "go-workspace-settings",
+  "open-favourite",
   "open-project",
-  "open-parent-issue",
+  "open-view",
+  // Issues
   "new-issue",
   "new-issue-fullscreen",
+  "assign-issue",
+  "assign-me",
+  "change-labels",
+  "change-status",
+  "change-priority",
+  "change-estimate",
+  "set-due-date",
+  "remove-due-date",
   "rename",
   "focus-description",
+  "mark-favourite",
+  "delete-issue",
+  "subscribe",
   "copy-id",
   "copy-branch",
   "copy-url",
   "copy-title",
-  "subscribe",
-  "delete-issue",
+  "copy-markdown",
+  "copy-prompt",
+  "add-to-cycle",
+  "add-to-project",
+  "add-to-milestone",
 ]);
 
 /** "Ctrl Shift Q" -> the key the browser reports, e.g. "ctrl+shift+q". */
@@ -290,11 +315,13 @@ export class Keyboard {
 
 /** Typing in a field must not fire shortcuts. */
 export function isTyping(target: EventTarget | null): boolean {
-  if (!(target instanceof HTMLElement)) return false;
+  // The registry is a plain module so it can be tested without a window; in a
+  // test there is no DOM, and nothing can be typed into.
+  if (typeof HTMLElement === "undefined" || !(target instanceof HTMLElement)) return false;
   // A field that has been taken off the page is not being typed into. The
   // focus can stay on one after a dialog closes, and it would otherwise
   // swallow every shortcut until something else took focus.
   if (!target.isConnected) return false;
   const tag = target.tagName;
-  return tag === "INPUT" || tag === "TEXTAREA" || target.isContentEditable;
+  return tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || target.isContentEditable;
 }

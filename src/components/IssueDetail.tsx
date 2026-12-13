@@ -1,7 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { useApp } from "../store";
 import { branchName, childProgress, handleOf, issueKey, issueUrl } from "../selectors";
-import { isTyping } from "../keyboard";
 import { copyText } from "../clipboard";
 import "../styles/issue.css";
 import type { Comment, Issue, Priority, Status } from "../backend/types";
@@ -311,9 +310,15 @@ function ActivityBlock({ issue }: { issue: Issue }) {
 export function IssueDetail({
   issue,
   onOpenIssue,
+  menuRequest,
+  focusRequest,
 }: {
   issue: Issue;
   onOpenIssue: (n: number) => void;
+  /** A shortcut asked for a property menu, e.g. `S` for status. */
+  menuRequest?: { field: string; nonce: number } | null;
+  /** A shortcut asked to edit the title or the description. */
+  focusRequest?: { what: "title" | "body"; nonce: number } | null;
 }) {
   const snap = useApp((s) => s.snap)!;
   const { store } = snap;
@@ -365,36 +370,32 @@ export function IssueDetail({
     void run({ type: "UpdateIssue", number: issue.number, patch: { description: bodyDraft } });
   };
 
-  // Ctrl Shift I puts the cursor in the description, Shift R renames the issue.
+  // Ctrl Shift I puts the cursor in the description, Shift R renames the
+  // issue: both arrive as a request from the one dispatcher.
   useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (isTyping(e.target)) return;
-      // the uppercase key is itself proof of Shift, which covers events that
-      // report the letter without the modifier
-      const rename =
-        (e.key === "R" || (e.key.toLowerCase() === "r" && e.shiftKey)) &&
-        !e.ctrlKey &&
-        !e.metaKey &&
-        !e.altKey;
-      const focusBody = e.key.toLowerCase() === "i" && e.shiftKey && (e.ctrlKey || e.metaKey);
-      if (!rename && !focusBody) return;
-      e.preventDefault();
-      if (rename) {
-        setTitleDraft(issue.title);
-        setEditingTitle(true);
-      } else {
-        setBodyDraft(issue.description);
-        setEditingBody(true);
-      }
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [issue.title, issue.description]);
+    if (!focusRequest) return;
+    if (focusRequest.what === "title") {
+      setTitleDraft(issue.title);
+      setEditingTitle(true);
+    } else {
+      setBodyDraft(issue.description);
+      setEditingBody(true);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [focusRequest?.nonce]);
 
   // The rail's property menus: one at a time, closed by Escape or a click
   // outside, and every choice is written to the workspace straight away.
   const [menu, setMenu] = useState<RailField | null>(null);
   const [calMonth, setCalMonth] = useState(() => ymd(issue.due ?? todayDays()));
+
+  // A property shortcut (S, P, A, L, E, D, C, M) opens that field's menu.
+  useEffect(() => {
+    if (!menuRequest) return;
+    setCalMonth(ymd(issue.due ?? todayDays()));
+    setMenu(menuRequest.field as RailField);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [menuRequest?.nonce]);
 
   useEffect(() => {
     setMenu(null);

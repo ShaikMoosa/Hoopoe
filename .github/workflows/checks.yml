@@ -54,3 +54,6 @@ jobs:
 
       - name: Check the types
         run: npx tsc --noEmit
+
+      - name: Test the keyboard registry
+        run: node --test "tests/*.test.mjs"
