@@ -1,0 +1,10 @@
+# The toolchain this workspace is built and tested with.
+#
+# CI installs this file (`rustup show`), so the compiler that runs the tests is
+# the one the code was written against, and a developer's machine cannot drift
+# ahead of the checks. Bump it deliberately, together with any code the new
+# compiler wants changed.
+[toolchain]
+channel = "1.100.0"
+profile = "minimal"
+components = ["rustfmt", "clippy"]

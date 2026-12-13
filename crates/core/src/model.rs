@@ -759,7 +759,11 @@ impl Store {
             lead: Some(self.me.clone()),
             target: Some(today + 30),
             start: Some(today),
-            team: self.teams.first().map(|t| t.name.clone()).unwrap_or_default(),
+            team: self
+                .teams
+                .first()
+                .map(|t| t.name.clone())
+                .unwrap_or_default(),
             status: ProjectStatus::Planned,
             health: None,
             priority: Priority::None,

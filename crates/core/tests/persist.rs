@@ -26,23 +26,40 @@ fn a_changed_workspace_comes_back_after_a_restart() {
     w.apply(command(
         json!({ "type": "UpdateIssue", "number": number, "patch": { "status": "Done", "estimate": 8, "title": "Edited before the restart" } }),
     ));
-    w.apply(command(json!({ "type": "AddLabel", "name": "Motion", "rgb": [10, 20, 30] })));
+    w.apply(command(
+        json!({ "type": "AddLabel", "name": "Motion", "rgb": [10, 20, 30] }),
+    ));
     w.apply(command(
         json!({ "type": "CreateProject", "name": "Website refresh", "key": "WEB", "team": "Design" }),
     ));
-    w.apply(command(json!({ "type": "SetUi", "patch": { "sidebarOpen": false, "viewsTab": "projects" } })));
+    w.apply(command(
+        json!({ "type": "SetUi", "patch": { "sidebarOpen": false, "viewsTab": "projects" } }),
+    ));
     w.save().unwrap();
 
-    assert!(dir.join("store.json").exists(), "the workspace file was written");
-    assert!(dir.join("ui.json").exists(), "the window state was written beside it");
+    assert!(
+        dir.join("store.json").exists(),
+        "the workspace file was written"
+    );
+    assert!(
+        dir.join("ui.json").exists(),
+        "the window state was written beside it"
+    );
 
     let back = Workspace::open(Some(dir));
-    let i = back.store.issue_index(number).expect("the edited issue is there");
+    let i = back
+        .store
+        .issue_index(number)
+        .expect("the edited issue is there");
     assert_eq!(back.store.issues[i].status, Status::Done);
     assert_eq!(back.store.issues[i].estimate, Some(8));
     assert_eq!(back.store.issues[i].title, "Edited before the restart");
     assert!(back.store.labels.iter().any(|l| l.name == "Motion"));
-    assert!(back.store.projects.iter().any(|p| p.name == "Website refresh"));
+    assert!(back
+        .store
+        .projects
+        .iter()
+        .any(|p| p.name == "Website refresh"));
     assert!(!back.ui.sidebar_open, "the window state came back too");
     assert_eq!(back.ui.views_tab, "projects");
 }
@@ -71,14 +88,21 @@ fn a_damaged_file_is_not_fatal_and_is_kept() {
     .unwrap();
 
     let w = Workspace::open(Some(dir.clone()));
-    assert_eq!(w.store.issues.len(), Store::seed().issues.len(), "the app starts on the sample workspace");
+    assert_eq!(
+        w.store.issues.len(),
+        Store::seed().issues.len(),
+        "the app starts on the sample workspace"
+    );
     assert_eq!(
         w.ui.tabs[0].team.as_deref(),
         Some("Design"),
         "the sample's own tab, not the one left behind"
     );
     let kept = std::fs::read_to_string(dir.join("store.damaged.json")).unwrap();
-    assert_eq!(kept, "{ this is not json", "what was in the file is kept beside it");
+    assert_eq!(
+        kept, "{ this is not json",
+        "what was in the file is kept beside it"
+    );
 
     // the next save replaces the file the app could not read
     w.save().unwrap();
@@ -129,7 +153,10 @@ fn a_file_that_predates_the_new_fields_loads_with_defaults() {
     assert!(store.cycles.is_empty());
     assert!(store.label_groups.is_empty());
     assert!(store.favourites.is_empty());
-    assert_eq!(store.members[0].handle, "", "a member without a handle gets an empty one");
+    assert_eq!(
+        store.members[0].handle, "",
+        "a member without a handle gets an empty one"
+    );
     assert_eq!(store.projects[0].status, model::ProjectStatus::Backlog);
     assert_eq!(store.projects[0].health, None);
     assert!(!store.projects[0].archived);
@@ -139,7 +166,10 @@ fn a_file_that_predates_the_new_fields_loads_with_defaults() {
     assert!(store.issues[0].subscribers.is_empty());
     assert!(store.issues[0].relations.is_empty());
     assert_eq!(store.issues[0].status_since, 0);
-    assert!(store.issues[0].events.is_empty(), "an old issue has no event log");
+    assert!(
+        store.issues[0].events.is_empty(),
+        "an old issue has no event log"
+    );
     assert!(!store.issues[0].deleted);
     assert_eq!(store.last_deleted, None);
     assert_eq!(store.notifications.len(), 0);
@@ -148,10 +178,14 @@ fn a_file_that_predates_the_new_fields_loads_with_defaults() {
     // file beside the sample workspace it starts instead.
     let w = Workspace::open(Some(dir.clone()));
     assert_eq!(w.store.workspace, "Hoopoe");
-    assert!(w.store.teams.len() > 0);
-    assert!(dir.join("store.legacy.json").exists(), "the old file is kept, not lost");
+    assert!(!w.store.teams.is_empty());
+    assert!(
+        dir.join("store.legacy.json").exists(),
+        "the old file is kept, not lost"
+    );
     let kept: serde_json::Value =
-        serde_json::from_str(&std::fs::read_to_string(dir.join("store.legacy.json")).unwrap()).unwrap();
+        serde_json::from_str(&std::fs::read_to_string(dir.join("store.legacy.json")).unwrap())
+            .unwrap();
     assert_eq!(kept["issues"][0]["title"], "An old issue");
 }
 
@@ -197,7 +231,9 @@ fn a_window_state_that_names_no_tab_is_mended() {
 fn a_save_never_leaves_half_a_file_behind() {
     let dir = scratch_dir("atomic");
     let mut w = Workspace::open(Some(dir.clone()));
-    w.apply(command(json!({ "type": "AddLabel", "name": "Motion", "rgb": [1, 2, 3] })));
+    w.apply(command(
+        json!({ "type": "AddLabel", "name": "Motion", "rgb": [1, 2, 3] }),
+    ));
     w.save().unwrap();
 
     assert!(
@@ -240,7 +276,10 @@ fn the_open_tabs_come_back_after_a_restart() {
     assert_eq!(back.ui.tabs.len(), 2);
     assert_eq!(back.ui.tabs[1].id, "issue:2");
     assert_eq!(back.ui.tabs[1].kind, "issue");
-    assert_eq!(back.ui.active, 1, "the tab that was open is the one that opens");
+    assert_eq!(
+        back.ui.active, 1,
+        "the tab that was open is the one that opens"
+    );
 }
 
 #[test]
@@ -274,12 +313,22 @@ fn a_picture_run_never_writes() {
     let dir = scratch_dir("picture");
     let mut w = Workspace::picture();
     assert!(w.dir().is_none(), "a picture run has no folder to write to");
-    assert_eq!(w.store.issues.len(), Store::seed().issues.len(), "it shows the sample workspace");
+    assert_eq!(
+        w.store.issues.len(),
+        Store::seed().issues.len(),
+        "it shows the sample workspace"
+    );
     let opened = Workspace::open(Some(dir.clone()));
-    assert_eq!(opened.dir(), Some(dir.as_path()), "a normal workspace does have one");
+    assert_eq!(
+        opened.dir(),
+        Some(dir.as_path()),
+        "a normal workspace does have one"
+    );
 
     w.apply(command(json!({ "type": "DeleteIssue", "number": 1 })));
-    w.apply(command(json!({ "type": "SetUi", "patch": { "sidebarOpen": false } })));
+    w.apply(command(
+        json!({ "type": "SetUi", "patch": { "sidebarOpen": false } }),
+    ));
     w.save().unwrap();
 
     let entries: Vec<String> = std::fs::read_dir(&dir)
@@ -292,7 +341,10 @@ fn a_picture_run_never_writes() {
     let fresh = Workspace::picture();
     assert_eq!(fresh.ui.tabs.len(), 1);
     assert_eq!(fresh.ui.tabs[0].id, "issues:Design:all");
-    assert_eq!(UiState::for_store(&fresh.store).tabs[0].id, "issues:Design:all");
+    assert_eq!(
+        UiState::for_store(&fresh.store).tabs[0].id,
+        "issues:Design:all"
+    );
 }
 
 #[test]
@@ -302,22 +354,25 @@ fn a_comment_its_attachment_and_its_notification_survive_a_restart() {
     w.apply(command(
         json!({ "type": "SetIssueSubscribers", "number": 2, "subscribers": ["Sam Rivera"] }),
     ));
+    w.apply(command(json!({
+        "type": "AddComment",
+        "number": 2,
+        "body": "Attached the outline",
+        "attachment": { "name": "outline.svg", "size": 512 }
+    })));
     w.apply(command(
-        json!({
-            "type": "AddComment",
-            "number": 2,
-            "body": "Attached the outline",
-            "attachment": { "name": "outline.svg", "size": 512 }
-        }),
+        json!({ "type": "UpdateIssue", "number": 2, "patch": { "status": "Done" } }),
     ));
-    w.apply(command(json!({ "type": "UpdateIssue", "number": 2, "patch": { "status": "Done" } })));
     w.save().unwrap();
 
     let back = Workspace::open(Some(dir));
     let issue = back.store.issues.iter().find(|i| i.number == 2).unwrap();
     let comment = issue.comments.last().expect("the comment");
     assert_eq!(comment.body, "Attached the outline");
-    assert_eq!(comment.attachment.as_ref().map(|a| a.name.as_str()), Some("outline.svg"));
+    assert_eq!(
+        comment.attachment.as_ref().map(|a| a.name.as_str()),
+        Some("outline.svg")
+    );
     assert!(
         back.store
             .notifications
