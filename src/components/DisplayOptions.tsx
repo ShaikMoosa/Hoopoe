@@ -261,20 +261,28 @@ export function DisplayOptionsPopover({
     return () => document.removeEventListener("keydown", onKey);
   }, [open, openMenu, onClose]);
 
-  /* A click anywhere outside the open select closes it. */
+  /* A click anywhere outside the open select closes it; a click outside the
+     popover itself closes the popover. */
   useEffect(() => {
-    if (!openMenu) return;
+    if (!open) return;
     const onDown = (e: MouseEvent) => {
       const root = rootRef.current;
       const node = e.target as Node | null;
       if (!root || !node) return;
+      if (!root.contains(node)) {
+        const button = (node as Element).closest?.("[data-dop-trigger]");
+        if (button) return;
+        onClose();
+        return;
+      }
+      if (!openMenu) return;
       const select = root.querySelector(`[data-dop-select="${openMenu}"]`);
       if (select && select.contains(node)) return;
       setOpenMenu(null);
     };
     document.addEventListener("mousedown", onDown);
     return () => document.removeEventListener("mousedown", onDown);
-  }, [openMenu]);
+  }, [open, openMenu, onClose]);
 
   if (!open) return null;
 
