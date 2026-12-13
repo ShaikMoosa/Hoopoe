@@ -219,6 +219,7 @@ export type Command =
       priority: Priority;
       labels: string[];
       parent: number | null;
+      assignee: string | null;
     }
   | { type: "DeleteIssue"; number: number }
   | { type: "AddComment"; number: number; body: string }

@@ -1,0 +1,258 @@
+import { useEffect, useMemo, useRef, useState } from "react";
+import { useApp } from "../store";
+import "../styles/composer.css";
+import type { Priority, Status } from "../backend/types";
+import { Avatar, IconPerson, IconPlus, PriorityIcon, StatusIcon } from "./Icons";
+
+const STATUSES: Status[] = ["Backlog", "Todo", "InProgress", "InReview", "Done", "Canceled"];
+const STATUS_LABEL: Record<Status, string> = {
+  Backlog: "Backlog",
+  Todo: "Todo",
+  InProgress: "In Progress",
+  InReview: "In Review",
+  Done: "Done",
+  Canceled: "Canceled",
+  Duplicate: "Duplicate",
+};
+const PRIORITIES: Priority[] = ["None", "Urgent", "High", "Medium", "Low"];
+const PRIORITY_LABEL: Record<Priority, string> = {
+  None: "No priority",
+  Urgent: "Urgent",
+  High: "High",
+  Medium: "Medium",
+  Low: "Low",
+};
+
+type Field = "status" | "priority" | "assignee" | "labels" | "project";
+
+export function IssueComposer({
+  open,
+  fullscreen,
+  team,
+  project,
+  onClose,
+}: {
+  open: boolean;
+  fullscreen: boolean;
+  team: string;
+  project: string | null;
+  onClose: () => void;
+}) {
+  const snap = useApp((s) => s.snap);
+  const run = useApp((s) => s.run);
+  const titleRef = useRef<HTMLInputElement>(null);
+  const [title, setTitle] = useState("");
+  const [description, setDescription] = useState("");
+  const [status, setStatus] = useState<Status>("Todo");
+  const [priority, setPriority] = useState<Priority>("None");
+  const [assignee, setAssignee] = useState<string | null>(null);
+  const [labels, setLabels] = useState<string[]>([]);
+  const [projectName, setProjectName] = useState<string>(project ?? "");
+  const [menu, setMenu] = useState<Field | null>(null);
+
+  const store = snap?.store;
+  const submitRef = useRef<() => void>(() => {});
+  const projects = useMemo(
+    () => (store?.projects ?? []).filter((p) => !p.archived && p.team === team),
+    [store?.projects, team],
+  );
+
+  useEffect(() => {
+    if (!open) return;
+    setTitle("");
+    setDescription("");
+    setStatus("Todo");
+    setPriority("None");
+    setAssignee(null);
+    setLabels([]);
+    setProjectName(project ?? projects[0]?.name ?? "");
+    setMenu(null);
+    titleRef.current?.focus();
+  }, [open, project, projects]);
+
+  const canSubmit = title.trim().length > 0;
+
+  const submit = () => {
+    if (!canSubmit) return;
+    void run({
+      type: "CreateIssue",
+      title: title.trim(),
+      description,
+      project: projectName,
+      team,
+      status,
+      priority,
+      labels,
+      parent: null,
+      assignee,
+    }).then(onClose);
+  };
+
+  useEffect(() => {
+    submitRef.current = submit;
+  });
+
+  // Ctrl Enter creates the issue wherever the focus went, not only while
+  // the title has it.
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) {
+        e.preventDefault();
+        submitRef.current();
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [open]);
+
+  if (!open || !store) return null;
+  const toggleLabel = (name: string) =>
+    setLabels((current) =>
+      current.includes(name) ? current.filter((l) => l !== name) : [...current, name],
+    );
+  return (
+    <div className="cp-backdrop" onMouseDown={onClose}>
+      <div
+        className={`cp-panel${fullscreen ? " fullscreen" : ""}`}
+        role="dialog"
+        aria-modal="true"
+        aria-label="New issue"
+        onMouseDown={(e) => e.stopPropagation()}
+      >
+        <input
+          ref={titleRef}
+          className="cp-title"
+          value={title}
+          placeholder="Issue title"
+          onChange={(e) => setTitle(e.target.value)}
+        />
+        <textarea
+          className="cp-description"
+          value={description}
+          placeholder="Add description..."
+          onChange={(e) => setDescription(e.target.value)}
+        />
+        <div className="cp-properties">
+          <button className="cp-chip" onClick={() => setMenu(menu === "status" ? null : "status")}>
+            <StatusIcon status={status} size={14} />
+            {STATUS_LABEL[status]}
+          </button>
+          <button
+            className="cp-chip"
+            onClick={() => setMenu(menu === "priority" ? null : "priority")}
+          >
+            <PriorityIcon priority={priority} size={14} />
+            {PRIORITY_LABEL[priority]}
+          </button>
+          <button
+            className="cp-chip"
+            onClick={() => setMenu(menu === "assignee" ? null : "assignee")}
+          >
+            {assignee ? (
+              <Avatar
+                initials={store.members.find((m) => m.name === assignee)?.initials ?? "?"}
+                rgb={store.members.find((m) => m.name === assignee)?.rgb ?? [120, 120, 120]}
+                size={14}
+              />
+            ) : (
+              <IconPerson size={14} color="#8a8f98" />
+            )}
+            {assignee ?? "Assignee"}
+          </button>
+          <button className="cp-chip" onClick={() => setMenu(menu === "labels" ? null : "labels")}>
+            {labels.length > 0 ? `${labels.length} label${labels.length > 1 ? "s" : ""}` : "Labels"}
+          </button>
+          <button
+            className="cp-chip"
+            onClick={() => setMenu(menu === "project" ? null : "project")}
+          >
+            {projectName || "Project"}
+          </button>
+        </div>
+        {menu ? (
+          <div className="cp-menu">
+            {menu === "status"
+              ? STATUSES.map((s) => (
+                  <button
+                    key={s}
+                    className={`cp-option${s === status ? " on" : ""}`}
+                    onClick={() => {
+                      setStatus(s);
+                      setMenu(null);
+                    }}
+                  >
+                    <StatusIcon status={s} size={14} />
+                    {STATUS_LABEL[s]}
+                  </button>
+                ))
+              : null}
+            {menu === "priority"
+              ? PRIORITIES.map((p) => (
+                  <button
+                    key={p}
+                    className={`cp-option${p === priority ? " on" : ""}`}
+                    onClick={() => {
+                      setPriority(p);
+                      setMenu(null);
+                    }}
+                  >
+                    <PriorityIcon priority={p} size={14} />
+                    {PRIORITY_LABEL[p]}
+                  </button>
+                ))
+              : null}
+            {menu === "assignee"
+              ? store.members.map((m) => (
+                  <button
+                    key={m.name}
+                    className={`cp-option${m.name === assignee ? " on" : ""}`}
+                    onClick={() => {
+                      setAssignee(m.name === assignee ? null : m.name);
+                      setMenu(null);
+                    }}
+                  >
+                    <Avatar initials={m.initials} rgb={m.rgb} size={14} />
+                    {m.name}
+                  </button>
+                ))
+              : null}
+            {menu === "labels"
+              ? store.labels.map((l) => (
+                  <button
+                    key={l.name}
+                    className={`cp-option${labels.includes(l.name) ? " on" : ""}`}
+                    onClick={() => toggleLabel(l.name)}
+                  >
+                    <i className="chip-dot" style={{ background: `rgb(${l.rgb.join(",")})` }} />
+                    {l.name}
+                  </button>
+                ))
+              : null}
+            {menu === "project"
+              ? projects.map((p) => (
+                  <button
+                    key={p.name}
+                    className={`cp-option${p.name === projectName ? " on" : ""}`}
+                    onClick={() => {
+                      setProjectName(p.name);
+                      setMenu(null);
+                    }}
+                  >
+                    {p.name}
+                  </button>
+                ))
+              : null}
+          </div>
+        ) : null}
+        <div className="cp-footer">
+          <span className="cp-hint">Ctrl Enter</span>
+          <button className="cp-create" disabled={!canSubmit} onClick={submit}>
+            <IconPlus size={13} color="#fff" />
+            Create issue
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
