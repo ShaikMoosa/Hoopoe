@@ -1330,3 +1330,204 @@ fn a_team_needs_a_name_and_a_key() {
     assert_eq!(team.key, "SPC");
     assert_eq!(team.rgb, (124, 108, 255), "the default colour");
 }
+
+#[test]
+fn a_relation_is_written_on_both_issues() {
+    let mut w = ws();
+    run(
+        &mut w,
+        json!({ "type": "AddRelation", "number": 2, "kind": "Blocks", "other": 5 }),
+    );
+    assert!(issue(&w, 2)
+        .relations
+        .iter()
+        .any(|r| r.kind == model::RelationKind::Blocks && r.other == 5));
+    assert!(issue(&w, 5)
+        .relations
+        .iter()
+        .any(|r| r.kind == model::RelationKind::BlockedBy && r.other == 2));
+    // adding it twice changes nothing
+    run(
+        &mut w,
+        json!({ "type": "AddRelation", "number": 2, "kind": "Blocks", "other": 5 }),
+    );
+    assert_eq!(
+        issue(&w, 2)
+            .relations
+            .iter()
+            .filter(|r| r.other == 5)
+            .count(),
+        1
+    );
+    // and removing it clears both sides
+    run(
+        &mut w,
+        json!({ "type": "RemoveRelation", "number": 2, "kind": "Blocks", "other": 5 }),
+    );
+    assert!(!issue(&w, 2).relations.iter().any(|r| r.other == 5));
+    assert!(!issue(&w, 5).relations.iter().any(|r| r.other == 2));
+}
+
+#[test]
+fn a_relation_needs_two_real_issues() {
+    let mut w = ws();
+    let before = issue(&w, 2).relations.len();
+    run(
+        &mut w,
+        json!({ "type": "AddRelation", "number": 2, "kind": "Related", "other": 2 }),
+    );
+    assert_eq!(
+        issue(&w, 2).relations.len(),
+        before,
+        "an issue cannot relate to itself"
+    );
+    run(
+        &mut w,
+        json!({ "type": "AddRelation", "number": 2, "kind": "Related", "other": 9999 }),
+    );
+    assert_eq!(
+        issue(&w, 2).relations.len(),
+        before,
+        "the other issue has to exist"
+    );
+}
+
+#[test]
+fn a_duplicate_is_closed_when_it_is_marked_as_one() {
+    let mut w = ws();
+    run(
+        &mut w,
+        json!({ "type": "AddRelation", "number": 3, "kind": "DuplicateOf", "other": 2 }),
+    );
+    assert_eq!(issue(&w, 3).status, Status::Duplicate);
+    assert!(issue(&w, 3)
+        .relations
+        .iter()
+        .any(|r| r.kind == model::RelationKind::DuplicateOf && r.other == 2));
+    assert!(
+        issue(&w, 3).events.iter().any(
+            |e| e.kind == model::IssueEventKind::Status && e.to.as_deref() == Some("Duplicate")
+        ),
+        "closing it is on the activity line"
+    );
+}
+
+#[test]
+fn a_link_is_added_once_and_removed_by_label() {
+    let mut w = ws();
+    run(
+        &mut w,
+        json!({
+            "type": "AddIssueLink",
+            "number": 2,
+            "link": { "kind": "PullRequest", "label": "  #42  ", "url": "  https://example.com/pr/42  ", "state": "Open" }
+        }),
+    );
+    let link = issue(&w, 2).links.last().expect("the link");
+    assert_eq!(link.label, "#42");
+    assert_eq!(link.url, "https://example.com/pr/42");
+    assert_eq!(link.kind, model::LinkKind::PullRequest);
+    assert_eq!(link.state, Some(model::LinkState::Open));
+    run(
+        &mut w,
+        json!({ "type": "AddIssueLink", "number": 2, "link": { "kind": "Url", "label": "#42", "url": "https://example.com/other" } }),
+    );
+    assert_eq!(
+        issue(&w, 2)
+            .links
+            .iter()
+            .filter(|l| l.label == "#42")
+            .count(),
+        1,
+        "a label already used is refused"
+    );
+    run(
+        &mut w,
+        json!({ "type": "RemoveIssueLink", "number": 2, "label": "#42" }),
+    );
+    assert!(!issue(&w, 2).links.iter().any(|l| l.label == "#42"));
+}
+
+#[test]
+fn a_milestone_can_be_created_changed_and_deleted() {
+    let mut w = ws();
+    run(
+        &mut w,
+        json!({ "type": "CreateMilestone", "project": "Font preview", "name": "  Launch  ", "target": 20900 }),
+    );
+    let m = w
+        .store
+        .milestones
+        .iter()
+        .find(|m| m.name == "Launch")
+        .expect("the milestone");
+    assert_eq!(m.project, "Font preview");
+    assert_eq!(m.target, Some(20900));
+    // a duplicate name in the same project is refused
+    run(
+        &mut w,
+        json!({ "type": "CreateMilestone", "project": "Font preview", "name": "Launch", "target": 1 }),
+    );
+    assert_eq!(
+        w.store
+            .milestones
+            .iter()
+            .filter(|m| m.name == "Launch")
+            .count(),
+        1
+    );
+    // changing the target re-dates it
+    run(
+        &mut w,
+        json!({ "type": "UpdateMilestone", "project": "Font preview", "name": "Launch", "target": 21000 }),
+    );
+    assert_eq!(
+        w.store
+            .milestones
+            .iter()
+            .find(|m| m.name == "Launch")
+            .unwrap()
+            .target,
+        Some(21000)
+    );
+    // an issue in it loses the name when it is deleted
+    run(
+        &mut w,
+        json!({ "type": "UpdateIssue", "number": 2, "patch": { "milestone": "Launch" } }),
+    );
+    run(
+        &mut w,
+        json!({ "type": "DeleteMilestone", "project": "Font preview", "name": "Launch" }),
+    );
+    assert!(!w.store.milestones.iter().any(|m| m.name == "Launch"));
+    assert_eq!(issue(&w, 2).milestone, None);
+}
+
+#[test]
+fn a_merged_pull_request_closes_the_issue() {
+    let mut w = ws();
+    run(
+        &mut w,
+        json!({ "type": "UpdateIssue", "number": 2, "patch": { "status": "Todo" } }),
+    );
+    run(
+        &mut w,
+        json!({ "type": "AddIssueLink", "number": 2, "link": { "kind": "PullRequest", "label": "#9", "url": "https://example.com/pr/9", "state": "Merged" } }),
+    );
+    assert_eq!(issue(&w, 2).status, Status::Done);
+    assert!(issue(&w, 2)
+        .events
+        .iter()
+        .any(|e| e.kind == model::IssueEventKind::Status && e.to.as_deref() == Some("Done")));
+
+    // An issue that was already canceled is left where it is.
+    run(
+        &mut w,
+        json!({ "type": "UpdateIssue", "number": 3, "patch": { "status": "Canceled" } }),
+    );
+    run(
+        &mut w,
+        json!({ "type": "AddIssueLink", "number": 3, "link": { "kind": "PullRequest", "label": "#10", "url": "https://example.com/pr/10", "state": "Merged" } }),
+    );
+    assert_eq!(issue(&w, 3).status, Status::Canceled);
+}

@@ -21,6 +21,10 @@ interface AppState {
   goBack: () => void;
   goForward: () => void;
   setDisplay: (key: string, options: DisplayOptions) => void;
+  /** Forgets a view's own options, so it falls back to the defaults again. */
+  resetDisplay: (key: string) => void;
+  /** Stores options every view of a kind starts from. */
+  setDisplayDefault: (kind: string, options: Partial<DisplayOptions>) => void;
 }
 
 export const useApp = create<AppState>((set, get) => ({
@@ -152,6 +156,20 @@ export const useApp = create<AppState>((set, get) => ({
     if (!snap) return;
     setUi({ display: { ...snap.ui.display, [key]: options } });
   },
+
+  resetDisplay(key) {
+    const { snap, setUi } = get();
+    if (!snap) return;
+    const display = { ...snap.ui.display };
+    delete display[key];
+    setUi({ display });
+  },
+
+  setDisplayDefault(kind, options) {
+    const { snap, setUi } = get();
+    if (!snap) return;
+    setUi({ displayDefaults: { ...snap.ui.displayDefaults, [kind]: options } });
+  },
 }));
 
 export const activeTab = (snap: Snapshot | null): Tab | null =>
@@ -183,7 +201,15 @@ export const defaultDisplay = (): DisplayOptions => ({
   hidden: [],
 });
 
+/** The kind of view a display key belongs to, for the workspace default. */
+export const viewKind = (key: string): string => {
+  if (key.startsWith("project:")) return "project";
+  if (key.startsWith("view:")) return "view";
+  return "issues";
+};
+
 export const displayFor = (snap: Snapshot | null, key: string): DisplayOptions => ({
   ...defaultDisplay(),
+  ...(snap?.ui.displayDefaults?.[viewKind(key)] ?? {}),
   ...(snap?.ui.display[key] ?? {}),
 });

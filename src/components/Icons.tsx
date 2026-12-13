@@ -338,6 +338,14 @@ export const IconLink = (p: IconProps) => (
   </Svg>
 );
 
+/** A circle with a bar through it: this issue is blocked by another. */
+export const IconBlocked = (p: IconProps) => (
+  <Svg {...p}>
+    <circle cx="8" cy="8" r="6" />
+    <path d="M3.8 12.2l8.4-8.4" />
+  </Svg>
+);
+
 export const IconCopy = (p: IconProps) => (
   <Svg {...p}>
     <rect x="5.5" y="5.5" width="8" height="8" rx="1.8" />

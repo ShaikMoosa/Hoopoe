@@ -612,6 +612,10 @@ export function CommandMenu(props: {
   const rows = useMemo(() => groups.flatMap((g) => g.rows), [groups]);
   const active = rows.length > 0 ? Math.min(index, rows.length - 1) : 0;
   const previewIssue = preview !== null ? snap?.store.issues.find((i) => i.number === preview) ?? null : null;
+  const previewChildren =
+    previewIssue && snap
+      ? snap.store.issues.filter((i) => i.parent === previewIssue.number && !i.deleted)
+      : [];
 
   // Open: empty query, first row highlighted, search field focused.
   useEffect(() => {
@@ -681,7 +685,10 @@ export function CommandMenu(props: {
       } else if (e.key === "Enter" && e.altKey) {
         e.preventDefault();
         const row = rows[active];
-        if (row?.kind === "issue" && row.action.kind === "openIssue") {
+        // While quick look is up, More actions belong to the issue it shows.
+        if (preview !== null) {
+          setActionsFor(preview);
+        } else if (row?.kind === "issue" && row.action.kind === "openIssue") {
           setActionsFor(row.action.number);
         }
       } else if ((e.ctrlKey || e.metaKey) && e.key === "/") {
@@ -878,6 +885,20 @@ export function CommandMenu(props: {
                 {previewIssue.labels.map((label) => (
                   <span className="cm-preview-label" key={label}>
                     {label}
+                  </span>
+                ))}
+              </div>
+            ) : null}
+            {previewChildren.length > 0 ? (
+              <div className="cm-preview-subs">
+                <span className="cm-preview-subs-head">
+                  Sub-issues {previewChildren.filter((c) => c.status === "Done").length}/
+                  {previewChildren.length}
+                </span>
+                {previewChildren.map((c) => (
+                  <span className="cm-preview-sub" key={c.number}>
+                    <StatusIcon status={c.status} size={12} />
+                    <span className="cm-preview-sub-title">{c.title}</span>
                   </span>
                 ))}
               </div>

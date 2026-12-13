@@ -18,6 +18,7 @@ import {
   ViewPicker,
 } from "./components/Picker";
 import { HelpMenu } from "./components/HelpMenu";
+import { IconClose } from "./components/Icons";
 import { Keyboard, isTyping, setOverlayOpen } from "./keyboard";
 import {
   STATUS_TYPE_REP,
@@ -28,7 +29,7 @@ import {
   issuePrompt,
   issueUrl,
 } from "./selectors";
-import type { Issue, Priority, Snapshot, Status, Tab } from "./backend/types";
+import type { Issue, Priority, RelationKind, Snapshot, Status, Tab } from "./backend/types";
 
 const VIEW_TITLES: Record<string, string> = {
   active: "Active",
@@ -46,6 +47,33 @@ const RAIL_ITEMS: { id: string; label: string }[] = [
 ];
 
 type PickerKind = "project" | "issue" | "view" | "favourite";
+
+/** Shortcuts that open something other than the issue in front of you; from
+ *  the full-screen issue view they return to the page first. */
+const GLOBAL_SHORTCUTS = new Set([
+  "command-menu",
+  "search",
+  "help",
+  "shortcuts",
+  "display-options",
+  "toggle-left-sidebar",
+  "toggle-right-sidebar",
+  "new-issue",
+  "go-inbox",
+  "go-issues",
+  "go-active-issues",
+  "go-backlog",
+  "go-all-issues",
+  "go-projects",
+  "go-rail-item",
+  "go-team",
+  "go-view-tab",
+  "go-workspace-settings",
+  "open-project",
+  "open-issue",
+  "open-view",
+  "open-favourite",
+]);
 
 /** The issue the active tab shows, for shortcuts that act on it. */
 function activeIssue(snap: Snapshot | null): Issue | null {
@@ -75,6 +103,7 @@ export function App() {
       assignee?: string | null;
       project?: string;
       labels?: string[];
+      parent?: number | null;
     } | null,
   });
   const [quickCreate, setQuickCreate] = useState<"label" | "project" | null>(null);
@@ -86,6 +115,13 @@ export function App() {
     null,
   );
   const [subscribersRequest, setSubscribersRequest] = useState<{ nonce: number } | null>(null);
+  const [relationRequest, setRelationRequest] = useState<{
+    kind: RelationKind;
+    nonce: number;
+  } | null>(null);
+  const [linkRequest, setLinkRequest] = useState<{ nonce: number } | null>(null);
+  /** An issue drawn over the whole window, from `V`. */
+  const [fullscreenIssue, setFullscreenIssue] = useState<number | null>(null);
   const requestSeq = useRef(0);
   const keyboard = useRef(new Keyboard());
 
@@ -97,6 +133,7 @@ export function App() {
   // registering it again on every render.
   const overlays = useRef({
     quickCreate,
+    fullscreen: false,
     composer: false,
     display: false,
     command: false,
@@ -107,6 +144,7 @@ export function App() {
   useEffect(() => {
     overlays.current = {
       quickCreate,
+      fullscreen: fullscreenIssue !== null,
       composer: composer.open,
       display: displayOpen,
       command: commandOpen,
@@ -116,6 +154,7 @@ export function App() {
     };
     setOverlayOpen(
       quickCreate !== null ||
+        fullscreenIssue !== null ||
         composer.open ||
         displayOpen ||
         commandOpen ||
@@ -130,6 +169,10 @@ export function App() {
     const open = overlays.current;
     if (open.quickCreate) {
       setQuickCreate(null);
+      return true;
+    }
+    if (open.fullscreen) {
+      setFullscreenIssue(null);
       return true;
     }
     if (open.composer) {
@@ -170,7 +213,8 @@ export function App() {
         return;
       }
       if (isTyping(e.target)) return;
-      // While a dialog or menu is up, keys belong to it.
+      // While a dialog or menu is up, keys belong to it. The full-screen
+      // issue view is a page, so its shortcuts still work.
       const open = overlays.current;
       if (open.quickCreate || open.composer || open.command || open.help || open.picker) return;
       const id = keyboard.current.resolve(e, Date.now());
@@ -213,6 +257,7 @@ export function App() {
         title,
       });
     const issue = activeIssue(state.snap);
+    if (overlays.current.fullscreen && GLOBAL_SHORTCUTS.has(id)) setFullscreenIssue(null);
     const patchIssue = (patch: Partial<Issue>) => {
       if (!issue) return;
       void state.run({ type: "UpdateIssue", number: issue.number, patch });
@@ -299,7 +344,35 @@ export function App() {
       case "new-issue":
         return setComposer({ open: true, fullscreen: false, preset: null });
       case "new-issue-fullscreen":
+        // On an issue, V fills the window with it; anywhere else it is the
+        // composer, drawn full screen.
+        if (issue) return setFullscreenIssue(issue.number);
         return setComposer({ open: true, fullscreen: true, preset: null });
+      case "create-sub-issue":
+        if (!issue) return;
+        return setComposer({
+          open: true,
+          fullscreen: false,
+          preset: { parent: issue.number, project: issue.project },
+        });
+      case "mark-blocked":
+      case "mark-blocking":
+      case "reference-related":
+      case "mark-duplicate": {
+        if (!issue) return;
+        const kind: RelationKind =
+          id === "mark-blocked"
+            ? "BlockedBy"
+            : id === "mark-blocking"
+              ? "Blocks"
+              : id === "reference-related"
+                ? "Related"
+                : "DuplicateOf";
+        return setRelationRequest({ kind, nonce: nextRequest() });
+      }
+      case "link-url":
+        if (!issue) return;
+        return setLinkRequest({ nonce: nextRequest() });
       case "rename":
         if (!issue) return;
         return setFocusRequest({ what: "title", nonce: nextRequest() });
@@ -382,6 +455,7 @@ export function App() {
         if (!issue) return;
         const teamKey = issueKey(issue, state.snap!.store.teams);
         if (!window.confirm(`Delete ${teamKey}? Its sub-issues are deleted too.`)) return;
+        setFullscreenIssue(null);
         // Every tab into the tree goes with it, not only the one that asked.
         const tree = new Set<number>([issue.number]);
         let grew = true;
@@ -425,6 +499,7 @@ export function App() {
             ? state.snap!.store.issues.find((i) => i.number === issue.parent)
             : null;
         if (!parent) return;
+        setFullscreenIssue(null);
         const parentKey = issueKey(parent, state.snap!.store.teams);
         return state.openTab({
           id: `issue:${parent.number}`,
@@ -517,6 +592,55 @@ export function App() {
     });
   };
 
+  // The full-screen issue view takes the whole window. It keeps every
+  // shortcut's request so the page behaves the same as in a tab.
+  if (fullscreenIssue !== null) {
+    const fs = store.issues.find((i) => i.number === fullscreenIssue);
+    if (fs) {
+      const openInFull = (n: number) => {
+        const next = store.issues.find((i) => i.number === n);
+        if (!next) return;
+        setFullscreenIssue(n);
+        openIssue(next);
+      };
+      return (
+        <div className="fs-backdrop">
+          <div className="fs-panel" role="dialog" aria-modal="true" aria-label="Issue">
+            <button
+              className="fs-close"
+              autoFocus
+              title="Close full screen"
+              onClick={() => setFullscreenIssue(null)}
+            >
+              <IconClose size={16} color="#8a8f98" />
+            </button>
+            <IssueHeader
+              issue={fs}
+              projectName={fs.project}
+              onOpenIssue={openInFull}
+              onDelete={() => {
+                setFullscreenIssue(null);
+                const t = snap.ui.tabs.find(
+                  (tab) => tab.kind === "issue" && tab.target === String(fs.number),
+                );
+                if (t) closeIssueTab(t.id);
+              }}
+            />
+            <IssueDetail
+              issue={fs}
+              onOpenIssue={openInFull}
+              menuRequest={railMenu}
+              focusRequest={focusRequest}
+              subscribersRequest={subscribersRequest}
+              relationRequest={relationRequest}
+              linkRequest={linkRequest}
+            />
+          </div>
+        </div>
+      );
+    }
+  }
+
   let body: React.ReactNode;
 
   if (tab.kind === "issue") {
@@ -539,6 +663,8 @@ export function App() {
           menuRequest={railMenu}
           focusRequest={focusRequest}
           subscribersRequest={subscribersRequest}
+          relationRequest={relationRequest}
+          linkRequest={linkRequest}
         />
       </>
     ) : null;
@@ -679,7 +805,8 @@ export function App() {
             onNewInColumn={newInColumn}
             onNewInGroup={newInColumn}
             onDisplayChange={(next) =>
-              setDisplay(`issues:${team}:${view}`, next)
+              // The same key IssueList reads: a workspace tab has no team.
+              setDisplay(`issues:${tab.team ?? ""}:${view}`, next)
             }
           />
         ) : tab.kind === "projects" ? (

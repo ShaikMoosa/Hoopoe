@@ -3,6 +3,7 @@ import type {
   Command,
   Issue,
   IssueEvent,
+  IssueRelation,
   Notification,
   Project,
   SavedView,
@@ -71,6 +72,7 @@ function normalise(state: Snapshot): void {
   ui.foldedSubIssues ??= [];
   ui.sidebarHidden ??= [];
   ui.display ??= {};
+  ui.displayDefaults ??= {};
   // The window always has somewhere to go, as it does in the core.
   if (!ui.tabs || ui.tabs.length === 0) ui.tabs = defaultTabs(state);
   ui.active = Math.min(Math.max(ui.active ?? 0, 0), ui.tabs.length - 1);
@@ -349,6 +351,7 @@ export function fixtureBackend() {
           if (patch.foldedSubIssues !== undefined) ui.foldedSubIssues = patch.foldedSubIssues;
           if (patch.sidebarHidden !== undefined) ui.sidebarHidden = patch.sidebarHidden;
           if (patch.display !== undefined) ui.display = patch.display;
+          if (patch.displayDefaults !== undefined) ui.displayDefaults = patch.displayDefaults;
           break;
         }
 
@@ -473,6 +476,109 @@ export function fixtureBackend() {
             !store.teams.some((t) => t.name === name || t.key === key);
           if (free) {
             store.teams.push({ name, key, rgb: command.rgb ?? [124, 108, 255] });
+          }
+          break;
+        }
+
+        case "AddRelation": {
+          if (command.number === command.other) break;
+          const a = store.issues.find((i) => i.number === command.number);
+          const b = store.issues.find((i) => i.number === command.other);
+          if (!a || !b) break;
+          if (!a.relations.some((r) => r.kind === command.kind && r.other === command.other)) {
+            a.relations.push({ kind: command.kind, other: command.other });
+          }
+          const reverse: IssueRelation["kind"] | null =
+            command.kind === "Blocks"
+              ? "BlockedBy"
+              : command.kind === "BlockedBy"
+                ? "Blocks"
+                : command.kind === "Related"
+                  ? "Related"
+                  : null;
+          if (reverse && !b.relations.some((r) => r.kind === reverse && r.other === command.number)) {
+            b.relations.push({ kind: reverse, other: command.number });
+          }
+          if (command.kind === "DuplicateOf" && a.status !== "Duplicate") {
+            applyPatchTo(store, command.number, { status: "Duplicate" }, store.me, now);
+          }
+          break;
+        }
+
+        case "RemoveRelation": {
+          const a = store.issues.find((i) => i.number === command.number);
+          if (a) {
+            a.relations = a.relations.filter(
+              (r) => !(r.kind === command.kind && r.other === command.other),
+            );
+          }
+          const reverse: IssueRelation["kind"] | null =
+            command.kind === "Blocks"
+              ? "BlockedBy"
+              : command.kind === "BlockedBy"
+                ? "Blocks"
+                : command.kind === "Related"
+                  ? "Related"
+                  : null;
+          const b = reverse
+            ? store.issues.find((i) => i.number === command.other)
+            : undefined;
+          if (reverse && b) {
+            b.relations = b.relations.filter(
+              (r) => !(r.kind === reverse && r.other === command.number),
+            );
+          }
+          break;
+        }
+
+        case "AddIssueLink": {
+          const issue = store.issues.find((i) => i.number === command.number);
+          const label = command.link.label.trim();
+          if (issue && label !== "" && !issue.links.some((l) => l.label === label)) {
+            issue.links.push({ ...command.link, label, url: command.link.url.trim() });
+            // A merged pull request closes its issue, unless it was already
+            // finished another way.
+            const merged = command.link.kind === "PullRequest" && command.link.state === "Merged";
+            const finished = ["Done", "Canceled", "Duplicate"].includes(issue.status);
+            if (merged && !finished) {
+              applyPatchTo(store, command.number, { status: "Done" }, store.me, now);
+            }
+          }
+          break;
+        }
+
+        case "RemoveIssueLink": {
+          const issue = store.issues.find((i) => i.number === command.number);
+          if (issue) issue.links = issue.links.filter((l) => l.label !== command.label);
+          break;
+        }
+
+        case "CreateMilestone": {
+          const name = command.name.trim();
+          const free =
+            name !== "" &&
+            store.projects.some((p) => p.name === command.project) &&
+            !store.milestones.some((m) => m.project === command.project && m.name === name);
+          if (free) {
+            store.milestones.push({ name, project: command.project, target: command.target ?? null });
+          }
+          break;
+        }
+
+        case "UpdateMilestone": {
+          const m = store.milestones.find(
+            (m) => m.project === command.project && m.name === command.name,
+          );
+          if (m) m.target = command.target ?? null;
+          break;
+        }
+
+        case "DeleteMilestone": {
+          store.milestones = store.milestones.filter(
+            (m) => !(m.project === command.project && m.name === command.name),
+          );
+          for (const i of store.issues) {
+            if (i.project === command.project && i.milestone === command.name) i.milestone = null;
           }
           break;
         }

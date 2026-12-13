@@ -67,7 +67,7 @@ export const SHORTCUTS: Shortcut[] = [
 
   { id: "new-issue", label: "New issue", keys: "C", section: "Issues" },
   { id: "new-issue-template", label: "New issue from template", keys: "Alt C", section: "Issues" },
-  { id: "new-issue-fullscreen", label: "New issue in full screen view", keys: "V", section: "Issues" },
+  { id: "new-issue-fullscreen", label: "Open in full screen view", keys: "V", section: "Issues" },
   { id: "assign-issue", label: "Assign issue to user", keys: "A", section: "Issues" },
   { id: "assign-me", label: "Assign to me", keys: "I", section: "Issues" },
   { id: "apply-template", label: "Apply template to issue", keys: "Ctrl Alt Shift T", section: "Issues" },
@@ -164,6 +164,12 @@ export const IMPLEMENTED = new Set([
   "add-to-cycle",
   "add-to-project",
   "add-to-milestone",
+  "mark-blocked",
+  "mark-blocking",
+  "reference-related",
+  "mark-duplicate",
+  "link-url",
+  "create-sub-issue",
 ]);
 
 /** Shortcuts the focused editor answers rather than the dispatcher, so the

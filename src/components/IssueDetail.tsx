@@ -3,14 +3,26 @@ import { useApp } from "../store";
 import { branchName, childProgress, handleOf, issueKey, issueUrl } from "../selectors";
 import { copyText } from "../clipboard";
 import "../styles/issue.css";
-import type { Comment, Issue, IssueEvent, Priority, Status } from "../backend/types";
+import type {
+  Comment,
+  Issue,
+  IssueEvent,
+  IssueLink,
+  LinkKind,
+  LinkState,
+  Priority,
+  RelationKind,
+  Status,
+} from "../backend/types";
 import {
   Avatar,
+  IconBlocked,
   IconBranch,
   IconCalendar,
   IconCheck,
   IconChevronDown,
   IconChevronRight,
+  IconClose,
   IconCube,
   IconFilter,
   IconPaperclip,
@@ -128,6 +140,55 @@ const IconMilestone = ({ size = 16, color = "#8a8f98" }) => (
     <path d="M8 2l6 6-6 6-6-6z" stroke={color} strokeWidth="1.3" strokeLinejoin="round" />
   </svg>
 );
+
+const RELATION_KINDS: RelationKind[] = ["Blocks", "BlockedBy", "Related", "DuplicateOf"];
+const RELATION_LABEL: Record<RelationKind, string> = {
+  Blocks: "Blocks",
+  BlockedBy: "Blocked by",
+  Related: "Related to",
+  DuplicateOf: "Duplicate of",
+};
+
+/** A small glyph per relation, so the four read apart at a glance. */
+function RelationIcon({
+  kind,
+  size = 14,
+  color = "#8a8f98",
+}: {
+  kind: RelationKind;
+  size?: number;
+  color?: string;
+}) {
+  if (kind === "BlockedBy") return <IconBlocked size={size} color={color} />;
+  if (kind === "DuplicateOf") return <IconCopy size={size} color={color} />;
+  if (kind === "Related") return <IconLink size={size} color={color} />;
+  return (
+    <svg width={size} height={size} viewBox="0 0 16 16" fill="none" aria-hidden="true">
+      <circle cx="3.2" cy="8" r="1.6" stroke={color} strokeWidth="1.3" />
+      <path
+        d="M5.5 8h7.5M10.5 5.5L13 8l-2.5 2.5"
+        stroke={color}
+        strokeWidth="1.3"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </svg>
+  );
+}
+
+const LINK_KINDS: LinkKind[] = ["PullRequest", "Url", "Document"];
+const LINK_KIND_LABEL: Record<LinkKind, string> = {
+  PullRequest: "Pull request",
+  Url: "URL",
+  Document: "Document",
+};
+const LINK_STATES: LinkState[] = ["Open", "Merged", "Closed"];
+
+function LinkKindIcon({ kind, size = 14 }: { kind: LinkKind; size?: number }) {
+  if (kind === "PullRequest") return <IconBranch size={size} color="#8a8f98" />;
+  if (kind === "Document") return <IconCube size={size} color="#8a8f98" />;
+  return <IconLink size={size} color="#8a8f98" />;
+}
 
 function RailMenu({ children, wide }: { children: React.ReactNode; wide?: boolean }) {
   return (
@@ -455,6 +516,8 @@ export function IssueDetail({
   menuRequest,
   focusRequest,
   subscribersRequest,
+  relationRequest,
+  linkRequest,
 }: {
   issue: Issue;
   onOpenIssue: (n: number) => void;
@@ -464,6 +527,10 @@ export function IssueDetail({
   focusRequest?: { what: "title" | "body"; nonce: number } | null;
   /** Ctrl Shift S asked for the subscriber list. */
   subscribersRequest?: { nonce: number } | null;
+  /** M B, M X, M R or M M asked for the issue to relate to. */
+  relationRequest?: { kind: RelationKind; nonce: number } | null;
+  /** Ctrl Alt L asked for a link. */
+  linkRequest?: { nonce: number } | null;
 }) {
   const snap = useApp((s) => s.snap)!;
   const { store } = snap;
@@ -550,7 +617,67 @@ export function IssueDetail({
 
   useEffect(() => {
     setMenu(null);
+    setRelMenu(false);
+    setRelDraft(null);
+    setLinkDraft(null);
   }, [issue.number]);
+
+  // Relations and links: one picker or form at a time, closed by Escape or a
+  // click outside, and written to the workspace as soon as a choice is made.
+  const [relMenu, setRelMenu] = useState(false);
+  const [relDraft, setRelDraft] = useState<{ kind: RelationKind; query: string } | null>(null);
+  const [linkDraft, setLinkDraft] = useState<{
+    kind: LinkKind;
+    label: string;
+    url: string;
+    state: LinkState;
+  } | null>(null);
+
+  const lastRelation = useRef(relationRequest?.nonce ?? 0);
+  useEffect(() => {
+    if (!relationRequest || relationRequest.nonce === lastRelation.current) return;
+    lastRelation.current = relationRequest.nonce;
+    setRelMenu(false);
+    setLinkDraft(null);
+    setRelDraft({ kind: relationRequest.kind, query: "" });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [relationRequest?.nonce]);
+
+  const lastLink = useRef(linkRequest?.nonce ?? 0);
+  useEffect(() => {
+    if (!linkRequest || linkRequest.nonce === lastLink.current) return;
+    lastLink.current = linkRequest.nonce;
+    setRelDraft(null);
+    setRelMenu(false);
+    setLinkDraft({ kind: "Url", label: "", url: "", state: "Open" });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [linkRequest?.nonce]);
+
+  useEffect(() => {
+    if (!relMenu && !relDraft && !linkDraft) return;
+    const onDown = (e: MouseEvent) => {
+      const target = e.target as HTMLElement | null;
+      if (target?.closest("[data-rel],[data-link]")) return;
+      setRelMenu(false);
+      setRelDraft(null);
+      setLinkDraft(null);
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        e.preventDefault();
+        e.stopPropagation();
+        setRelMenu(false);
+        setRelDraft(null);
+        setLinkDraft(null);
+      }
+    };
+    document.addEventListener("mousedown", onDown);
+    document.addEventListener("keydown", onKey, true);
+    return () => {
+      document.removeEventListener("mousedown", onDown);
+      document.removeEventListener("keydown", onKey, true);
+    };
+  }, [relMenu, relDraft, linkDraft]);
 
   useEffect(() => {
     if (!menu) return;
@@ -560,13 +687,18 @@ export function IssueDetail({
       setMenu(null);
     };
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") setMenu(null);
+      if (e.key === "Escape") {
+        // This menu owns the key; the app must not close a layer above it.
+        e.preventDefault();
+        e.stopPropagation();
+        setMenu(null);
+      }
     };
     document.addEventListener("mousedown", onDown);
-    window.addEventListener("keydown", onKey);
+    document.addEventListener("keydown", onKey, true);
     return () => {
       document.removeEventListener("mousedown", onDown);
-      window.removeEventListener("keydown", onKey);
+      document.removeEventListener("keydown", onKey, true);
     };
   }, [menu]);
 
@@ -844,6 +976,39 @@ export function IssueDetail({
   };
   const menuAtAdd = menu === "add" || (menu !== null && optionalUnset(menu));
 
+  const relationRows = issue.relations.flatMap((r) => {
+    const other = store.issues.find((i) => i.number === r.other);
+    return other && !other.deleted ? [{ r, other }] : [];
+  });
+  const relCandidates = relDraft
+    ? store.issues.filter((i) => {
+        if (i.deleted || i.number === issue.number) return false;
+        if (issue.relations.some((r) => r.kind === relDraft.kind && r.other === i.number)) return false;
+        const q = relDraft.query.trim().toLowerCase();
+        if (!q) return true;
+        return (
+          i.title.toLowerCase().includes(q) || issueKey(i, store.teams).toLowerCase().includes(q)
+        );
+      })
+    : [];
+  const addRelation = (other: number) => {
+    if (!relDraft) return;
+    const kind = relDraft.kind;
+    setRelDraft(null);
+    void run({ type: "AddRelation", number: issue.number, kind, other });
+  };
+  const addLink = () => {
+    if (!linkDraft) return;
+    const label = linkDraft.label.trim();
+    const url = linkDraft.url.trim();
+    if (!label || !url) return;
+    const full = /^[a-z][a-z0-9+.-]*:\/\//i.test(url) ? url : `https://${url}`;
+    const state = linkDraft.kind === "PullRequest" ? linkDraft.state : null;
+    const link: IssueLink = { kind: linkDraft.kind, label, url: full, state };
+    setLinkDraft(null);
+    void run({ type: "AddIssueLink", number: issue.number, link });
+  };
+
   return (
     <div className="issue-page">
       <div className="issue-main">
@@ -972,6 +1137,201 @@ export function IssueDetail({
               ))}
         </section>
 
+        <section className="relations" data-rel>
+          <div className="rel-head">
+            <span className="rel-title">Relations</span>
+            <div className="rel-head-menu">
+              <button
+                className="rel-add"
+                title="Add relation"
+                onClick={() => setRelMenu((v) => !v)}
+              >
+                <IconPlus size={14} color="#8a8f98" />
+              </button>
+              {relMenu ? (
+                <RailMenu>
+                  {RELATION_KINDS.map((k) => (
+                    <RailOption
+                      key={k}
+                      onClick={() => {
+                        setRelMenu(false);
+                        setRelDraft({ kind: k, query: "" });
+                      }}
+                    >
+                      <RelationIcon kind={k} />
+                      {RELATION_LABEL[k]}
+                    </RailOption>
+                  ))}
+                </RailMenu>
+              ) : null}
+            </div>
+          </div>
+          {relDraft ? (
+            <div className="rel-picker">
+              <input
+                className="rel-picker-input"
+                aria-label="Search for the other issue"
+                autoFocus
+                value={relDraft.query}
+                placeholder="Search for the other issue..."
+                onChange={(e) => setRelDraft({ ...relDraft, query: e.target.value })}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter" && relCandidates[0]) {
+                    e.preventDefault();
+                    addRelation(relCandidates[0].number);
+                  }
+                }}
+              />
+              <div className="rel-picker-list">
+                {relCandidates.slice(0, 8).map((i) => (
+                  <button
+                    key={i.number}
+                    className="rel-picker-row"
+                    onClick={() => addRelation(i.number)}
+                  >
+                    <StatusIcon status={i.status} size={14} />
+                    <span className="rel-key">{issueKey(i, store.teams)}</span>
+                    <span className="rel-name">{i.title}</span>
+                  </button>
+                ))}
+                {relCandidates.length === 0 ? (
+                  <p className="rel-empty">No issues match.</p>
+                ) : null}
+              </div>
+            </div>
+          ) : null}
+          {relationRows.length > 0 ? (
+            relationRows.map(({ r, other }) => (
+              <div className="rel-row" key={`${r.kind}:${r.other}`}>
+                <span className="rel-kind">
+                  <RelationIcon kind={r.kind} />
+                  {RELATION_LABEL[r.kind]}
+                </span>
+                <button className="rel-issue" onClick={() => onOpenIssue(other.number)}>
+                  <StatusIcon status={other.status} size={14} />
+                  <span className="rel-key">{issueKey(other, store.teams)}</span>
+                  <span className="rel-name">{other.title}</span>
+                </button>
+                <button
+                  className="rel-remove"
+                  title="Remove relation"
+                  onClick={() =>
+                    void run({
+                      type: "RemoveRelation",
+                      number: issue.number,
+                      kind: r.kind,
+                      other: r.other,
+                    })
+                  }
+                >
+                  <IconClose size={12} color="#8a8f98" />
+                </button>
+              </div>
+            ))
+          ) : (
+            <p className="rel-empty">No relations yet.</p>
+          )}
+        </section>
+
+        <section className="links" data-link>
+          <div className="rel-head">
+            <span className="rel-title">Links</span>
+            <button
+              className="rel-add"
+              title="Add link"
+              onClick={() => setLinkDraft({ kind: "Url", label: "", url: "", state: "Open" })}
+            >
+              <IconPlus size={14} color="#8a8f98" />
+            </button>
+          </div>
+          {linkDraft ? (
+            <div className="link-form">
+              <div className="link-kinds">
+                {LINK_KINDS.map((k) => (
+                  <button
+                    key={k}
+                    className={linkDraft.kind === k ? "on" : ""}
+                    onClick={() => setLinkDraft({ ...linkDraft, kind: k })}
+                  >
+                    <LinkKindIcon kind={k} size={13} />
+                    {LINK_KIND_LABEL[k]}
+                  </button>
+                ))}
+              </div>
+              <input
+                className="link-input"
+                aria-label="Link label"
+                autoFocus
+                placeholder="Label"
+                value={linkDraft.label}
+                onChange={(e) => setLinkDraft({ ...linkDraft, label: e.target.value })}
+              />
+              <input
+                className="link-input"
+                aria-label="Link URL"
+                placeholder="https://"
+                value={linkDraft.url}
+                onChange={(e) => setLinkDraft({ ...linkDraft, url: e.target.value })}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter") {
+                    e.preventDefault();
+                    addLink();
+                  }
+                }}
+              />
+              {linkDraft.kind === "PullRequest" ? (
+                <div className="link-kinds">
+                  {LINK_STATES.map((s) => (
+                    <button
+                      key={s}
+                      className={linkDraft.state === s ? "on" : ""}
+                      onClick={() => setLinkDraft({ ...linkDraft, state: s })}
+                    >
+                      {s}
+                    </button>
+                  ))}
+                </div>
+              ) : null}
+              <div className="link-form-foot">
+                <button className="link-cancel" onClick={() => setLinkDraft(null)}>
+                  Cancel
+                </button>
+                <button
+                  className="link-add"
+                  disabled={!linkDraft.label.trim() || !linkDraft.url.trim()}
+                  onClick={addLink}
+                >
+                  Add link
+                </button>
+              </div>
+            </div>
+          ) : null}
+          {issue.links.length > 0 ? (
+            issue.links.map((l) => (
+              <div className="link-row" key={l.label}>
+                <LinkKindIcon kind={l.kind} />
+                <a className="link-name" href={l.url} target="_blank" rel="noreferrer">
+                  {l.label}
+                </a>
+                {l.kind === "PullRequest" && l.state ? (
+                  <span className={`link-state is-${l.state.toLowerCase()}`}>{l.state}</span>
+                ) : null}
+                <button
+                  className="rel-remove"
+                  title="Remove link"
+                  onClick={() =>
+                    void run({ type: "RemoveIssueLink", number: issue.number, label: l.label })
+                  }
+                >
+                  <IconClose size={12} color="#8a8f98" />
+                </button>
+              </div>
+            ))
+          ) : (
+            <p className="rel-empty">No links yet.</p>
+          )}
+        </section>
+
         <ActivityBlock issue={issue} subscribersRequest={subscribersRequest} />
       </div>
 
@@ -1098,13 +1458,17 @@ export function IssueHeader({
       setMenuOpen(false);
     };
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") setMenuOpen(false);
+      if (e.key === "Escape") {
+        e.preventDefault();
+        e.stopPropagation();
+        setMenuOpen(false);
+      }
     };
     document.addEventListener("mousedown", onDown);
-    window.addEventListener("keydown", onKey);
+    document.addEventListener("keydown", onKey, true);
     return () => {
       document.removeEventListener("mousedown", onDown);
-      window.removeEventListener("keydown", onKey);
+      document.removeEventListener("keydown", onKey, true);
     };
   }, [menuOpen]);
 

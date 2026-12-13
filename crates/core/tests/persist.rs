@@ -387,3 +387,71 @@ fn a_comment_its_attachment_and_its_notification_survive_a_restart() {
         .expect("the status event was saved too");
     assert_eq!(status.to.as_deref(), Some("Done"));
 }
+
+#[test]
+fn display_options_and_their_defaults_survive_a_restart() {
+    let dir = scratch_dir("display");
+    let mut w = Workspace::open(Some(dir.clone()));
+    w.apply(command(json!({
+        "type": "SetUi",
+        "patch": {
+            "display": {
+                "issues:Design:all": { "group": "Priority" }
+            },
+            "displayDefaults": {
+                "issues": { "group": "No grouping", "showSubIssues": false }
+            }
+        }
+    })));
+    w.save().unwrap();
+
+    let back = Workspace::open(Some(dir));
+    let own = back
+        .ui
+        .display
+        .get("issues:Design:all")
+        .expect("the view's own options");
+    assert_eq!(own.group.as_deref(), Some("Priority"));
+    let shared = back
+        .ui
+        .display_defaults
+        .get("issues")
+        .expect("the workspace default");
+    assert_eq!(shared.group.as_deref(), Some("No grouping"));
+    assert_eq!(shared.show_sub_issues, Some(false));
+}
+
+#[test]
+fn relations_links_and_milestones_survive_a_restart() {
+    let dir = scratch_dir("relations");
+    let mut w = Workspace::open(Some(dir.clone()));
+    w.apply(command(
+        json!({ "type": "AddRelation", "number": 2, "kind": "Blocks", "other": 5 }),
+    ));
+    w.apply(command(json!({
+        "type": "AddIssueLink",
+        "number": 2,
+        "link": { "kind": "PullRequest", "label": "#7", "url": "https://example.com/pr/7", "state": "Open" }
+    })));
+    w.apply(command(json!({
+        "type": "CreateMilestone", "project": "Font preview", "name": "Launch", "target": 21000
+    })));
+    w.apply(command(json!({
+        "type": "UpdateIssue", "number": 2, "patch": { "milestone": "Launch" }
+    })));
+    w.save().unwrap();
+
+    let back = Workspace::open(Some(dir));
+    let i = back.store.issue_index(2).expect("issue 2");
+    assert!(back.store.issues[i]
+        .relations
+        .iter()
+        .any(|r| r.kind == model::RelationKind::Blocks && r.other == 5));
+    assert!(back.store.issues[i].links.iter().any(|l| l.label == "#7"));
+    assert_eq!(back.store.issues[i].milestone.as_deref(), Some("Launch"));
+    assert!(back
+        .store
+        .milestones
+        .iter()
+        .any(|m| m.name == "Launch" && m.target == Some(21000)));
+}

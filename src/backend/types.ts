@@ -68,13 +68,17 @@ export interface IssueLink {
   kind: "PullRequest" | "Url" | "Document";
   label: string;
   url: string;
-  state: "Open" | "Merged" | "Closed" | null;
+  state?: "Open" | "Merged" | "Closed" | null;
 }
 
 export interface IssueRelation {
   kind: "Blocks" | "BlockedBy" | "Related" | "DuplicateOf";
   other: number;
 }
+
+export type LinkKind = IssueLink["kind"];
+export type LinkState = NonNullable<IssueLink["state"]>;
+export type RelationKind = IssueRelation["kind"];
 
 export interface Issue {
   number: number;
@@ -256,6 +260,8 @@ export interface UiState {
   /** Display options per view, keyed by the view's own key. Only what was set
    *  is stored, so the window fills the rest from its own defaults. */
   display: Record<string, Partial<DisplayOptions>>;
+  /** Display options a view of a kind starts from until it saves its own. */
+  displayDefaults: Record<string, Partial<DisplayOptions>>;
 }
 
 export interface Snapshot {
@@ -289,6 +295,13 @@ export type Command =
   | { type: "RestoreIssue"; number: number }
   | { type: "SetIssueSubscribers"; number: number; subscribers: string[] }
   | { type: "CreateTeam"; name: string; key: string; rgb?: Rgb | null }
+  | { type: "AddRelation"; number: number; kind: IssueRelation["kind"]; other: number }
+  | { type: "RemoveRelation"; number: number; kind: IssueRelation["kind"]; other: number }
+  | { type: "AddIssueLink"; number: number; link: IssueLink }
+  | { type: "RemoveIssueLink"; number: number; label: string }
+  | { type: "CreateMilestone"; project: string; name: string; target?: number | null }
+  | { type: "UpdateMilestone"; project: string; name: string; target?: number | null }
+  | { type: "DeleteMilestone"; project: string; name: string }
   | {
       type: "AddComment";
       number: number;

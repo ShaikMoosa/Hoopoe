@@ -608,3 +608,351 @@
 .attach:hover {
   background: #232323;
 }
+
+/* Relations and links */
+
+.relations,
+.links {
+  margin-top: 32px;
+}
+
+.rel-head {
+  height: 32px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding-right: 17px;
+}
+
+.rel-title {
+  color: #9e9e9e;
+  font-size: 13px;
+}
+
+.rel-head-menu {
+  position: relative;
+  margin-left: auto;
+}
+
+.rel-add {
+  width: 24px;
+  height: 24px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+}
+
+.rel-add:hover {
+  background: #262628;
+}
+
+.links .rel-add {
+  margin-left: auto;
+}
+
+.rel-row,
+.link-row {
+  height: 34px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 0 6px 0 4px;
+  border-radius: 6px;
+}
+
+.rel-row:hover,
+.link-row:hover {
+  background: #19191b;
+}
+
+.rel-kind {
+  width: 104px;
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  color: #9e9e9e;
+  font-size: 12.5px;
+}
+
+.rel-issue {
+  flex: 1;
+  min-width: 0;
+  height: 28px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 6px;
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+  color: #e6e6e6;
+  font-size: 13px;
+  text-align: left;
+}
+
+.rel-issue:hover {
+  background: #232325;
+}
+
+.rel-key {
+  flex: none;
+  color: #8a8f98;
+  font-size: 12.5px;
+  font-variant-numeric: tabular-nums;
+}
+
+.rel-name,
+.link-name {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.link-name {
+  flex: 1;
+  color: #e6e6e6;
+  font-size: 13px;
+  text-decoration: none;
+}
+
+.link-name:hover {
+  text-decoration: underline;
+}
+
+.rel-remove {
+  width: 22px;
+  height: 22px;
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+  opacity: 0;
+}
+
+.rel-row:hover .rel-remove,
+.link-row:hover .rel-remove {
+  opacity: 1;
+}
+
+.rel-remove:hover {
+  background: #2a2a2c;
+}
+
+.rel-empty {
+  margin: 0;
+  padding: 2px 4px 4px 4px;
+  color: #6b6b6b;
+  font-size: 12.5px;
+}
+
+.rel-picker {
+  margin: 4px 0 6px;
+  border: 1px solid #2a2a2c;
+  border-radius: 8px;
+  background: #1c1c1e;
+  overflow: hidden;
+}
+
+.rel-picker-input {
+  width: 100%;
+  height: 34px;
+  padding: 0 10px;
+  border: 0;
+  border-bottom: 1px solid #2a2a2c;
+  background: transparent;
+  color: #e6e6e6;
+  font-size: 13px;
+  outline: none;
+}
+
+.rel-picker-list {
+  max-height: 240px;
+  overflow-y: auto;
+  padding: 4px;
+}
+
+.rel-picker-row {
+  width: 100%;
+  height: 30px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+  color: #e6e6e6;
+  font-size: 13px;
+  text-align: left;
+}
+
+.rel-picker-row:hover {
+  background: #262628;
+}
+
+.link-state {
+  flex: none;
+  height: 20px;
+  display: flex;
+  align-items: center;
+  padding: 0 7px;
+  border-radius: 10px;
+  font-size: 11.5px;
+  color: #b8b8b8;
+  background: #2a2a2c;
+}
+
+.link-state.is-open {
+  color: #5e6ad2;
+  background: rgba(94, 106, 210, 0.14);
+}
+
+.link-state.is-merged {
+  color: #a371f7;
+  background: rgba(163, 113, 247, 0.14);
+}
+
+.link-state.is-closed {
+  color: #e5484d;
+  background: rgba(229, 72, 77, 0.14);
+}
+
+.link-form {
+  margin: 4px 0 6px;
+  padding: 10px;
+  border: 1px solid #2a2a2c;
+  border-radius: 8px;
+  background: #1c1c1e;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.link-kinds {
+  display: flex;
+  gap: 6px;
+}
+
+.link-kinds button {
+  height: 26px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 9px;
+  border: 1px solid #2a2a2c;
+  border-radius: 6px;
+  background: transparent;
+  color: #9e9e9e;
+  font-size: 12.5px;
+}
+
+.link-kinds button.on {
+  border-color: #5e6ad2;
+  color: #e6e6e6;
+  background: rgba(94, 106, 210, 0.12);
+}
+
+.link-input {
+  width: 100%;
+  height: 32px;
+  padding: 0 10px;
+  border: 1px solid #2a2a2c;
+  border-radius: 6px;
+  background: #131314;
+  color: #e6e6e6;
+  font-size: 13px;
+  outline: none;
+}
+
+.link-input:focus {
+  border-color: #5e6ad2;
+}
+
+.link-form-foot {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.link-cancel,
+.link-add {
+  height: 28px;
+  padding: 0 12px;
+  border-radius: 6px;
+  font-size: 12.5px;
+}
+
+.link-cancel {
+  border: 0;
+  background: transparent;
+  color: #9e9e9e;
+}
+
+.link-cancel:hover {
+  background: #262628;
+}
+
+.link-add {
+  border: 0;
+  background: #5e6ad2;
+  color: #fff;
+}
+
+.link-add:disabled {
+  opacity: 0.45;
+}
+
+/* Full-screen issue view (V) */
+
+.fs-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  display: flex;
+  background: #0d0d0e;
+}
+
+.fs-panel {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.fs-close {
+  position: absolute;
+  top: 16px;
+  right: 18px;
+  z-index: 5;
+  width: 28px;
+  height: 28px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+}
+
+.fs-close:hover {
+  background: #262628;
+}
+
+/* The close control owns the top-right corner, so the header steps aside. */
+.fs-panel .header {
+  padding-right: 56px;
+}
+
+.chip.blocked {
+  color: #e5484d;
+}
