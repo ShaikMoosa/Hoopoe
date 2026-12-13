@@ -103,6 +103,42 @@ export const SHORTCUTS: Shortcut[] = [
   { id: "add-to-milestone", label: "Add to project milestone", keys: "Shift M", section: "Issues" },
 ];
 
+/**
+ * The shortcuts the app actually answers today. The drawer marks anything
+ * outside this set as not available rather than advertising a key that does
+ * nothing.
+ */
+export const IMPLEMENTED = new Set([
+  "command-menu",
+  "search",
+  "help",
+  "shortcuts",
+  "back",
+  "toggle-left-sidebar",
+  "toggle-right-sidebar",
+  "display-options",
+  "go-inbox",
+  "go-issues",
+  "go-active-issues",
+  "go-backlog",
+  "go-all-issues",
+  "go-projects",
+  "go-view-tab",
+  "go-workspace-settings",
+  "open-project",
+  "open-parent-issue",
+  "new-issue",
+  "new-issue-fullscreen",
+  "rename",
+  "focus-description",
+  "copy-id",
+  "copy-branch",
+  "copy-url",
+  "copy-title",
+  "subscribe",
+  "delete-issue",
+]);
+
 /** "Ctrl Shift Q" -> the key the browser reports, e.g. "ctrl+shift+q". */
 function normalise(combo: string): string {
   const parts = combo.trim().split(/\s+/);
@@ -201,6 +237,22 @@ function altNames(e: KeyboardEvent): string[] {
   return [[...mods, base].join("+"), [...bare, key].join("+")];
 }
 
+/** Looks a name up, letting a range entry such as "alt+1-9" answer any digit
+ *  inside the range. */
+function lookup(table: Map<string, string> | undefined, name: string): string | null {
+  const direct = table?.get(name);
+  if (direct) return direct;
+  for (const [pattern, id] of table ?? []) {
+    const m = /^(.*)(\d)-(\d)$/.exec(pattern);
+    if (!m || !name.startsWith(m[1])) continue;
+    const tail = name.slice(m[1].length);
+    if (tail.length !== 1) continue;
+    const n = Number(tail);
+    if (n >= Number(m[2]) && n <= Number(m[3])) return id;
+  }
+  return null;
+}
+
 /** Resolves a key event to a shortcut id, or null. Chords are two presses. */
 export class Keyboard {
   private prefix: string | null = null;
@@ -208,16 +260,16 @@ export class Keyboard {
 
   resolve(e: KeyboardEvent, now: number): string | null {
     const names = [keyName(e), ...altNames(e)];
-    const lookup = (table: Map<string, string> | undefined) => {
+    const find = (table: Map<string, string> | undefined) => {
       for (const name of names) {
-        const id = table?.get(name);
+        const id = lookup(table, name);
         if (id) return id;
       }
       return null;
     };
 
     if (this.prefix && now - this.at < 1500) {
-      const id = lookup(CHORDS.get(this.prefix));
+      const id = find(CHORDS.get(this.prefix));
       this.prefix = null;
       return id;
     }
@@ -228,7 +280,7 @@ export class Keyboard {
       this.at = now;
       return null;
     }
-    return lookup(DIRECT);
+    return find(DIRECT);
   }
 
   reset() {

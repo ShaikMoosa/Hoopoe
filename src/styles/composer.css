@@ -175,3 +175,22 @@
   outline: 0;
   text-transform: uppercase;
 }
+
+.cp-fields {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: 6px;
+}
+
+.cp-field {
+  height: 28px;
+  padding: 0 8px;
+  border-radius: 6px;
+  border: 1px solid #2a2a2c;
+  background: #1c1c1e;
+  color: #e6e6e6;
+  font: inherit;
+  font-size: 13px;
+  outline: 0;
+}

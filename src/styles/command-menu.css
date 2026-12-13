@@ -311,3 +311,25 @@
   height: 20px;
   padding: 0 4px;
 }
+
+.cm-chip-clear {
+  margin-left: 6px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: #9a9b9d;
+  font-size: 12px;
+  line-height: 1;
+}
+
+.cm-chip-clear:hover {
+  color: #e6e7e9;
+}
+
+.cm-panel.is-picker {
+  width: 520px;
+}
+
+.cm-panel.is-picker .cm-search {
+  gap: 8px;
+}

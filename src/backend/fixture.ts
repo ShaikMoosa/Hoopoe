@@ -196,6 +196,37 @@ export function fixtureBackend() {
           break;
         }
 
+        case "CreateProject": {
+          const name = command.name.trim();
+          if (name && !store.projects.some((p) => p.name === name)) {
+            store.projects.push({
+              name,
+              key: command.key.trim().toUpperCase() || name.slice(0, 3).toUpperCase(),
+              description: command.description,
+              rgb: [124, 108, 255],
+              lead: command.lead,
+              target: command.target,
+              start: command.start,
+              team: command.team,
+              status: "Planned",
+              health: null,
+              priority: "None",
+              members: command.lead ? [command.lead] : [],
+              resources: [],
+              updates: [],
+              archived: false,
+            });
+          }
+          break;
+        }
+
+        case "RenameView": {
+          const next = command.new_name.trim();
+          const view = store.views.find((v) => v.name === command.name);
+          if (view && next && !store.views.some((v) => v.name === next)) view.name = next;
+          break;
+        }
+
         case "MarkNotificationsRead":
           for (const n of store.notifications) n.read = true;
           store.inbox_seen = Math.floor(Date.now() / 86400000);

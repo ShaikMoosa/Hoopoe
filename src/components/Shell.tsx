@@ -202,7 +202,9 @@ function Sidebar() {
             <button
               key={item.id}
               className={`rail-item${on ? " on" : ""}`}
-              onClick={() => go(item.id as Tab["kind"], "all", item.label, null)}
+              onClick={() =>
+                go(item.id as Tab["kind"], item.id === "issues" ? "assigned" : "all", item.label, null)
+              }
             >
               <Icon size={16} color={on ? "#ededed" : "#8a8f98"} />
               <span>{item.label}</span>
@@ -324,10 +326,12 @@ export function Header({
 export function ShellFrame({
   title,
   sidebar,
+  onHelp,
   children,
 }: {
   title: string;
   sidebar: React.ReactNode;
+  onHelp?: () => void;
   children: React.ReactNode;
 }) {
   useEffect(() => {
@@ -350,18 +354,20 @@ export function ShellFrame({
       <div className="status-corner">
         <IconAgent size={13} color="#8a8f98" />
         <span>Agent</span>
-        <IconHelp size={14} color="#8a8f98" />
+        <button className="status-help" title="Keyboard shortcuts" onClick={onHelp}>
+          <IconHelp size={14} color="#8a8f98" />
+        </button>
       </div>
     </div>
   );
 }
 
-export function Shell({ children }: { children: React.ReactNode }) {
+export function Shell({ children, onHelp }: { children: React.ReactNode; onHelp?: () => void }) {
   const snap = useApp((s) => s.snap);
   const tab = activeTab(snap);
   const title = tab ? `${tab.team ?? "Hoopoe"} › ${tab.title}` : "Hoopoe";
   return (
-    <ShellFrame title={title} sidebar={<Sidebar />}>
+    <ShellFrame title={title} sidebar={<Sidebar />} onHelp={onHelp}>
       {children}
     </ShellFrame>
   );
