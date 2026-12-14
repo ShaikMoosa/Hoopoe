@@ -45,6 +45,15 @@ answers.
 - Comments with activity history, and an inbox of every comment in the
   workspace, newest first.
 
+**Documents and templates**
+- Long-form documents with a pinned strip, a table by month and an editor;
+  a document links to issues and opens from the issue's link.
+- Issue templates: `Alt C` starts from one, `Ctrl Alt Shift T` applies one, and
+  the issue menu saves an issue as a template.
+- Workspace and team homes, Reviews (pull requests as ready to merge, draft and
+  merged), Triage, drafts kept when a composer is abandoned, and Members, Teams
+  and Customize sidebar under More.
+
 **Planning**
 - Projects with short keys that prefix issue numbers (`GLY-101`), target dates,
   milestones and progress.
@@ -136,9 +145,11 @@ The NSIS setup and the executable land under `target/release/bundle/`.
 `%LOCALAPPDATA%\Hoopoe Workspace\store.json` holds your issues, and `ui.json`
 beside it holds the open tabs and the display options of each view.
 
-Delete the folder to go back to the starting sample workspace. A picture run
-(`hoopoe.exe --screenshot`) shows the sample workspace and writes nothing, so it
-cannot change your own issues.
+Copy `store.json` and `ui.json` somewhere safe to back the workspace up; copy
+them back to restore it. Delete the folder to go back to the starting sample
+workspace. A picture run (`hoopoe.exe --screenshot`) shows the sample workspace
+and writes nothing, so it cannot change your own issues. Installing a newer
+version over an older one keeps the folder untouched.
 
 ## Keyboard
 
@@ -148,30 +159,37 @@ the full list.
 | Key | Action |
 | --- | --- |
 | `C` | New issue |
+| `Alt C` | New issue from a template |
+| `V` | Open the issue (or the composer) full screen |
 | `Ctrl K` | Command menu |
+| `Ctrl /` | Advanced search |
 | `/` | Search |
 | `?` | Help menu |
-| `Ctrl /` | Keyboard shortcuts |
-| `O` then `I` | Open an issue |
+| `Ctrl Alt /` | Keyboard shortcuts |
+| `O` then `I` / `O` then `F` | Open an issue / open a favourite |
 | `G` then `I` | Go to the inbox |
-| `G` then `M` | Go to issues |
-| `G` then `A` / `G` then `B` | Go to active issues / backlog |
-| `G` then `P` | Go to projects |
+| `G` then `M` / `G` then `A` / `G` then `B` | Issues / active / backlog |
+| `G` then `P` / `G` then `R` | Projects / reviews |
+| `G` then `C` / `G` then `V` / `G` then `W` | Cycles / current / upcoming |
+| `G` then `T` / `G` then `D` | Triage / drafts |
 | `[` / `]` | Toggle the left / right sidebar |
-| `V` | Open the issue in a full-screen view |
 | `Shift V` | Display options |
 | `A` / `I` | Assign the issue / assign it to me |
 | `L` / `S` / `P` | Change labels / status / priority |
 | `Shift E` / `Shift D` | Change estimate / set due date |
 | `Shift C` / `Shift P` / `Shift M` | Add to a cycle / project / milestone |
 | `M` then `B` / `M` then `X` | Mark as blocked / blocking |
+| `M` then `R` / `M` then `M` | Related / duplicate of another issue |
+| `Ctrl Alt L` | Link a URL, pull request or document |
+| `Ctrl Shift O` | File a sub-issue |
+| `Ctrl Alt Shift T` | Apply a template to the issue |
 | `Ctrl .` | Copy the issue ID |
-| `Ctrl Delete` | Delete the issue |
+| `Ctrl Delete` / `#` | Delete / restore the issue |
 | `Esc` | Back, or close the open panel |
 
 ## Development
 
-CI runs six gates on every pull request and on `main`. Run the same ones before
+CI runs seven gates on every pull request and on `main`, and a release workflow builds the installer from a tag. Run the same ones before
 you open a PR:
 
 | Check | Command |
@@ -189,13 +207,16 @@ workspace on disk (`persist.rs` — save, reopen, an old file, a damaged file, a
 picture run that never writes) and every command the window sends
 (`commands.rs`, one check per command through the same JSON the window uses).
 
-### Screenshot parity
+### End-to-end checks
 
 `npm run e2e` loads the app headless in Chromium against the in-memory browser
 workspace and drives six flows — opening an issue, filing one from the composer,
 switching to the board, setting a due date from the calendar, applying a
 template and marking the inbox read — asserting what changed each time. No file
-on disk is written, so the person's store is never touched.
+on disk is written, so the person's store is never touched. `npm run release`
+runs the build, both test suites and these checks.
+
+### Screenshot parity
 
 `npm run parity` renders the app at 1920×1032, screenshots nine screens into
 `parity/shots/`, and compares each with its capture in `../reference` using
@@ -216,6 +237,19 @@ seed/           the sample workspace the app starts on
 tests/          front-end unit tests
 assets/         logo and screenshots
 ```
+
+## What's new in 0.3.0
+
+- Documents: a model, a list with tabs and a pinned strip, a month table and an
+  editor, linked to issues both ways.
+- Issue templates, from `Alt C`, the issue menu and Settings › Templates.
+- Settings: Overview, project statuses as data, Initiatives, Templates and
+  Labels.
+- Workspace and team homes, Reviews, Triage, drafts, Members, Teams and
+  Customize sidebar.
+- A measured design system enforced by tests, `npm run parity` against the
+  reference captures, and `npm run e2e` in CI.
+- A Windows installer built from a tag, with the workspace kept across upgrades.
 
 ## Contributing
 
