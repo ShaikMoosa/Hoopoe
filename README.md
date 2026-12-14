@@ -151,6 +151,42 @@ workspace. A picture run (`hoopoe.exe --screenshot`) shows the sample workspace
 and writes nothing, so it cannot change your own issues. Installing a newer
 version over an older one keeps the folder untouched.
 
+## MCP server
+
+`hoopoe-mcp` lets an AI agent read and change the same workspace the app uses,
+through the Model Context Protocol over stdio. It is a separate binary: the
+app does not need to be running, and there is no network service or account.
+
+Build it with the rest of the workspace:
+
+```sh
+cargo build --release -p hoopoe-mcp
+```
+
+Then point an MCP client at the binary:
+
+```json
+{
+  "mcpServers": {
+    "hoopoe": {
+      "command": "C:\\path\\to\\hoopoe-mcp.exe"
+    }
+  }
+}
+```
+
+It offers read tools (`workspace_info`, `list_teams`, `list_issues`,
+`get_issue`, `list_comments`, `list_projects`, `get_project`, `list_cycles`,
+`list_documents`, `get_document`, `search`) and write tools (`create_issue`,
+`update_issue`, `add_comment`). Writes go through the same commands as the app
+and are saved to `store.json` atomically. Both the app and the server take a
+lock on the workspace folder for the whole read-modify-write, so an edit made
+in either one is kept.
+
+`npm run mcp:smoke` builds the server and drives it end to end over stdio
+against a throwaway workspace: initialize, list tools, create an issue, update
+it, comment, read it back and check the file on disk.
+
 ## Keyboard
 
 Hoopoe is built to be driven from the keyboard. Press `Ctrl /` in the app for
@@ -230,6 +266,7 @@ than a point is named and the command exits non-zero. Chromium comes from
 
 ```
 crates/core/    hoopoe-core — domain model, store, persistence, commands
+crates/mcp/     hoopoe-mcp — the stdio MCP server over the same core
 src/            React + TypeScript UI
 src/backend/    the Tauri bridge, and the browser fixture that stands in for it
 src-tauri/      the Tauri shell: window, commands, bundling

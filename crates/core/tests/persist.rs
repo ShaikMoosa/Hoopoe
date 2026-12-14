@@ -578,3 +578,46 @@ fn an_old_status_name_is_migrated_on_open() {
     );
     assert_eq!(back.store.projects[0].status, "In Progress");
 }
+
+#[test]
+fn a_write_from_another_process_survives_the_next_save() {
+    let dir = scratch_dir("shared-writer");
+    let mut app = Workspace::open(Some(dir.clone()));
+    let number = app.store.issues[0].number;
+    app.apply(command(
+        json!({ "type": "UpdateIssue", "number": number, "patch": { "title": "From the app" } }),
+    ));
+    app.save().unwrap();
+
+    // Another process (the MCP server) edits the same folder under the shared
+    // lock: read, apply, write.
+    {
+        let _lock = model::lock_workspace(&dir).unwrap();
+        let mut other = Workspace::open(Some(dir.clone()));
+        other.apply(command(
+            json!({ "type": "UpdateIssue", "number": number, "patch": { "status": "Done" } }),
+        ));
+        model::save_to(&dir, &other.store).unwrap();
+    }
+
+    // The app takes the lock and reads the store again before saving, so the
+    // other process's change is kept rather than overwritten.
+    {
+        let _lock = model::lock_workspace(&dir).unwrap();
+        assert!(app.reload_store(), "the store on disk was read again");
+        app.apply(command(
+            json!({ "type": "UpdateIssue", "number": number, "patch": { "priority": "High" } }),
+        ));
+        app.save().unwrap();
+    }
+
+    let back = Workspace::open(Some(dir));
+    let i = back.store.issue_index(number).unwrap();
+    assert_eq!(back.store.issues[i].title, "From the app");
+    assert_eq!(
+        back.store.issues[i].status,
+        Status::Done,
+        "the other process's change survived"
+    );
+    assert_eq!(back.store.issues[i].priority, hoopoe::model::Priority::High);
+}
