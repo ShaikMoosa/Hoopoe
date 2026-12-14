@@ -765,3 +765,10 @@
 .ms-delete:hover {
   background: rgba(229, 72, 77, 0.1);
 }
+
+.status-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  flex: none;
+}

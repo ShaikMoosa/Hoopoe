@@ -117,7 +117,7 @@
         "target": 20830,
         "start": 20780,
         "team": "Design",
-        "status": "InProgress",
+        "status": "In Progress",
         "health": "OnTrack",
         "priority": "High",
         "members": [
@@ -922,7 +922,88 @@
     ],
     "next_document": 4,
     "drafts": [],
-    "next_draft": 1
+    "next_draft": 1,
+    "project_statuses": [
+      {
+        "name": "Backlog",
+        "group": "Backlog",
+        "rgb": [
+          138,
+          143,
+          152
+        ]
+      },
+      {
+        "name": "Planned",
+        "group": "Planned",
+        "rgb": [
+          94,
+          106,
+          210
+        ]
+      },
+      {
+        "name": "In Progress",
+        "group": "InProgress",
+        "rgb": [
+          242,
+          201,
+          76
+        ]
+      },
+      {
+        "name": "Completed",
+        "group": "Completed",
+        "rgb": [
+          94,
+          106,
+          210
+        ]
+      },
+      {
+        "name": "Canceled",
+        "group": "Canceled",
+        "rgb": [
+          107,
+          107,
+          107
+        ]
+      }
+    ],
+    "templates": [
+      {
+        "id": 1,
+        "name": "Bug report",
+        "title": "Bug: ",
+        "description": "What happened, what was expected, and how to reproduce it.",
+        "project": null,
+        "team": "Design",
+        "status": "Todo",
+        "priority": "High",
+        "labels": [
+          "Bug"
+        ],
+        "assignee": null
+      },
+      {
+        "id": 2,
+        "name": "Feature request",
+        "title": "Feature: ",
+        "description": "The problem, the proposal, and what done looks like.",
+        "project": null,
+        "team": "Design",
+        "status": "Backlog",
+        "priority": "Medium",
+        "labels": [
+          "Feature"
+        ],
+        "assignee": null
+      }
+    ],
+    "next_template": 3,
+    "initiatives_enabled": false,
+    "initiative_update_schedule": "Weekly on Monday",
+    "setup_done": []
   },
   "ui": {
     "tabs": [

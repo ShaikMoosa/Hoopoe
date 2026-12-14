@@ -4,6 +4,12 @@ import { useApp } from "../store";
 import { ShellFrame } from "./Shell";
 import { IconSearch } from "./Icons";
 import { SettingsLabels } from "./SettingsLabels";
+import {
+  SettingsInitiatives,
+  SettingsOverview,
+  SettingsStatuses,
+  SettingsTemplates,
+} from "./SettingsPages";
 import "../styles/settings.css";
 
 export type SettingsPage = { id: string; label: string; group: string; blurb: string };
@@ -89,10 +95,22 @@ export function SettingsScreen({
     </aside>
   );
 
-  if (current.id === "issue-labels") {
+  const pageBody =
+    current.id === "issue-labels" ? (
+      <SettingsLabels />
+    ) : current.id === "overview" ? (
+      <SettingsOverview />
+    ) : current.id === "project-statuses" ? (
+      <SettingsStatuses />
+    ) : current.id === "initiatives" ? (
+      <SettingsInitiatives onPage={onPage} />
+    ) : current.id === "issue-templates" ? (
+      <SettingsTemplates />
+    ) : null;
+  if (pageBody) {
     return (
       <ShellFrame title={`Settings › ${current.label}`} sidebar={sidebar}>
-        <SettingsLabels />
+        {pageBody}
       </ShellFrame>
     );
   }
@@ -125,57 +143,6 @@ function SettingsBody({ page: current }: { page: SettingsPage }) {
   const { store } = snap;
 
   switch (page) {
-    case "overview": {
-      const setup = [
-        { label: "Labels", done: store.labels.length > 0, count: store.labels.length },
-        { label: "Projects", done: store.projects.length > 0, count: store.projects.length },
-        { label: "Cycles", done: store.cycles.length > 0, count: store.cycles.length },
-        { label: "Saved views", done: store.views.length > 0, count: store.views.length },
-        { label: "Members", done: store.members.length > 1, count: store.members.length },
-      ];
-      const open = store.issues.filter((i) => !i.deleted && i.status !== "Done" && i.status !== "Canceled").length;
-      return (
-        <>
-          <section className="set-card">
-            <h2>{store.workspace}</h2>
-            <p>
-              {store.issues.length} issues, {open} of them open · {store.projects.length} projects ·{" "}
-              {store.teams.length} team{store.teams.length === 1 ? "" : "s"}
-            </p>
-          </section>
-          <section className="set-card">
-            <h2>Complete setup</h2>
-            <ul className="set-setup">
-              {setup.map((s) => (
-                <li key={s.label} className={s.done ? "done" : ""}>
-                  <span className="set-setup-mark">{s.done ? "✓" : "○"}</span>
-                  <span className="set-setup-label">{s.label}</span>
-                  <span className="set-setup-count">{s.count}</span>
-                </li>
-              ))}
-            </ul>
-          </section>
-        </>
-      );
-    }
-    case "project-statuses": {
-      const statuses = ["Backlog", "Planned", "InProgress", "Completed", "Canceled"];
-      return (
-        <section className="set-card">
-          <h2>Project statuses</h2>
-          <ul className="set-rows">
-            {statuses.map((s) => (
-              <li key={s}>
-                <span className="set-row-name">{s}</span>
-                <span className="set-row-count">
-                  {store.projects.filter((p) => p.status === s).length}
-                </span>
-              </li>
-            ))}
-          </ul>
-        </section>
-      );
-    }
     case "project-updates": {
       const updates = store.projects.flatMap((p) =>
         p.updates.map((u) => ({ project: p.name, ...u })),

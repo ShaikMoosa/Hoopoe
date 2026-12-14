@@ -8,9 +8,12 @@
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview --port 4173 --strictPort",
     "tauri": "tauri",
-    "test": "cargo test --manifest-path src-tauri/Cargo.toml",
+    "test": "node --test \"tests/*.test.mjs\" && npm run test:core",
     "test:unit": "node --test \"tests/*.test.mjs\"",
-    "parity": "node scripts/parity.mjs"
+    "parity": "node scripts/parity.mjs",
+    "test:core": "cargo test --manifest-path src-tauri/Cargo.toml",
+    "e2e": "node scripts/e2e.mjs",
+    "release": "npm run build && npm test && npm run e2e"
   },
   "dependencies": {
     "@fontsource-variable/inter": "^5.3.2",
@@ -24,6 +27,7 @@
     "@types/react": "^19.0.1",
     "@types/react-dom": "^19.0.1",
     "@vitejs/plugin-react": "^6.3.1",
+    "esbuild": "^0.28.2",
     "playwright": "^1.66.0",
     "typescript": "^7.0.2",
     "vite": "^8.4.2"

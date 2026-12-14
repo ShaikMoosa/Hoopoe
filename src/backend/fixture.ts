@@ -37,6 +37,36 @@ function normalise(state: Snapshot): void {
   store.next_document ??= 1;
   store.drafts ??= [];
   store.next_draft ??= 1;
+  store.templates ??= [];
+  store.next_template = Math.max(
+    store.next_template ?? 1,
+    ...store.templates.map((t) => t.id + 1),
+    1,
+  );
+  store.initiatives_enabled ??= false;
+  store.initiative_update_schedule ??= "Weekly on Monday";
+  store.setup_done ??= [];
+  if (!store.project_statuses || store.project_statuses.length === 0) {
+    store.project_statuses = [
+      { name: "Backlog", group: "Backlog", rgb: [138, 143, 152] },
+      { name: "Planned", group: "Planned", rgb: [94, 106, 210] },
+      { name: "In Progress", group: "InProgress", rgb: [242, 201, 76] },
+      { name: "Completed", group: "Completed", rgb: [94, 106, 210] },
+      { name: "Canceled", group: "Canceled", rgb: [107, 107, 107] },
+    ];
+  }
+  const legacyStatus: Record<string, string> = {
+    InProgress: "In Progress",
+    Planned: "Planned",
+    Backlog: "Backlog",
+    Completed: "Completed",
+    Canceled: "Canceled",
+  };
+  for (const p of store.projects) {
+    if (!store.project_statuses.some((s) => s.name === p.status)) {
+      p.status = legacyStatus[p.status] ?? "Backlog";
+    }
+  }
   for (const i of store.issues) i.triage ??= false;
   for (const n of store.notifications) n.to ??= "";
   for (const m of store.members) m.handle ??= "";
@@ -970,6 +1000,117 @@ export function fixtureBackend() {
 
         case "DeleteDraft": {
           store.drafts = store.drafts.filter((d) => d.id !== command.id);
+          break;
+        }
+
+        case "SaveTemplate": {
+          const name = command.name.trim();
+          const taken = store.templates.some((t) => t.name === name && t.id !== command.id);
+          if (name && !taken) {
+            const existing = command.id != null
+              ? store.templates.find((t) => t.id === command.id)
+              : undefined;
+            if (existing) {
+              // An update only changes the fields it names.
+              existing.name = name;
+              if (command.title !== undefined) existing.title = command.title ?? "";
+              if (command.description !== undefined) {
+                existing.description = command.description ?? "";
+              }
+              if (command.project !== undefined) existing.project = command.project ?? null;
+              if (command.team !== undefined) existing.team = command.team ?? null;
+              if (command.status !== undefined) existing.status = command.status ?? null;
+              if (command.priority !== undefined) existing.priority = command.priority ?? null;
+              if (command.labels !== undefined) existing.labels = command.labels;
+              if (command.assignee !== undefined) existing.assignee = command.assignee ?? null;
+            } else {
+              const id = store.next_template || 1;
+              store.next_template = id + 1;
+              store.templates.push({
+                id,
+                name,
+                title: command.title ?? "",
+                description: command.description ?? "",
+                project: command.project ?? null,
+                team: command.team ?? null,
+                status: command.status ?? null,
+                priority: command.priority ?? null,
+                labels: command.labels ?? [],
+                assignee: command.assignee ?? null,
+              });
+            }
+          }
+          break;
+        }
+
+        case "DeleteTemplate": {
+          store.templates = store.templates.filter((t) => t.id !== command.id);
+          break;
+        }
+
+        case "AddProjectStatus": {
+          const name = command.name.trim();
+          if (name && !store.project_statuses.some((s) => s.name === name)) {
+            const fallback: Record<string, [number, number, number]> = {
+              Backlog: [138, 143, 152],
+              Planned: [94, 106, 210],
+              InProgress: [242, 201, 76],
+              Completed: [94, 106, 210],
+              Canceled: [107, 107, 107],
+            };
+            store.project_statuses.push({
+              name,
+              group: command.group,
+              rgb: command.rgb ?? fallback[command.group] ?? [138, 143, 152],
+            });
+          }
+          break;
+        }
+
+        case "UpdateProjectStatus": {
+          const status = store.project_statuses.find((s) => s.name === command.name);
+          if (!status) break;
+          if (command.patch.rgb) status.rgb = command.patch.rgb;
+          if (command.patch.name != null) {
+            const next = command.patch.name.trim();
+            const taken = store.project_statuses.some((s) => s.name === next && s !== status);
+            if (next && !taken) {
+              const old = status.name;
+              status.name = next;
+              for (const p of store.projects) if (p.status === old) p.status = next;
+            }
+          }
+          break;
+        }
+
+        case "DeleteProjectStatus": {
+          const at = store.project_statuses.findIndex((s) => s.name === command.name);
+          if (at < 0) break;
+          const group = store.project_statuses[at].group;
+          const fallback = store.project_statuses.find(
+            (s) => s.group === group && s.name !== command.name,
+          );
+          if (!fallback) break;
+          store.project_statuses.splice(at, 1);
+          for (const p of store.projects) {
+            if (p.status === command.name) p.status = fallback.name;
+          }
+          break;
+        }
+
+        case "UpdateFeatures": {
+          if (command.initiatives_enabled !== undefined) {
+            store.initiatives_enabled = command.initiatives_enabled;
+          }
+          if (command.initiative_update_schedule != null && command.initiative_update_schedule.trim()) {
+            store.initiative_update_schedule = command.initiative_update_schedule.trim();
+          }
+          break;
+        }
+
+        case "SetSetupDone": {
+          store.setup_done = store.setup_done.filter((s) => s !== command.id);
+          if (command.done) store.setup_done.push(command.id);
           break;
         }
 

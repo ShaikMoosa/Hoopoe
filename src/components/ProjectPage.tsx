@@ -3,7 +3,7 @@ import { PALETTE } from "../palette";
 import { useApp, displayFor } from "../store";
 import { childProgress, PRIORITY_LABEL } from "../selectors";
 import "../styles/project.css";
-import type { Issue, Priority, Project, ProjectStatus, Status } from "../backend/types";
+import type { Issue, Priority, Project, ProjectStatus, Status, Store } from "../backend/types";
 import {
   Avatar,
   IconArrowRight,
@@ -101,13 +101,11 @@ function PropRow({ label, children }: { label: string; children: React.ReactNode
   );
 }
 
-const PROJECT_STATUSES: ProjectStatus[] = [
-  "Backlog",
-  "Planned",
-  "InProgress",
-  "Completed",
-  "Canceled",
-];
+/** A project's status name belongs to one of the five groups, which is what
+ *  carries the icon. */
+function statusGroup(store: Store, name: string): ProjectStatus {
+  return store.project_statuses.find((s) => s.name === name)?.group ?? "Backlog";
+}
 
 const PRIORITIES: Priority[] = ["None", "Urgent", "High", "Medium", "Low"];
 
@@ -143,17 +141,18 @@ export function ProjectRail({
       {menu === field ? (
         <div className="prail-menu">
           {field === "status"
-            ? PROJECT_STATUSES.map((st) => (
+            ? store.project_statuses.map((st) => (
                 <button
-                  key={st}
-                  className={st === project.status ? "prail-option on" : "prail-option"}
+                  key={st.name}
+                  className={st.name === project.status ? "prail-option on" : "prail-option"}
                   onClick={() => {
-                    patch({ status: st });
+                    patch({ status: st.name });
                     setMenu(null);
                   }}
                 >
-                  <StatusIcon status={PROJECT_STATUS_ICON[st]} size={14} />
-                  {st}
+                  <i className="status-dot" style={{ background: `rgb(${st.rgb.join(",")})` }} />
+                  <StatusIcon status={PROJECT_STATUS_ICON[st.group]} size={14} />
+                  {st.name}
                 </button>
               ))
             : null}
@@ -295,7 +294,7 @@ export function ProjectRail({
           "status",
           "Status",
           <>
-            <StatusIcon status={PROJECT_STATUS_ICON[project.status]} size={14} />
+            <StatusIcon status={PROJECT_STATUS_ICON[statusGroup(store, project.status)]} size={14} />
             {project.status}
           </>,
         )}
@@ -617,7 +616,7 @@ function Overview({ project }: { project: Project }) {
       <p className="project-summary">{project.description}</p>
       <div className="project-chips">
         <span className="chip">
-          <StatusIcon status={PROJECT_STATUS_ICON[project.status]} size={13} />
+          <StatusIcon status={PROJECT_STATUS_ICON[statusGroup(snap.store, project.status)]} size={13} />
           {project.status}
         </span>
         <span className="chip">

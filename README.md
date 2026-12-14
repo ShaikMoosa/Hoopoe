@@ -180,7 +180,8 @@ you open a PR:
 | Lint the core | `cargo clippy -p hoopoe-core --all-targets -- -D warnings` |
 | Rust tests | `cargo test --locked -p hoopoe-core` |
 | Front-end types | `npx tsc --noEmit` |
-| Front-end tests | `node --test "tests/*.test.mjs"` |
+| Front-end tests | `npm test` |
+| End-to-end checks | `npm run e2e` |
 | Bundle the UI | `npm run build` |
 
 The Rust tests cover the domain rules (`crates/core/tests/store.rs`), the
@@ -189,6 +190,12 @@ picture run that never writes) and every command the window sends
 (`commands.rs`, one check per command through the same JSON the window uses).
 
 ### Screenshot parity
+
+`npm run e2e` loads the app headless in Chromium against the in-memory browser
+workspace and drives six flows — opening an issue, filing one from the composer,
+switching to the board, setting a due date from the calendar, applying a
+template and marking the inbox read — asserting what changed each time. No file
+on disk is written, so the person's store is never touched.
 
 `npm run parity` renders the app at 1920×1032, screenshots nine screens into
 `parity/shots/`, and compares each with its capture in `../reference` using

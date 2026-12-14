@@ -157,7 +157,7 @@ fn a_file_that_predates_the_new_fields_loads_with_defaults() {
         store.members[0].handle, "",
         "a member without a handle gets an empty one"
     );
-    assert_eq!(store.projects[0].status, model::ProjectStatus::Backlog);
+    assert_eq!(store.projects[0].status, "Backlog");
     assert_eq!(store.projects[0].health, None);
     assert!(!store.projects[0].archived);
     assert_eq!(store.issues[0].team, "");
@@ -532,4 +532,49 @@ fn documents_drafts_and_triage_survive_a_restart() {
     assert_eq!(back.store.drafts.len(), 1);
     let t = back.store.issue_index(triaged).expect("the triaged issue");
     assert!(back.store.issues[t].triage);
+}
+
+#[test]
+fn templates_statuses_and_feature_switches_survive_a_restart() {
+    let dir = scratch_dir("settings");
+    let mut w = Workspace::open(Some(dir.clone()));
+    w.apply(command(json!({
+        "type": "SaveTemplate", "name": "Release checklist", "description": "Steps"
+    })));
+    w.apply(command(json!({
+        "type": "AddProjectStatus", "group": "Planned", "name": "Shaping"
+    })));
+    w.apply(command(json!({
+        "type": "UpdateFeatures", "initiatives_enabled": true, "initiative_update_schedule": "Daily"
+    })));
+    w.save().unwrap();
+
+    let back = Workspace::open(Some(dir));
+    assert!(back
+        .store
+        .templates
+        .iter()
+        .any(|t| t.name == "Release checklist"));
+    assert!(back.store.project_status("Shaping").is_some());
+    assert!(back.store.initiatives_enabled);
+    assert_eq!(back.store.initiative_update_schedule, "Daily");
+}
+
+#[test]
+fn an_old_status_name_is_migrated_on_open() {
+    let dir = scratch_dir("legacy-status");
+    let mut w = Workspace::open(Some(dir.clone()));
+    // An older file: no status list, and the group enum's name on a project.
+    w.store.project_statuses.clear();
+    w.store.projects[0].status = "InProgress".into();
+    let text = serde_json::to_string(&w.store).unwrap();
+    std::fs::write(dir.join("store.json"), text).unwrap();
+
+    let back = Workspace::open(Some(dir));
+    assert_eq!(
+        back.store.project_statuses.len(),
+        5,
+        "defaults are filled in"
+    );
+    assert_eq!(back.store.projects[0].status, "In Progress");
 }

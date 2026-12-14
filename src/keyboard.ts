@@ -146,7 +146,9 @@ export const IMPLEMENTED = new Set([
   "open-view",
   // Issues
   "new-issue",
+  "new-issue-template",
   "new-issue-fullscreen",
+  "apply-template",
   "assign-issue",
   "assign-me",
   "change-labels",

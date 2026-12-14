@@ -259,6 +259,15 @@ impl IssuePatch {
     }
 }
 
+/// What can change about a project status.
+#[derive(Deserialize, Default, Debug)]
+pub struct ProjectStatusPatch {
+    #[serde(default)]
+    pub name: Option<String>,
+    #[serde(default)]
+    pub rgb: Option<(u8, u8, u8)>,
+}
+
 /// What can change about a document.
 #[derive(Deserialize, Default, Debug)]
 pub struct DocumentPatch {
@@ -318,7 +327,7 @@ pub struct ProjectPatch {
     #[serde(default, deserialize_with = "some_or_null")]
     pub start: Option<Option<i64>>,
     #[serde(default)]
-    pub status: Option<model::ProjectStatus>,
+    pub status: Option<String>,
     #[serde(default, deserialize_with = "some_or_null")]
     pub health: Option<Option<model::ProjectHealth>>,
     #[serde(default)]
@@ -595,6 +604,53 @@ pub enum Command {
     },
     DeleteDraft {
         id: u32,
+    },
+    SaveTemplate {
+        #[serde(default)]
+        id: Option<u32>,
+        name: String,
+        #[serde(default)]
+        title: Option<String>,
+        #[serde(default)]
+        description: Option<String>,
+        #[serde(default, deserialize_with = "some_or_null")]
+        project: Option<Option<String>>,
+        #[serde(default, deserialize_with = "some_or_null")]
+        team: Option<Option<String>>,
+        #[serde(default, deserialize_with = "some_or_null")]
+        status: Option<Option<Status>>,
+        #[serde(default, deserialize_with = "some_or_null")]
+        priority: Option<Option<Priority>>,
+        #[serde(default)]
+        labels: Option<Vec<String>>,
+        #[serde(default, deserialize_with = "some_or_null")]
+        assignee: Option<Option<String>>,
+    },
+    DeleteTemplate {
+        id: u32,
+    },
+    AddProjectStatus {
+        group: model::ProjectStatus,
+        name: String,
+        #[serde(default)]
+        rgb: Option<(u8, u8, u8)>,
+    },
+    UpdateProjectStatus {
+        name: String,
+        patch: ProjectStatusPatch,
+    },
+    DeleteProjectStatus {
+        name: String,
+    },
+    UpdateFeatures {
+        #[serde(default)]
+        initiatives_enabled: Option<bool>,
+        #[serde(default)]
+        initiative_update_schedule: Option<String>,
+    },
+    SetSetupDone {
+        id: String,
+        done: bool,
     },
     CreateView {
         name: String,
@@ -1253,7 +1309,12 @@ pub fn apply(store: &mut Store, ui: &mut UiState, command: Command) {
                 store.favourites.push(number);
             }
         }
-        Command::UpdateProject { name, patch } => {
+        Command::UpdateProject { name, mut patch } => {
+            if let Some(v) = &patch.status {
+                if !store.project_statuses.iter().any(|s| &s.name == v) {
+                    patch.status = None;
+                }
+            }
             let rename = patch.name.clone();
             if let Some(p) = store.projects.iter_mut().find(|p| p.name == name) {
                 patch.apply(p);
@@ -1539,6 +1600,158 @@ pub fn apply(store: &mut Store, ui: &mut UiState, command: Command) {
         Command::DeleteDraft { id } => {
             store.drafts.retain(|d| d.id != id);
         }
+        Command::SaveTemplate {
+            id,
+            name,
+            title,
+            description,
+            project,
+            team,
+            status,
+            priority,
+            labels,
+            assignee,
+        } => {
+            let name = name.trim().to_string();
+            let taken = store
+                .templates
+                .iter()
+                .any(|t| t.name == name && Some(t.id) != id);
+            if !name.is_empty() && !taken {
+                let next = store.next_template.max(1);
+                let target = id.filter(|i| store.templates.iter().any(|t| t.id == *i));
+                match target {
+                    Some(id) => {
+                        if let Some(t) = store.templates.iter_mut().find(|t| t.id == id) {
+                            t.name = name;
+                            if let Some(v) = title {
+                                t.title = v;
+                            }
+                            if let Some(v) = description {
+                                t.description = v;
+                            }
+                            if let Some(v) = project {
+                                t.project = v;
+                            }
+                            if let Some(v) = team {
+                                t.team = v;
+                            }
+                            if let Some(v) = status {
+                                t.status = v;
+                            }
+                            if let Some(v) = priority {
+                                t.priority = v;
+                            }
+                            if let Some(v) = labels {
+                                t.labels = v;
+                            }
+                            if let Some(v) = assignee {
+                                t.assignee = v;
+                            }
+                        }
+                    }
+                    None => {
+                        store.templates.push(model::Template {
+                            id: next,
+                            name,
+                            title: title.unwrap_or_default(),
+                            description: description.unwrap_or_default(),
+                            project: project.unwrap_or_default(),
+                            team: team.unwrap_or_default(),
+                            status: status.unwrap_or_default(),
+                            priority: priority.unwrap_or_default(),
+                            labels: labels.unwrap_or_default(),
+                            assignee: assignee.unwrap_or_default(),
+                        });
+                        store.next_template = next + 1;
+                    }
+                }
+            }
+        }
+        Command::DeleteTemplate { id } => {
+            store.templates.retain(|t| t.id != id);
+        }
+        Command::AddProjectStatus { group, name, rgb } => {
+            let name = name.trim().to_string();
+            if !name.is_empty() && !store.project_statuses.iter().any(|s| s.name == name) {
+                let fallback = Store::default_statuses()
+                    .into_iter()
+                    .find(|s| s.group == group)
+                    .map(|s| s.rgb)
+                    .unwrap_or((138, 143, 152));
+                store.project_statuses.push(model::ProjectStatusDef {
+                    name,
+                    group,
+                    rgb: rgb.unwrap_or(fallback),
+                });
+            }
+        }
+        Command::UpdateProjectStatus { name, patch } => {
+            let Some(at) = store.project_statuses.iter().position(|s| s.name == name) else {
+                return;
+            };
+            if let Some(rgb) = patch.rgb {
+                store.project_statuses[at].rgb = rgb;
+            }
+            if let Some(next) = patch.name {
+                let next = next.trim().to_string();
+                let taken = store
+                    .project_statuses
+                    .iter()
+                    .any(|s| s.name == next && s.name != name);
+                if !next.is_empty() && !taken {
+                    store.project_statuses[at].name = next.clone();
+                    // Projects follow the name.
+                    for p in &mut store.projects {
+                        if p.status == name {
+                            p.status = next.clone();
+                        }
+                    }
+                }
+            }
+        }
+        Command::DeleteProjectStatus { name } => {
+            let Some(at) = store.project_statuses.iter().position(|s| s.name == name) else {
+                return;
+            };
+            let group = store.project_statuses[at].group;
+            let remaining: Vec<String> = store
+                .project_statuses
+                .iter()
+                .filter(|s| s.group == group && s.name != name)
+                .map(|s| s.name.clone())
+                .collect();
+            // A group keeps at least one status.
+            let Some(fallback) = remaining.first().cloned() else {
+                return;
+            };
+            store.project_statuses.remove(at);
+            for p in &mut store.projects {
+                if p.status == name {
+                    p.status = fallback.clone();
+                }
+            }
+        }
+        Command::UpdateFeatures {
+            initiatives_enabled,
+            initiative_update_schedule,
+        } => {
+            if let Some(v) = initiatives_enabled {
+                store.initiatives_enabled = v;
+            }
+            if let Some(v) = initiative_update_schedule {
+                let v = v.trim();
+                if !v.is_empty() {
+                    store.initiative_update_schedule = v.to_string();
+                }
+            }
+        }
+        Command::SetSetupDone { id, done } => {
+            store.setup_done.retain(|s| s != &id);
+            if done {
+                store.setup_done.push(id);
+            }
+        }
         Command::CreateView { name, mut view } => {
             view.name = name;
             store.add_view(view);
@@ -1759,6 +1972,13 @@ fn normalise(store: &mut Store) {
     }
     let highest = store.issues.iter().map(|i| i.number).max().unwrap_or(0);
     store.next_number = store.next_number.max(highest + 1);
+    let highest_doc = store.documents.iter().map(|d| d.id).max().unwrap_or(0);
+    store.next_document = store.next_document.max(highest_doc + 1);
+    let highest_draft = store.drafts.iter().map(|d| d.id).max().unwrap_or(0);
+    store.next_draft = store.next_draft.max(highest_draft + 1);
+    let highest_template = store.templates.iter().map(|t| t.id).max().unwrap_or(0);
+    store.next_template = store.next_template.max(highest_template + 1);
+    store.migrate();
 }
 
 /// The window state the sample workspace ships with, so a first run opens

@@ -120,6 +120,7 @@ export function App() {
       /** The draft this composer finishes, deleted once the issue exists. */
       draftId?: number;
       team?: string;
+      pickTemplate?: boolean;
     } | null,
   });
   const [quickCreate, setQuickCreate] = useState<"label" | "project" | null>(null);
@@ -136,6 +137,7 @@ export function App() {
     nonce: number;
   } | null>(null);
   const [linkRequest, setLinkRequest] = useState<{ nonce: number } | null>(null);
+  const [templateRequest, setTemplateRequest] = useState<{ nonce: number } | null>(null);
   /** An issue drawn over the whole window, from `V`. */
   const [fullscreenIssue, setFullscreenIssue] = useState<number | null>(null);
   const requestSeq = useRef(0);
@@ -400,6 +402,15 @@ export function App() {
         return setHelpOpen(true);
       case "new-issue":
         return setComposer({ open: true, fullscreen: false, preset: null });
+      case "new-issue-template":
+        return setComposer({
+          open: true,
+          fullscreen: false,
+          preset: { pickTemplate: true },
+        });
+      case "apply-template":
+        if (!issue) return;
+        return setTemplateRequest({ nonce: nextRequest() });
       case "new-issue-fullscreen":
         // On an issue, V fills the window with it; anywhere else it is the
         // composer, drawn full screen.
@@ -734,6 +745,7 @@ export function App() {
               subscribersRequest={subscribersRequest}
               relationRequest={relationRequest}
               linkRequest={linkRequest}
+              templateRequest={templateRequest}
             />
           </div>
         </div>
@@ -765,6 +777,7 @@ export function App() {
           subscribersRequest={subscribersRequest}
           relationRequest={relationRequest}
           linkRequest={linkRequest}
+          templateRequest={templateRequest}
         />
       </>
     ) : null;
