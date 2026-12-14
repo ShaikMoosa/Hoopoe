@@ -191,6 +191,8 @@ pub struct IssuePatch {
     pub milestone: Option<Option<String>>,
     #[serde(default)]
     pub team: Option<String>,
+    #[serde(default)]
+    pub triage: Option<bool>,
 }
 
 impl IssuePatch {
@@ -250,8 +252,24 @@ impl IssuePatch {
         if let Some(v) = &self.team {
             issue.team = v.clone();
         }
+        if let Some(v) = self.triage {
+            issue.triage = v;
+        }
         issue.updated = model::today_days();
     }
+}
+
+/// What can change about a document.
+#[derive(Deserialize, Default, Debug)]
+pub struct DocumentPatch {
+    #[serde(default)]
+    pub title: Option<String>,
+    #[serde(default)]
+    pub body: Option<String>,
+    #[serde(default)]
+    pub pinned: Option<bool>,
+    #[serde(default, deserialize_with = "some_or_null")]
+    pub team: Option<Option<String>>,
 }
 
 /// What can change about a label. A rename moves the label on every issue.
@@ -400,6 +418,8 @@ pub enum Command {
         parent: Option<u32>,
         #[serde(default)]
         assignee: Option<String>,
+        #[serde(default)]
+        triage: bool,
     },
     DeleteIssue {
         number: u32,
@@ -521,6 +541,60 @@ pub enum Command {
     },
     DeleteLabel {
         name: String,
+    },
+    UpdateWorkspace {
+        name: String,
+        #[serde(default)]
+        description: String,
+    },
+    AddMember {
+        name: String,
+        #[serde(default)]
+        handle: String,
+    },
+    RemoveMember {
+        name: String,
+    },
+    DeleteTeam {
+        name: String,
+    },
+    CreateDocument {
+        title: String,
+        #[serde(default)]
+        body: String,
+        #[serde(default)]
+        team: Option<String>,
+    },
+    UpdateDocument {
+        id: u32,
+        patch: DocumentPatch,
+    },
+    DeleteDocument {
+        id: u32,
+    },
+    LinkDocument {
+        document: u32,
+        number: u32,
+    },
+    UnlinkDocument {
+        document: u32,
+        number: u32,
+    },
+    SaveDraft {
+        title: String,
+        #[serde(default)]
+        description: String,
+        #[serde(default)]
+        project: String,
+        #[serde(default)]
+        team: String,
+        #[serde(default)]
+        labels: Vec<String>,
+        #[serde(default)]
+        parent: Option<u32>,
+    },
+    DeleteDraft {
+        id: u32,
     },
     CreateView {
         name: String,
@@ -874,6 +948,7 @@ pub fn apply(store: &mut Store, ui: &mut UiState, command: Command) {
             labels,
             parent,
             assignee,
+            triage,
         } => {
             let number = store.take_number();
             // A sub-issue needs a parent that is there.
@@ -899,6 +974,7 @@ pub fn apply(store: &mut Store, ui: &mut UiState, command: Command) {
                     milestone: None,
                     status_since: today,
                     team,
+                    triage,
                     creator: me.clone(),
                     links: Vec::new(),
                     subscribers: vec![me.clone()],
@@ -1274,6 +1350,194 @@ pub fn apply(store: &mut Store, ui: &mut UiState, command: Command) {
         }
         Command::DeleteLabel { name } => {
             store.remove_label(&name);
+        }
+        Command::UpdateWorkspace { name, description } => {
+            let name = name.trim();
+            if !name.is_empty() {
+                store.workspace = name.to_string();
+            }
+            store.workspace_description = description;
+        }
+        Command::AddMember { name, handle } => {
+            let name = name.trim().to_string();
+            if !name.is_empty() && !store.members.iter().any(|m| m.name == name) {
+                let initials: String = name
+                    .split_whitespace()
+                    .filter_map(|w| w.chars().next())
+                    .take(2)
+                    .collect::<String>()
+                    .to_uppercase();
+                const RGB: [(u8, u8, u8); 6] = [
+                    (94, 106, 210),
+                    (226, 62, 130),
+                    (76, 183, 130),
+                    (242, 201, 76),
+                    (163, 113, 247),
+                    (2, 184, 204),
+                ];
+                let rgb = RGB[store.members.len() % RGB.len()];
+                let handle = if handle.trim().is_empty() {
+                    name.split_whitespace()
+                        .next()
+                        .unwrap_or("member")
+                        .to_lowercase()
+                } else {
+                    handle.trim().to_string()
+                };
+                store.members.push(model::Member {
+                    name,
+                    initials,
+                    rgb,
+                    handle,
+                });
+            }
+        }
+        Command::RemoveMember { name } => {
+            // The person using the app cannot remove themselves.
+            if name != me && store.members.iter().any(|m| m.name == name) {
+                store.members.retain(|m| m.name != name);
+                for i in &mut store.issues {
+                    if i.assignee.as_deref() == Some(name.as_str()) {
+                        i.assignee = None;
+                    }
+                    i.subscribers.retain(|s| s != &name);
+                }
+                for p in &mut store.projects {
+                    p.members.retain(|m| m != &name);
+                    if p.lead.as_deref() == Some(name.as_str()) {
+                        p.lead = None;
+                    }
+                }
+            }
+        }
+        Command::DeleteTeam { name } => {
+            if store.teams.len() > 1 && store.teams.iter().any(|t| t.name == name) {
+                let fallback = store
+                    .teams
+                    .iter()
+                    .find(|t| t.name != name)
+                    .map(|t| t.name.clone())
+                    .unwrap_or_default();
+                store.teams.retain(|t| t.name != name);
+                for i in &mut store.issues {
+                    if i.team == name {
+                        i.team = fallback.clone();
+                    }
+                }
+                for p in &mut store.projects {
+                    if p.team == name {
+                        p.team = fallback.clone();
+                    }
+                }
+                for d in &mut store.documents {
+                    if d.team.as_deref() == Some(name.as_str()) {
+                        d.team = Some(fallback.clone());
+                    }
+                }
+            }
+        }
+        Command::CreateDocument { title, body, team } => {
+            let title = title.trim();
+            if !title.is_empty() {
+                let team = team.filter(|t| store.teams.iter().any(|x| &x.name == t));
+                let id = store.add_document(title, &body, &me, today);
+                if let Some(d) = store.documents.iter_mut().find(|d| d.id == id) {
+                    d.team = team;
+                }
+            }
+        }
+        Command::UpdateDocument { id, patch } => {
+            let teams: Vec<String> = store.teams.iter().map(|t| t.name.clone()).collect();
+            if let Some(d) = store.documents.iter_mut().find(|d| d.id == id) {
+                if let Some(t) = patch.title {
+                    let t = t.trim();
+                    if !t.is_empty() && t != d.title {
+                        let old = d.title.clone();
+                        d.title = t.to_string();
+                        let url = format!("hoopoe://document/{id}");
+                        for i in &mut store.issues {
+                            for l in &mut i.links {
+                                if l.url == url && l.label == old {
+                                    l.label = d.title.clone();
+                                }
+                            }
+                        }
+                    }
+                }
+                if let Some(b) = patch.body {
+                    d.body = b;
+                }
+                if let Some(p) = patch.pinned {
+                    d.pinned = p;
+                }
+                if let Some(t) = patch.team {
+                    d.team = t.filter(|n| teams.contains(n));
+                }
+                d.updated = today;
+            }
+        }
+        Command::DeleteDocument { id } => {
+            store.documents.retain(|d| d.id != id);
+            let url = format!("hoopoe://document/{id}");
+            for i in &mut store.issues {
+                i.links.retain(|l| l.url != url);
+            }
+        }
+        Command::LinkDocument { document, number } => {
+            let Some(at) = store.documents.iter().position(|d| d.id == document) else {
+                return;
+            };
+            let Some(i) = store.issue_index(number) else {
+                return;
+            };
+            if !store.documents[at].issues.contains(&number) {
+                store.documents[at].issues.push(number);
+            }
+            let url = format!("hoopoe://document/{document}");
+            if !store.issues[i].links.iter().any(|l| l.url == url) {
+                store.issues[i].links.push(model::IssueLink {
+                    kind: model::LinkKind::Document,
+                    label: store.documents[at].title.clone(),
+                    url,
+                    state: None,
+                });
+            }
+            store.documents[at].updated = today;
+        }
+        Command::UnlinkDocument { document, number } => {
+            let url = format!("hoopoe://document/{document}");
+            if let Some(d) = store.documents.iter_mut().find(|d| d.id == document) {
+                d.issues.retain(|n| *n != number);
+            }
+            if let Some(i) = store.issue_index(number) {
+                store.issues[i].links.retain(|l| l.url != url);
+            }
+        }
+        Command::SaveDraft {
+            title,
+            description,
+            project,
+            team,
+            labels,
+            parent,
+        } => {
+            let title = title.trim().to_string();
+            if !title.is_empty() || !description.trim().is_empty() {
+                let parent = parent.filter(|p| store.issue_index(*p).is_some());
+                store.add_draft(model::Draft {
+                    id: 0,
+                    title,
+                    description,
+                    project,
+                    team,
+                    labels,
+                    parent,
+                    day: today,
+                });
+            }
+        }
+        Command::DeleteDraft { id } => {
+            store.drafts.retain(|d| d.id != id);
         }
         Command::CreateView { name, mut view } => {
             view.name = name;

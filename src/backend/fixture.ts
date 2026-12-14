@@ -32,6 +32,12 @@ function normalise(state: Snapshot): void {
   store.inbox_seen ??= 0;
   store.views ??= [];
   store.last_deleted ??= null;
+  store.workspace_description ??= "";
+  store.documents ??= [];
+  store.next_document ??= 1;
+  store.drafts ??= [];
+  store.next_draft ??= 1;
+  for (const i of store.issues) i.triage ??= false;
   for (const n of store.notifications) n.to ??= "";
   for (const m of store.members) m.handle ??= "";
   for (const l of store.labels) {
@@ -287,6 +293,7 @@ function applyPatchTo(
   if (patch.cycle !== undefined) issue.cycle = patch.cycle;
   if (patch.milestone !== undefined) issue.milestone = patch.milestone;
   if (patch.team != null) issue.team = patch.team;
+  if (patch.triage !== undefined) issue.triage = patch.triage;
   issue.updated = day;
   recordEvents(store, number, before, day, actor);
   if (issue.status !== before.status) {
@@ -438,6 +445,7 @@ export function fixtureBackend() {
             cycle: null,
             milestone: null,
             team: command.team,
+            triage: command.triage ?? false,
             creator: store.me,
             links: [],
             subscribers: [store.me],
@@ -796,6 +804,172 @@ export function fixtureBackend() {
           store.labels = store.labels.filter((l) => l.name !== command.name);
           for (const i of store.issues) i.labels = i.labels.filter((n) => n !== command.name);
           for (const v of store.views) if (v.filter_label === command.name) v.filter_label = null;
+          break;
+        }
+
+        case "UpdateWorkspace": {
+          const name = command.name.trim();
+          if (name) store.workspace = name;
+          store.workspace_description = command.description ?? "";
+          break;
+        }
+
+        case "AddMember": {
+          const name = command.name.trim();
+          if (name && !store.members.some((m) => m.name === name)) {
+            const initials = name
+              .split(/\s+/)
+              .filter(Boolean)
+              .map((w) => w[0])
+              .slice(0, 2)
+              .join("")
+              .toUpperCase();
+            const RGB: [number, number, number][] = [
+              [94, 106, 210],
+              [226, 62, 130],
+              [76, 183, 130],
+              [242, 201, 76],
+              [163, 113, 247],
+              [2, 184, 204],
+            ];
+            const handle =
+              command.handle?.trim() ||
+              (name.split(/\s+/)[0] ?? "member").toLowerCase();
+            store.members.push({ name, initials, rgb: RGB[store.members.length % RGB.length], handle });
+          }
+          break;
+        }
+
+        case "RemoveMember": {
+          if (command.name !== store.me && store.members.some((m) => m.name === command.name)) {
+            store.members = store.members.filter((m) => m.name !== command.name);
+            for (const i of store.issues) {
+              if (i.assignee === command.name) i.assignee = null;
+              i.subscribers = i.subscribers.filter((s) => s !== command.name);
+            }
+            for (const p of store.projects) {
+              p.members = p.members.filter((m) => m !== command.name);
+              if (p.lead === command.name) p.lead = null;
+            }
+          }
+          break;
+        }
+
+        case "DeleteTeam": {
+          if (store.teams.length > 1 && store.teams.some((t) => t.name === command.name)) {
+            const fallback = store.teams.find((t) => t.name !== command.name)?.name ?? "";
+            store.teams = store.teams.filter((t) => t.name !== command.name);
+            for (const i of store.issues) if (i.team === command.name) i.team = fallback;
+            for (const p of store.projects) if (p.team === command.name) p.team = fallback;
+            for (const d of store.documents) if (d.team === command.name) d.team = fallback;
+          }
+          break;
+        }
+
+        case "CreateDocument": {
+          const title = command.title.trim();
+          if (title) {
+            const id = store.next_document || 1;
+            store.next_document = id + 1;
+            store.documents.push({
+              id,
+              title,
+              body: command.body ?? "",
+              author: store.me,
+              created: now,
+              updated: now,
+              pinned: false,
+              team:
+                command.team && store.teams.some((t) => t.name === command.team)
+                  ? command.team
+                  : null,
+              issues: [],
+            });
+          }
+          break;
+        }
+
+        case "UpdateDocument": {
+          const doc = store.documents.find((d) => d.id === command.id);
+          if (!doc) break;
+          const patch = command.patch;
+          if (patch.title != null && patch.title.trim() && patch.title.trim() !== doc.title) {
+            const old = doc.title;
+            doc.title = patch.title.trim();
+            const url = `hoopoe://document/${command.id}`;
+            for (const i of store.issues) {
+              for (const l of i.links) {
+                if (l.url === url && l.label === old) l.label = doc.title;
+              }
+            }
+          }
+          if (patch.body != null) doc.body = patch.body;
+          if (patch.pinned != null) doc.pinned = patch.pinned;
+          if (patch.team !== undefined) {
+            doc.team =
+              patch.team && store.teams.some((t) => t.name === patch.team) ? patch.team : null;
+          }
+          doc.updated = now;
+          break;
+        }
+
+        case "DeleteDocument": {
+          store.documents = store.documents.filter((d) => d.id !== command.id);
+          const url = `hoopoe://document/${command.id}`;
+          for (const i of store.issues) i.links = i.links.filter((l) => l.url !== url);
+          break;
+        }
+
+        case "LinkDocument": {
+          const doc = store.documents.find((d) => d.id === command.document);
+          const issue = store.issues.find((i) => i.number === command.number);
+          if (!doc || !issue) break;
+          if (!doc.issues.includes(command.number)) doc.issues.push(command.number);
+          const url = `hoopoe://document/${command.document}`;
+          if (!issue.links.some((l) => l.url === url)) {
+            issue.links.push({ kind: "Document", label: doc.title, url, state: null });
+          }
+          doc.updated = now;
+          break;
+        }
+
+        case "UnlinkDocument": {
+          const doc = store.documents.find((d) => d.id === command.document);
+          if (doc) doc.issues = doc.issues.filter((n) => n !== command.number);
+          const issue = store.issues.find((i) => i.number === command.number);
+          if (issue) {
+            issue.links = issue.links.filter(
+              (l) => l.url !== `hoopoe://document/${command.document}`,
+            );
+          }
+          break;
+        }
+
+        case "SaveDraft": {
+          const title = command.title.trim();
+          if (title || (command.description ?? "").trim()) {
+            const id = store.next_draft || 1;
+            store.next_draft = id + 1;
+            const parent =
+              command.parent != null && store.issues.some((i) => i.number === command.parent)
+                ? command.parent
+                : null;
+            store.drafts.push({
+              id,
+              title,
+              description: command.description ?? "",
+              project: command.project ?? "",
+              team: command.team ?? "",
+              labels: command.labels ?? [],
+              parent,
+              day: now,
+            });
+          }
+          break;
+        }
+
+        case "DeleteDraft": {
+          store.drafts = store.drafts.filter((d) => d.id !== command.id);
           break;
         }
 

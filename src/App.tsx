@@ -8,6 +8,11 @@ import { ProjectHeader, ProjectPage } from "./components/ProjectPage";
 import { InboxScreen, ProjectsScreen, ViewsScreen } from "./components/Screens";
 import { CyclesScreen } from "./components/Cycles";
 import { AdvancedSearch } from "./components/AdvancedSearch";
+import { DocumentPage, DocumentsScreen } from "./components/Documents";
+import { TeamHome, WorkspaceHome } from "./components/Homes";
+import { ReviewsScreen } from "./components/Reviews";
+import { DraftsScreen, TriageScreen } from "./components/Triage";
+import { CustomizeScreen, MembersScreen, TeamsScreen } from "./components/People";
 import { CommandMenu } from "./components/CommandMenu";
 import { ShortcutsDrawer } from "./components/ShortcutsDrawer";
 import { IssueComposer } from "./components/Composer";
@@ -110,6 +115,11 @@ export function App() {
       project?: string;
       labels?: string[];
       parent?: number | null;
+      title?: string;
+      description?: string;
+      /** The draft this composer finishes, deleted once the issue exists. */
+      draftId?: number;
+      team?: string;
     } | null,
   });
   const [quickCreate, setQuickCreate] = useState<"label" | "project" | null>(null);
@@ -302,6 +312,10 @@ export function App() {
         return open("projects", null, "Projects");
       case "go-cycles":
         return openAt("cycles", null, null, "Cycles");
+      case "go-triage":
+        return openAt("triage", null, null, "Triage");
+      case "go-drafts":
+        return openAt("drafts", null, null, "Drafts");
       case "go-current-cycle":
       case "go-upcoming-cycle": {
         const today = Math.floor(Date.now() / 86400000);
@@ -592,6 +606,33 @@ export function App() {
     });
   };
 
+  const openDocument = (id: number) => {
+    const doc = useApp.getState().snap?.store.documents.find((d) => d.id === id);
+    openTab({
+      id: `document:${id}`,
+      kind: "document",
+      team: null,
+      target: String(id),
+      view: null,
+      title: doc?.title ?? "Document",
+    });
+  };
+
+  const openScreen = (kind: Tab["kind"], title: string) =>
+    openTab({ id: `${kind}::all`, kind, team: null, target: null, view: "all", title });
+
+  /** Creates a document and opens it, so the new page is where the person is. */
+  const createDocument = (teamName: string | null = null) => {
+    void useApp
+      .getState()
+      .run({ type: "CreateDocument", title: "Untitled document", body: "", team: teamName })
+      .then(() => {
+        const docs = useApp.getState().snap?.store.documents ?? [];
+        const newest = docs.slice().sort((a, b) => b.id - a.id)[0];
+        if (newest) openDocument(newest.id);
+      });
+  };
+
   const openCycle = (name: string) => {
     openTab({
       id: `cycle:${name}`,
@@ -601,6 +642,11 @@ export function App() {
       view: null,
       title: name,
     });
+  };
+
+  const openIssueByNumber = (n: number) => {
+    const issue = store.issues.find((i) => i.number === n);
+    if (issue) openIssue(issue);
   };
 
   // A board column's + starts the new issue with that column's value.
@@ -863,6 +909,165 @@ export function App() {
             <p className="list-empty-title">This cycle is gone.</p>
           </div>
         )}
+      </>
+    );
+  } else if (tab.kind === "documents") {
+    body = (
+      <>
+        <Header
+          title="Documents"
+          context={null}
+          onNewIssue={() => setComposer({ open: true, fullscreen: false, preset: null })}
+        />
+        <DocumentsScreen
+          onOpenDocument={openDocument}
+          onNewDocument={() => createDocument(null)}
+        />
+      </>
+    );
+  } else if (tab.kind === "document") {
+    const docId = Number(tab.target);
+    const doc = store.documents.find((d) => d.id === docId);
+    body = (
+      <>
+        <Header
+          title={doc?.title ?? "Document"}
+          context={null}
+          onNewIssue={() => setComposer({ open: true, fullscreen: false, preset: null })}
+        />
+        {doc ? (
+          <DocumentPage id={docId} onOpenIssue={openIssueByNumber} onDeleted={() => closeIssueTab(tab.id)} />
+        ) : (
+          <div className="list-empty">
+            <p className="list-empty-title">This document is gone.</p>
+          </div>
+        )}
+      </>
+    );
+  } else if (tab.kind === "reviews") {
+    body = (
+      <>
+        <Header
+          title="Reviews"
+          context={null}
+          onNewIssue={() => setComposer({ open: true, fullscreen: false, preset: null })}
+        />
+        <ReviewsScreen onOpenIssue={openIssueByNumber} />
+      </>
+    );
+  } else if (tab.kind === "home") {
+    const homeTeam = tab.team ? store.teams.find((t) => t.name === tab.team) : undefined;
+    const teamGone = tab.team !== null && !homeTeam;
+    body = (
+      <>
+        <Header
+          title={tab.team ?? "Home"}
+          context={null}
+          onNewIssue={() => setComposer({ open: true, fullscreen: false, preset: null })}
+        />
+        {teamGone ? (
+          <div className="list-empty">
+            <p className="list-empty-title">This team is gone.</p>
+          </div>
+        ) : homeTeam ? (
+          <TeamHome
+            team={homeTeam}
+            onOpenDocument={openDocument}
+            onNewTeamDocument={() => createDocument(homeTeam.name)}
+            onOpenMembers={() => openScreen("members", "Members")}
+            onOpenDocuments={() => openScreen("documents", "Documents")}
+          />
+        ) : (
+          <WorkspaceHome
+            onOpenDocument={openDocument}
+            onNewDocument={() => createDocument(null)}
+            onOpenDocuments={() => openScreen("documents", "Documents")}
+            onOpenMembers={() => openScreen("members", "Members")}
+          />
+        )}
+      </>
+    );
+  } else if (tab.kind === "triage") {
+    body = (
+      <>
+        <Header
+          title="Triage"
+          context={null}
+          onNewIssue={() => setComposer({ open: true, fullscreen: false, preset: null })}
+        />
+        <TriageScreen onOpenIssue={openIssueByNumber} />
+      </>
+    );
+  } else if (tab.kind === "drafts") {
+    body = (
+      <>
+        <Header
+          title="Drafts"
+          context={null}
+          onNewIssue={() => setComposer({ open: true, fullscreen: false, preset: null })}
+        />
+        <DraftsScreen
+          onFinish={(draft) =>
+            setComposer({
+              open: true,
+              fullscreen: false,
+              preset: {
+                title: draft.title,
+                description: draft.description,
+                project: draft.project || undefined,
+                team: draft.team || undefined,
+                labels: draft.labels,
+                parent: draft.parent,
+                draftId: draft.id,
+              },
+            })
+          }
+          onOpenIssue={openIssueByNumber}
+        />
+      </>
+    );
+  } else if (tab.kind === "members") {
+    body = (
+      <>
+        <Header
+          title="Members"
+          context={null}
+          onNewIssue={() => setComposer({ open: true, fullscreen: false, preset: null })}
+        />
+        <MembersScreen />
+      </>
+    );
+  } else if (tab.kind === "teams") {
+    body = (
+      <>
+        <Header
+          title="Teams"
+          context={null}
+          onNewIssue={() => setComposer({ open: true, fullscreen: false, preset: null })}
+        />
+        <TeamsScreen
+          onOpenTeam={(name) =>
+            openTab({
+              id: `home:${name}:`,
+              kind: "home",
+              team: name,
+              target: null,
+              view: null,
+              title: name,
+            })
+          }
+        />
+      </>
+    );
+  } else if (tab.kind === "customize") {
+    body = (
+      <>
+        <Header
+          title="Customize sidebar"
+          context={null}
+          onNewIssue={() => setComposer({ open: true, fullscreen: false, preset: null })}
+        />
+        <CustomizeScreen />
       </>
     );
   } else {

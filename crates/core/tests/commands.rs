@@ -1743,3 +1743,185 @@ fn a_projects_star_follows_its_rename_and_goes_with_its_delete() {
         .iter()
         .any(|p| p == "Font studio"));
 }
+
+#[test]
+fn a_document_is_created_edited_pinned_linked_and_deleted() {
+    let mut w = ws();
+    let before = w.store.documents.len();
+    run(
+        &mut w,
+        json!({ "type": "CreateDocument", "title": "  Release notes  ", "body": "What changed.", "team": "Design" }),
+    );
+    assert_eq!(w.store.documents.len(), before + 1);
+    let doc = w.store.documents.last().expect("the document");
+    assert_eq!(doc.title, "Release notes");
+    assert_eq!(doc.body, "What changed.");
+    assert_eq!(doc.team.as_deref(), Some("Design"));
+    let id = doc.id;
+
+    run(
+        &mut w,
+        json!({ "type": "UpdateDocument", "id": id, "patch": { "title": "Release notes 1.2", "pinned": true } }),
+    );
+    let doc = w.store.document(id).expect("still there");
+    assert_eq!(doc.title, "Release notes 1.2");
+    assert!(doc.pinned);
+
+    run(
+        &mut w,
+        json!({ "type": "LinkDocument", "document": id, "number": 2 }),
+    );
+    assert!(w.store.document(id).unwrap().issues.contains(&2));
+    let link = issue(&w, 2)
+        .links
+        .iter()
+        .find(|l| l.url == format!("hoopoe://document/{id}"))
+        .expect("the document link on the issue");
+    assert_eq!(link.kind, model::LinkKind::Document);
+    assert_eq!(link.label, "Release notes 1.2");
+
+    run(
+        &mut w,
+        json!({ "type": "UnlinkDocument", "document": id, "number": 2 }),
+    );
+    assert!(!w.store.document(id).unwrap().issues.contains(&2));
+    assert!(!issue(&w, 2)
+        .links
+        .iter()
+        .any(|l| l.url == format!("hoopoe://document/{id}")));
+
+    run(
+        &mut w,
+        json!({ "type": "LinkDocument", "document": id, "number": 2 }),
+    );
+    run(&mut w, json!({ "type": "DeleteDocument", "id": id }));
+    assert!(w.store.document(id).is_none());
+    assert!(!issue(&w, 2)
+        .links
+        .iter()
+        .any(|l| l.url == format!("hoopoe://document/{id}")));
+}
+
+#[test]
+fn the_workspace_name_and_description_can_be_edited() {
+    let mut w = ws();
+    run(
+        &mut w,
+        json!({ "type": "UpdateWorkspace", "name": "  Hoopoe Studio  ", "description": "Type tools." }),
+    );
+    assert_eq!(w.store.workspace, "Hoopoe Studio");
+    assert_eq!(w.store.workspace_description, "Type tools.");
+    // An empty name is refused rather than blanking the workspace.
+    run(
+        &mut w,
+        json!({ "type": "UpdateWorkspace", "name": "   ", "description": "" }),
+    );
+    assert_eq!(w.store.workspace, "Hoopoe Studio");
+}
+
+#[test]
+fn members_can_be_added_and_removed_but_not_the_current_person() {
+    let mut w = ws();
+    run(
+        &mut w,
+        json!({ "type": "AddMember", "name": "Rae Lin", "handle": "rae" }),
+    );
+    let m = w
+        .store
+        .members
+        .iter()
+        .find(|m| m.name == "Rae Lin")
+        .expect("the member");
+    assert_eq!(m.initials, "RL");
+    assert_eq!(m.handle, "rae");
+    // A second member with the same name is refused.
+    let before = w.store.members.len();
+    run(
+        &mut w,
+        json!({ "type": "AddMember", "name": "Rae Lin", "handle": "" }),
+    );
+    assert_eq!(w.store.members.len(), before);
+
+    // Assign an issue to the new member, then remove them.
+    run(
+        &mut w,
+        json!({ "type": "UpdateIssue", "number": 2, "patch": { "assignee": "Rae Lin" } }),
+    );
+    run(&mut w, json!({ "type": "RemoveMember", "name": "Rae Lin" }));
+    assert!(!w.store.members.iter().any(|m| m.name == "Rae Lin"));
+    assert_eq!(issue(&w, 2).assignee, None);
+    assert!(!issue(&w, 2).subscribers.iter().any(|s| s == "Rae Lin"));
+
+    // The person using the app stays.
+    let me = w.store.me.clone();
+    run(&mut w, json!({ "type": "RemoveMember", "name": me }));
+    assert!(w.store.members.iter().any(|m| m.name == w.store.me));
+}
+
+#[test]
+fn deleting_a_team_moves_its_issues_and_projects() {
+    let mut w = ws();
+    let home = w.store.teams[0].name.clone();
+    run(
+        &mut w,
+        json!({ "type": "CreateTeam", "name": "Ops", "key": "OPS" }),
+    );
+    run(
+        &mut w,
+        json!({ "type": "UpdateIssue", "number": 2, "patch": { "team": "Ops" } }),
+    );
+    assert_eq!(issue(&w, 2).team, "Ops");
+    run(&mut w, json!({ "type": "DeleteTeam", "name": "Ops" }));
+    assert!(!w.store.teams.iter().any(|t| t.name == "Ops"));
+    assert_eq!(
+        issue(&w, 2).team,
+        home,
+        "the issue moves to a team that exists"
+    );
+    // The last team cannot be deleted, or nothing would hold the issues.
+    run(&mut w, json!({ "type": "DeleteTeam", "name": home }));
+    assert!(w.store.teams.iter().any(|t| t.name == home));
+}
+
+#[test]
+fn a_draft_keeps_closed_composer_text_until_it_is_discarded() {
+    let mut w = ws();
+    let before = w.store.drafts.len();
+    run(
+        &mut w,
+        json!({ "type": "SaveDraft", "title": "  Unfinished  ", "description": "Some text", "project": "Docs", "team": "Design" }),
+    );
+    assert_eq!(w.store.drafts.len(), before + 1);
+    let draft = w.store.drafts.last().expect("the draft");
+    assert_eq!(draft.title, "Unfinished");
+    assert_eq!(draft.description, "Some text");
+    let id = draft.id;
+    // An empty draft is not worth keeping.
+    run(
+        &mut w,
+        json!({ "type": "SaveDraft", "title": "  ", "description": "   " }),
+    );
+    assert_eq!(w.store.drafts.len(), before + 1);
+    run(&mut w, json!({ "type": "DeleteDraft", "id": id }));
+    assert_eq!(w.store.drafts.len(), before);
+}
+
+#[test]
+fn an_issue_can_start_in_triage_and_leave_it() {
+    let mut w = ws();
+    run(
+        &mut w,
+        json!({
+            "type": "CreateIssue", "title": "From a support mail", "description": "", "project": "Docs",
+            "team": "Design", "status": "Todo", "priority": "None", "labels": [], "parent": null,
+            "assignee": null, "triage": true
+        }),
+    );
+    let n = w.store.next_number - 1;
+    assert!(issue(&w, n).triage);
+    run(
+        &mut w,
+        json!({ "type": "UpdateIssue", "number": n, "patch": { "triage": false } }),
+    );
+    assert!(!issue(&w, n).triage);
+}

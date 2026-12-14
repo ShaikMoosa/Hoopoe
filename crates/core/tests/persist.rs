@@ -494,3 +494,42 @@ fn filters_default_views_and_stars_survive_a_restart() {
     assert_eq!(f.text, "glyph");
     assert_eq!(f.statuses, vec![Status::Todo]);
 }
+
+#[test]
+fn documents_drafts_and_triage_survive_a_restart() {
+    let dir = scratch_dir("documents");
+    let mut w = Workspace::open(Some(dir.clone()));
+    w.apply(command(json!({
+        "type": "UpdateWorkspace", "name": "Studio", "description": "Type tools."
+    })));
+    w.apply(command(json!({
+        "type": "CreateDocument", "title": "Handbook", "body": "Text", "team": "Design"
+    })));
+    let id = w.store.documents.iter().map(|d| d.id).max().unwrap();
+    w.apply(command(
+        json!({ "type": "LinkDocument", "document": id, "number": 2 }),
+    ));
+    w.apply(command(json!({
+        "type": "SaveDraft", "title": "Later", "description": "Some text", "project": "Docs", "team": "Design"
+    })));
+    w.apply(command(json!({
+        "type": "CreateIssue", "title": "Triage me", "description": "", "project": "Docs",
+        "team": "Design", "status": "Todo", "priority": "None", "labels": [], "parent": null,
+        "assignee": null, "triage": true
+    })));
+    let triaged = w.store.next_number - 1;
+    w.save().unwrap();
+
+    let back = Workspace::open(Some(dir));
+    assert_eq!(back.store.workspace, "Studio");
+    assert_eq!(back.store.workspace_description, "Type tools.");
+    assert!(back.store.document(id).is_some());
+    let i = back.store.issue_index(2).expect("issue 2");
+    assert!(back.store.issues[i]
+        .links
+        .iter()
+        .any(|l| l.url == format!("hoopoe://document/{id}")));
+    assert_eq!(back.store.drafts.len(), 1);
+    let t = back.store.issue_index(triaged).expect("the triaged issue");
+    assert!(back.store.issues[t].triage);
+}

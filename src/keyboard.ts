@@ -136,6 +136,8 @@ export const IMPLEMENTED = new Set([
   "go-all-issues",
   "go-projects",
   "go-cycles",
+  "go-triage",
+  "go-drafts",
   "go-current-cycle",
   "go-upcoming-cycle",
   "go-workspace-settings",

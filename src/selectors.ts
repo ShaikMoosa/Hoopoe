@@ -1,6 +1,9 @@
 import type {
   DisplayOptions,
+  Document,
+  Draft,
   Issue,
+  IssueLink,
   Priority,
   SavedView,
   Status,
@@ -602,4 +605,93 @@ export function issuesForView(
     default:
       return mine;
   }
+}
+
+/* ---------- documents, reviews, triage and people ---------- */
+
+export type DocumentTab = "recent" | "mine" | "shared";
+
+/** The documents one of the Documents screen's tabs shows. */
+export function documentsForTab(docs: Document[], me: string, tab: DocumentTab): Document[] {
+  const live = docs.slice().sort((a, b) => b.updated - a.updated || b.id - a.id);
+  if (tab === "mine") return live.filter((d) => d.author === me);
+  if (tab === "shared") return live.filter((d) => d.author !== me);
+  return live;
+}
+
+const MONTH_YEAR = new Intl.DateTimeFormat("en-US", {
+  month: "long",
+  year: "numeric",
+  timeZone: "UTC",
+});
+
+/** Documents grouped by the month they were created in, newest first. */
+export function groupDocumentsByMonth(docs: Document[]): { label: string; docs: Document[] }[] {
+  const groups = new Map<string, Document[]>();
+  for (const d of docs.slice().sort((a, b) => b.created - a.created || b.id - a.id)) {
+    const label = MONTH_YEAR.format(new Date(d.created * 86400000));
+    const list = groups.get(label) ?? [];
+    list.push(d);
+    groups.set(label, list);
+  }
+  return [...groups.entries()].map(([label, list]) => ({ label, docs: list }));
+}
+
+export type ReviewGroup = "Ready to merge" | "Draft" | "Merged";
+export const REVIEW_GROUPS: ReviewGroup[] = ["Ready to merge", "Draft", "Merged"];
+
+export interface ReviewEntry {
+  issue: Issue;
+  link: IssueLink;
+  group: ReviewGroup;
+}
+
+/** Pull-request links read as reviews. Open requests on an issue in review
+ *  are ready to merge; other open requests are drafts; merged ones are done.
+ *  A closed pull request is neither merged nor waiting, so it is left out. */
+export function reviewEntries(issues: Issue[], tab: "review" | "created", me: string): ReviewEntry[] {
+  const out: ReviewEntry[] = [];
+  for (const issue of issues) {
+    if (issue.deleted) continue;
+    if (tab === "created" && issue.creator !== me) continue;
+    for (const link of issue.links) {
+      if (link.kind !== "PullRequest") continue;
+      const group: ReviewGroup | null =
+        link.state === "Merged"
+          ? "Merged"
+          : link.state === "Open"
+            ? issue.status === "InReview"
+              ? "Ready to merge"
+              : "Draft"
+            : null;
+      if (group) out.push({ issue, link, group });
+    }
+  }
+  return out;
+}
+
+/** Issues waiting in triage, newest first. */
+export function triageIssues(issues: Issue[]): Issue[] {
+  return issues.filter((i) => i.triage && !i.deleted).sort((a, b) => b.number - a.number);
+}
+
+/** The people a team's home counts: everyone assigned work in it, plus its
+ *  projects' leads and members. */
+export function teamMembers(store: Store, team: string): string[] {
+  const names = new Set<string>();
+  for (const i of store.issues) {
+    if (i.team === team && !i.deleted && i.assignee) names.add(i.assignee);
+  }
+  for (const p of store.projects) {
+    if (p.team !== team) continue;
+    if (p.lead) names.add(p.lead);
+    for (const m of p.members) names.add(m);
+  }
+  return [...names].sort();
+}
+
+/** A draft's one-line description for the drafts list. */
+export function draftPreview(draft: Draft): string {
+  const text = draft.description.trim().replace(/\s+/g, " ");
+  return text.length > 90 ? `${text.slice(0, 90)}…` : text;
 }
