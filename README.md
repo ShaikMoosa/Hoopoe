@@ -39,11 +39,14 @@ answers.
   active work and the backlog.
 - Click a row to open it: edit the title and description in place, and change
   status, priority, assignee, labels, project, cycle, due date, estimate and
-  milestone from the properties rail.
+  milestone from the properties rail. The header steps to the previous or
+  next issue with a position counter, and moves the issue to another team.
+- Descriptions and comments are Markdown: headings, lists, task items, code,
+  quotes, links and emphasis render as text, never as HTML.
 - Sub-issues with a progress count, filed by typing; relations (blocked,
   blocking, related, duplicate) and links to URLs.
-- Comments with activity history, and an inbox of every comment in the
-  workspace, newest first.
+- Comments with activity history; the author can edit or delete their own,
+  and the inbox filters All / Unread and archives what is done.
 
 **Documents and templates**
 - Long-form documents with a pinned strip, a table by month and an editor;

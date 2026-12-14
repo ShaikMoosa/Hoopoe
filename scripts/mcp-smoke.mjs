@@ -146,6 +146,8 @@ try {
     "remove_issue_relation",
     "add_issue_link",
     "remove_issue_link",
+    "edit_comment",
+    "delete_comment",
   ]) {
     assert.ok(names.includes(expected), `tools/list is missing ${expected}`);
   }
@@ -418,6 +420,17 @@ try {
   });
   assert.ok(!withoutResource.resources.some((r) => r.label === "Smoke resource"));
   pass("project updates and resources");
+
+  const toEdit = await call("add_comment", { key: child.key, body: "Draft comment" });
+  assert.equal(toEdit.index, 0);
+  const edited = await call("edit_comment", { key: child.key, index: 0, body: "Edited comment" });
+  assert.equal(edited.body, "Edited comment");
+  const comments = await call("list_comments", { key: child.key });
+  assert.equal(comments.comments[0].body, "Edited comment");
+  await call("delete_comment", { key: child.key, index: 0 });
+  const after = await call("list_comments", { key: child.key });
+  assert.equal(after.comments.length, 0);
+  pass("comments (edit, delete)");
 
   const storeFile = path.join(local, "Hoopoe Workspace", "store.json");
   const store = JSON.parse(fs.readFileSync(storeFile, "utf8"));

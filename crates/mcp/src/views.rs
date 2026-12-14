@@ -149,6 +149,9 @@ pub struct UpdateIssueArgs {
     /// Move the issue to this project (name or key).
     #[serde(default)]
     pub project: Option<String>,
+    /// Move the issue to this team (name or key).
+    #[serde(default)]
+    pub team: Option<String>,
     /// Due date as YYYY-MM-DD. Use clear to remove it.
     #[serde(default)]
     pub due: Option<String>,
@@ -534,10 +537,31 @@ pub struct RelationView {
 
 #[derive(Serialize, Debug)]
 pub struct CommentView {
+    /// Position in the issue's comment list, oldest first; used to edit or
+    /// delete the comment.
+    pub index: usize,
     pub author: String,
     pub body: String,
     pub day: String,
     pub attachment: Option<String>,
+}
+
+#[derive(Debug, Deserialize, JsonSchema)]
+pub struct EditCommentArgs {
+    /// Issue key such as DSN-2.
+    pub key: String,
+    /// Comment position from list_comments, oldest first starting at 0.
+    pub index: u32,
+    /// New comment body, as Markdown.
+    pub body: String,
+}
+
+#[derive(Debug, Deserialize, JsonSchema)]
+pub struct DeleteCommentArgs {
+    /// Issue key such as DSN-2.
+    pub key: String,
+    /// Comment position from list_comments, oldest first starting at 0.
+    pub index: u32,
 }
 
 #[derive(Serialize, Debug)]

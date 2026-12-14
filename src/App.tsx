@@ -21,9 +21,13 @@ import { copyText } from "./clipboard";
 import { QuickCreate } from "./components/QuickCreate";
 import { SETTINGS_PAGES, SettingsScreen } from "./components/Settings";
 import {
+  CyclePicker,
+  DocumentPicker,
   FavouritePicker,
   IssuePicker,
   ProjectPicker,
+  TeamPicker,
+  UserPicker,
   ViewPicker,
 } from "./components/Picker";
 import { HelpMenu } from "./components/HelpMenu";
@@ -55,7 +59,15 @@ const RAIL_ITEMS: { id: string; label: string }[] = [
   { id: "agent", label: "Agent" },
 ];
 
-type PickerKind = "project" | "issue" | "view" | "favourite";
+type PickerKind =
+  | "project"
+  | "issue"
+  | "view"
+  | "favourite"
+  | "document"
+  | "team"
+  | "cycle"
+  | "user";
 
 /** Shortcuts that open something other than the issue in front of you; from
  *  the full-screen issue view they return to the page first. */
@@ -139,6 +151,7 @@ export function App() {
   } | null>(null);
   const [linkRequest, setLinkRequest] = useState<{ nonce: number } | null>(null);
   const [templateRequest, setTemplateRequest] = useState<{ nonce: number } | null>(null);
+  const [teamRequest, setTeamRequest] = useState<{ nonce: number } | null>(null);
   /** An issue drawn over the whole window, from `V`. */
   const [fullscreenIssue, setFullscreenIssue] = useState<number | null>(null);
   const requestSeq = useRef(0);
@@ -380,6 +393,40 @@ export function App() {
         return setPicker("view");
       case "open-favourite":
         return setPicker("favourite");
+      case "open-document":
+        return setPicker("document");
+      case "open-team":
+        return setPicker("team");
+      case "open-cycle":
+        return setPicker("cycle");
+      case "open-user":
+        return setPicker("user");
+      case "move-team": {
+        const issue = activeIssue(state.snap);
+        if (!issue) return;
+        return setTeamRequest({ nonce: nextRequest() });
+      }
+      case "go-reviews":
+        return open("reviews", null, "Reviews");
+      case "go-preferences":
+        return state.openInNewTab({
+          id: "settings:overview",
+          kind: "settings",
+          team: null,
+          target: "overview",
+          view: null,
+          title: "Settings › Overview",
+        });
+      case "go-agent":
+        return open("agent", null, "Agent");
+      case "go-automations":
+        return open("automations", null, "Automations");
+      case "go-initiatives":
+        return open("initiatives", null, "Initiatives");
+      case "go-dashboards":
+        return open("dashboards", null, "Dashboards");
+      case "go-customers":
+        return open("customers", null, "Customers");
       case "go-workspace-settings":
         return state.openInNewTab({
           id: "settings:overview",
@@ -730,6 +777,7 @@ export function App() {
               issue={fs}
               projectName={fs.project}
               onOpenIssue={openInFull}
+              teamRequest={teamRequest}
               onDelete={() => {
                 setFullscreenIssue(null);
                 const t = snap.ui.tabs.find(
@@ -768,6 +816,7 @@ export function App() {
           issue={issue}
           projectName={issue.project}
           onOpenIssue={openRelated}
+          teamRequest={teamRequest}
           onDelete={() => closeIssueTab(tab.id)}
         />
         <IssueDetail
@@ -1101,6 +1150,52 @@ export function App() {
         />
       </>
     );
+  } else if (tab.kind === "initiatives") {
+    body = (
+      <>
+        <Header
+          title="Initiatives"
+          context={null}
+          onNewIssue={() => setComposer({ open: true, fullscreen: false, preset: null })}
+        />
+        <NotInHoopoe
+          title="Initiatives are not part of Hoopoe yet"
+          reason="Initiatives group projects toward a goal. Projects already carry status, dates, milestones and progress here, so Hoopoe points at those instead."
+          action={{
+            label: "Open projects",
+            run: () => openScreen("projects", "Projects"),
+          }}
+        />
+      </>
+    );
+  } else if (tab.kind === "dashboards") {
+    body = (
+      <>
+        <Header
+          title="Dashboards"
+          context={null}
+          onNewIssue={() => setComposer({ open: true, fullscreen: false, preset: null })}
+        />
+        <NotInHoopoe
+          title="Dashboards are not part of Hoopoe"
+          reason="Dashboards need a query engine over saved metrics. Hoopoe shows progress on each project and in each saved view instead."
+        />
+      </>
+    );
+  } else if (tab.kind === "customers") {
+    body = (
+      <>
+        <Header
+          title="Customers"
+          context={null}
+          onNewIssue={() => setComposer({ open: true, fullscreen: false, preset: null })}
+        />
+        <NotInHoopoe
+          title="Customers are not part of Hoopoe"
+          reason="Customer requests need customer accounts and a hosted service. Hoopoe is a single local workspace."
+        />
+      </>
+    );
   } else if (tab.kind === "customize") {
     body = (
       <>
@@ -1391,6 +1486,53 @@ export function App() {
         }
       />
       <IssuePicker open={picker === "issue"} onClose={() => setPicker(null)} onPick={openIssue} />
+      <DocumentPicker
+        open={picker === "document"}
+        onClose={() => setPicker(null)}
+        onPick={(document) =>
+          openTab({
+            id: `document:${document.id}`,
+            kind: "document",
+            team: document.team,
+            target: String(document.id),
+            view: null,
+            title: document.title,
+          })
+        }
+      />
+      <TeamPicker
+        open={picker === "team"}
+        onClose={() => setPicker(null)}
+        onPick={(picked) =>
+          openTab({
+            id: `issues:${picked.name}:all`,
+            kind: "issues",
+            team: picked.name,
+            target: null,
+            view: "all",
+            title: "All issues",
+          })
+        }
+      />
+      <CyclePicker
+        open={picker === "cycle"}
+        onClose={() => setPicker(null)}
+        onPick={(cycle) =>
+          openTab({
+            id: `cycle:${cycle.name}`,
+            kind: "cycle",
+            team: null,
+            target: cycle.name,
+            view: null,
+            title: cycle.name,
+          })
+        }
+      />
+      <UserPicker
+        open={picker === "user"}
+        onClose={() => setPicker(null)}
+        onPick={() => openScreen("members", "Members")}
+      />
       <ViewPicker
         open={picker === "view"}
         onClose={() => setPicker(null)}

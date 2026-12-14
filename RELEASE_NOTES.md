@@ -1,3 +1,25 @@
+# Hoopoe 0.7.0
+
+Markdown, issue stepping, comment editing, inbox filters and a shortcut sweep.
+
+Issue descriptions and comments now render as Markdown — headings, lists,
+task items, fenced code, quotes, links and inline emphasis — from React
+elements, so stored HTML never runs. The issue page gains a position counter
+with previous/next buttons that step through the team's issues newest first,
+skipping the trash. Comments can be edited and deleted by their author, in the
+page and over MCP (`edit_comment`, `delete_comment`). The inbox filters All /
+Unread and archives a notification or every read one; archived notifications
+leave the count. Issues can move to another team from the header (`Ctrl ⇧ M`)
+or the issue menu, taking the new team's key and clearing a project that
+belonged to the old team; MCP `update_issue` gains a `team` argument.
+
+Every shortcut in the drawer now does something: `G R`, `G S`, `G J`, `G L`,
+`G N`, `G -` and `G Q` route to their screens (initiatives, dashboards and
+customers say plainly they are not part of Hoopoe), and `O D`, `O T`, `O C`
+and `O U` open document, team, cycle and user pickers. Shortcuts that cannot
+work in a single local workspace — switch workspace, log out, split view,
+toasts, reminders — are no longer listed.
+
 # Hoopoe 0.6.0
 
 MCP coverage for the rest of the workspace, and two fixes found by testing.

@@ -82,6 +82,11 @@ function normalise(state: Snapshot): void {
     v.mine ??= false;
   }
   for (const c of store.cycles) c.closed ??= false;
+  for (const n of store.notifications) {
+    n.to ??= "";
+    n.read ??= false;
+    n.archived ??= false;
+  }
   for (const p of store.projects) {
     p.team ??= "";
     p.status ??= "Backlog";
@@ -115,6 +120,7 @@ function normalise(state: Snapshot): void {
   ui.displayDefaults ??= {};
   ui.filters ??= {};
   ui.defaultView ??= {};
+  ui.inboxFilter ??= "all";
   // The window always has somewhere to go, as it does in the core.
   if (!ui.tabs || ui.tabs.length === 0) ui.tabs = defaultTabs(state);
   ui.active = Math.min(Math.max(ui.active ?? 0, 0), ui.tabs.length - 1);
@@ -232,7 +238,7 @@ function notify(
   for (const person of to) {
     if (person === actor) continue;
     const id = Math.max(0, ...store.notifications.map((n) => n.id)) + 1;
-    store.notifications.push({ id, kind, issue, actor, body, day, to: person, read: false });
+    store.notifications.push({ id, kind, issue, actor, body, day, to: person, read: false, archived: false });
   }
 }
 
@@ -428,6 +434,7 @@ export function fixtureBackend() {
           if (patch.displayDefaults !== undefined) ui.displayDefaults = patch.displayDefaults;
           if (patch.filters !== undefined) ui.filters = patch.filters;
           if (patch.defaultView !== undefined) ui.defaultView = patch.defaultView;
+          if (patch.inboxFilter !== undefined) ui.inboxFilter = patch.inboxFilter;
           break;
         }
 
@@ -1225,6 +1232,39 @@ export function fixtureBackend() {
         case "SetNotificationRead": {
           const n = store.notifications.find((x) => x.id === command.id);
           if (n) n.read = true;
+          break;
+        }
+
+        case "ArchiveNotification": {
+          const n = store.notifications.find((x) => x.id === command.id);
+          if (n) n.archived = command.archived;
+          break;
+        }
+
+        case "ArchiveReadNotifications": {
+          for (const n of store.notifications) {
+            if ((n.to === "" || n.to === store.me) && n.read) n.archived = true;
+          }
+          break;
+        }
+
+        case "EditComment": {
+          const issue = store.issues.find((i) => i.number === command.number);
+          const comment = issue?.comments[command.index];
+          if (comment && comment.author === store.me) {
+            comment.body = command.body;
+            if (issue) issue.updated = now;
+          }
+          break;
+        }
+
+        case "DeleteComment": {
+          const issue = store.issues.find((i) => i.number === command.number);
+          const comment = issue?.comments[command.index];
+          if (comment && comment.author === store.me) {
+            issue!.comments.splice(command.index, 1);
+            issue!.updated = now;
+          }
           break;
         }
 

@@ -536,6 +536,25 @@ export function visibleIssues(store: Store): Issue[] {
   return store.issues.filter((i) => !i.deleted && !hidden.has(i.project));
 }
 
+/** Where an issue sits in its team's issue list, newest first, and its
+ *  neighbours there — what the issue page's previous/next controls step
+ *  through. */
+export function issueNeighbours(
+  store: Store,
+  issue: Issue,
+): { index: number; total: number; prev: Issue | null; next: Issue | null } {
+  const siblings = store.issues
+    .filter((i) => i.team === issue.team && !i.deleted)
+    .sort((a, b) => b.number - a.number);
+  const at = siblings.findIndex((i) => i.number === issue.number);
+  return {
+    index: at,
+    total: siblings.length,
+    prev: at > 0 ? siblings[at - 1] : null,
+    next: at >= 0 && at < siblings.length - 1 ? siblings[at + 1] : null,
+  };
+}
+
 /** The issues a saved view shows: its status and label filters, its project
  *  and, when it is mine, only what is assigned to the current person. */
 export function issuesForSavedView(all: Issue[], view: SavedView, me: string): Issue[] {

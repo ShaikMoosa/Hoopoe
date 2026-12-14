@@ -2,8 +2,16 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { arrowMenuKeys } from "../menus";
 import { PALETTE } from "../palette";
 import { useApp } from "../store";
-import { branchName, childProgress, handleOf, issueKey, issueUrl } from "../selectors";
+import {
+  branchName,
+  childProgress,
+  handleOf,
+  issueKey,
+  issueNeighbours,
+  issueUrl,
+} from "../selectors";
 import { copyText } from "../clipboard";
+import { Markdown } from "./Markdown";
 import "../styles/issue.css";
 import type {
   Comment,
@@ -233,11 +241,9 @@ function RailOption({
   );
 }
 
-/** Renders the plain-text description: blank lines start a paragraph, and
- *  backticks mark inline code. */
+/** Renders the description as Markdown; clicking it opens the editor. */
 function Body({ text, onEdit }: { text: string; onEdit: () => void }) {
-  const paragraphs = text.split(/\n\s*\n/).filter((p) => p.trim().length > 0);
-  if (paragraphs.length === 0) {
+  if (!text.trim()) {
     return (
       <div className="issue-body empty" onClick={onEdit}>
         Add description...
@@ -246,17 +252,7 @@ function Body({ text, onEdit }: { text: string; onEdit: () => void }) {
   }
   return (
     <div className="issue-body" onClick={onEdit}>
-      {paragraphs.map((p, i) => (
-        <p key={i}>
-          {p.split(/(`[^`]+`)/).map((part, j) =>
-            part.startsWith("`") && part.endsWith("`") ? (
-              <code key={j}>{part.slice(1, -1)}</code>
-            ) : (
-              <span key={j}>{part}</span>
-            ),
-          )}
-        </p>
-      ))}
+      <Markdown text={text} />
     </div>
   );
 }
@@ -363,6 +359,7 @@ function ActivityBlock({
   const [draft, setDraft] = useState("");
   const [attachment, setAttachment] = useState<{ name: string; size: number } | null>(null);
   const [subsOpen, setSubsOpen] = useState(false);
+  const [editing, setEditing] = useState<{ index: number; body: string } | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
   const me = store.members.find((m) => m.name === store.me);
   const subscribed = issue.subscribers.includes(store.me);
@@ -418,8 +415,13 @@ function ActivityBlock({
         ...issue.events,
       ];
   const items = [
-    ...events.map((event) => ({ day: event.day, event, comment: null as Comment | null })),
-    ...issue.comments.map((comment) => ({ day: comment.day, event: null, comment })),
+    ...events.map((event) => ({
+      day: event.day,
+      event,
+      comment: null as Comment | null,
+      index: -1,
+    })),
+    ...issue.comments.map((comment, index) => ({ day: comment.day, event: null, comment, index })),
   ].sort((a, b) => a.day - b.day);
 
   return (
@@ -462,7 +464,65 @@ function ActivityBlock({
             <div className="activity-item" key={`c${i}`}>
               <span className="activity-actor">{item.comment.author}</span> commented ·{" "}
               {daysAgo(item.comment.day)}
-              <p>{item.comment.body}</p>
+              {item.comment.author === store.me ? (
+                <span className="comment-tools">
+                  <button
+                    onClick={() => setEditing({ index: item.index, body: item.comment!.body })}
+                  >
+                    Edit
+                  </button>
+                  <button
+                    onClick={() => {
+                      if (!window.confirm("Delete this comment?")) return;
+                      void run({
+                        type: "DeleteComment",
+                        number: issue.number,
+                        index: item.index,
+                      });
+                    }}
+                  >
+                    Delete
+                  </button>
+                </span>
+              ) : null}
+              {editing?.index === item.index ? (
+                <div className="comment-edit">
+                  <textarea
+                    autoFocus
+                    value={editing.body}
+                    onChange={(e) => setEditing({ index: item.index, body: e.target.value })}
+                    onKeyDown={(e) => {
+                      if (e.key === "Escape") {
+                        e.preventDefault();
+                        setEditing(null);
+                      }
+                      if (e.key === "Enter" && !e.shiftKey) {
+                        e.preventDefault();
+                        const body = editing.body.trim();
+                        if (!body) return;
+                        void run({ type: "EditComment", number: issue.number, index: item.index, body });
+                        setEditing(null);
+                      }
+                    }}
+                  />
+                  <div className="comment-edit-actions">
+                    <button onClick={() => setEditing(null)}>Cancel</button>
+                    <button
+                      className="primary"
+                      onClick={() => {
+                        const body = editing.body.trim();
+                        if (!body) return;
+                        void run({ type: "EditComment", number: issue.number, index: item.index, body });
+                        setEditing(null);
+                      }}
+                    >
+                      Save
+                    </button>
+                  </div>
+                </div>
+              ) : (
+                <Markdown text={item.comment.body} className="comment-body" />
+              )}
               {item.comment.attachment ? (
                 <span className="activity-attachment">
                   <IconPaperclip size={12} color={PALETTE.icon} />
@@ -1539,14 +1599,18 @@ export function IssueHeader({
   projectName,
   onOpenIssue,
   onDelete,
+  teamRequest,
 }: {
   issue: Issue;
   projectName: string;
   onOpenIssue: (n: number) => void;
   onDelete: () => void;
+  /** Ctrl Shift M asked for the team picker. */
+  teamRequest?: { nonce: number } | null;
 }) {
   const snap = useApp((s) => s.snap)!;
   const run = useApp((s) => s.run);
+  const setUi = useApp((s) => s.setUi);
   const { store } = snap;
   const key = issueKey(issue, store.teams);
   const parent =
@@ -1554,6 +1618,62 @@ export function IssueHeader({
   const favourite = store.favourites.includes(issue.number);
   const subscribed = issue.subscribers.includes(store.me);
   const [menuOpen, setMenuOpen] = useState(false);
+  const [teamOpen, setTeamOpen] = useState(false);
+  const neighbours = issueNeighbours(store, issue);
+  const lastTeam = useRef(teamRequest?.nonce ?? 0);
+
+  useEffect(() => {
+    if (!teamRequest || teamRequest.nonce === lastTeam.current) return;
+    lastTeam.current = teamRequest.nonce;
+    setTeamOpen(true);
+  }, [teamRequest?.nonce]);
+
+  useEffect(() => {
+    if (!teamOpen) return;
+    const onDown = (e: MouseEvent) => {
+      const target = e.target as HTMLElement | null;
+      if (target?.closest("[data-team-menu],[data-team-menu-btn]")) return;
+      setTeamOpen(false);
+    };
+    document.addEventListener("mousedown", onDown);
+    return () => document.removeEventListener("mousedown", onDown);
+  }, [teamOpen]);
+
+  /** Moving to another team keeps the issue's project only when that project
+   *  belongs to the new team; otherwise the issue lands in the new team's
+   *  first project, and a milestone from the old project is cleared. */
+  const moveToTeam = (name: string) => {
+    setTeamOpen(false);
+    if (name === issue.team) return;
+    const project = store.projects.find((p) => p.name === issue.project);
+    const needsProject = project !== undefined && project.team !== name;
+    const fallback = store.projects.find((p) => p.team === name);
+    if (needsProject && !fallback) {
+      window.alert(`Team ${name} has no project to hold the issue. Create one first.`);
+      return;
+    }
+    if (needsProject) {
+      const ok = window.confirm(
+        `Move ${key} to ${name}? Its project ${project!.name} belongs to ${project!.team}, so the issue will move to ${fallback!.name}.`,
+      );
+      if (!ok) return;
+    }
+    void run({
+      type: "UpdateIssue",
+      number: issue.number,
+      patch: needsProject
+        ? { team: name, project: fallback!.name, milestone: null }
+        : { team: name },
+    });
+    const newKey = store.teams.find((t) => t.name === name)?.key ?? "ISS";
+    setUi({
+      tabs: snap.ui.tabs.map((t) =>
+        t.kind === "issue" && t.target === String(issue.number)
+          ? { ...t, title: `${newKey}-${issue.number} ${issue.title}` }
+          : t,
+      ),
+    });
+  };
 
   useEffect(() => {
     if (!menuOpen) return;
@@ -1667,6 +1787,10 @@ export function IssueHeader({
                 setMenuOpen(false);
               })}
               <i className="issue-menu-sep" />
+              {item("Move to team…", "Ctrl ⇧ M", () => {
+                setMenuOpen(false);
+                setTeamOpen(true);
+              })}
               {item(
                 subscribed ? "Unsubscribe from issue" : "Subscribe to issue",
                 "⇧ S",
@@ -1692,8 +1816,61 @@ export function IssueHeader({
             </div>
           ) : null}
         </div>
+        <div className="header-menu-wrap">
+          <button
+            className="header-icon"
+            data-team-menu-btn
+            title="Move to team"
+            onClick={() => setTeamOpen((v) => !v)}
+          >
+            <IconCube size={15} color={PALETTE.icon} />
+          </button>
+          {teamOpen ? (
+            <div className="issue-menu" data-team-menu>
+              {store.teams
+                .filter((t) => t.name !== issue.team)
+                .map((t) => (
+                  <button
+                    key={t.name}
+                    className="issue-menu-item"
+                    onClick={() => moveToTeam(t.name)}
+                  >
+                    <span>
+                      {t.name} <span className="menu-dim">{t.key}</span>
+                    </span>
+                  </button>
+                ))}
+              {store.teams.length <= 1 ? (
+                <div className="issue-menu-item menu-dim">There is no other team</div>
+              ) : null}
+            </div>
+          ) : null}
+        </div>
       </div>
       <div className="header-right">
+        {neighbours.total > 0 ? (
+          <span className="issue-pager">
+            <span className="pager-count">
+              {neighbours.index + 1} / {neighbours.total}
+            </span>
+            <button
+              className="header-icon"
+              title="Previous issue"
+              disabled={!neighbours.prev}
+              onClick={() => neighbours.prev && onOpenIssue(neighbours.prev.number)}
+            >
+              ↑
+            </button>
+            <button
+              className="header-icon"
+              title="Next issue"
+              disabled={!neighbours.next}
+              onClick={() => neighbours.next && onOpenIssue(neighbours.next.number)}
+            >
+              ↓
+            </button>
+          </span>
+        ) : null}
         <button
           className="round-btn"
           title="Copy issue URL"

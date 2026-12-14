@@ -355,6 +355,9 @@ pub struct Notification {
     pub to: String,
     #[serde(default)]
     pub read: bool,
+    /// Archived notifications stay in the file but leave the inbox.
+    #[serde(default)]
+    pub archived: bool,
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug)]

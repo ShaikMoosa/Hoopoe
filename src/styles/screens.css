@@ -634,3 +634,56 @@
   font-size: 12.5px;
   outline: none;
 }
+
+.inbox-filters {
+  display: inline-flex;
+  gap: 2px;
+  margin-left: 6px;
+}
+
+.inbox-filter {
+  background: none;
+  border: none;
+  border-radius: 5px;
+  color: var(--text-secondary);
+  cursor: pointer;
+  font-size: 12px;
+  padding: 2px 8px;
+}
+
+.inbox-filter:hover {
+  color: var(--text-heading);
+}
+
+.inbox-filter.on {
+  background: var(--bg-chip);
+  color: var(--text-heading);
+}
+
+.inbox-row {
+  position: relative;
+}
+
+.inbox-archive {
+  background: none;
+  border: none;
+  color: var(--text-muted);
+  cursor: pointer;
+  display: none;
+  font-size: 11px;
+  margin-left: auto;
+  padding: 2px 6px;
+}
+
+.inbox-row:hover .inbox-archive {
+  display: inline-block;
+}
+
+.inbox-archive:hover {
+  color: var(--text-heading);
+}
+
+.inbox-row:focus-within .inbox-archive,
+.inbox-row:focus .inbox-archive {
+  display: inline-block;
+}

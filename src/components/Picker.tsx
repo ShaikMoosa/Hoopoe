@@ -3,8 +3,16 @@ import { PALETTE } from "../palette";
 import type { JSX, ReactNode } from "react";
 import { useApp } from "../store";
 import { issueKey, visibleIssues } from "../selectors";
-import { IconCube, IconSearch, IconViews, StatusIcon } from "./Icons";
-import type { Issue, Project, SavedView } from "../backend/types";
+import {
+  IconCalendar,
+  IconCube,
+  IconDocuments,
+  IconPerson,
+  IconSearch,
+  IconViews,
+  StatusIcon,
+} from "./Icons";
+import type { Cycle, Document, Issue, Member, Project, SavedView, Team } from "../backend/types";
 import "../styles/command-menu.css";
 
 export interface PickerItem {
@@ -310,6 +318,141 @@ export function FavouritePicker({
           const view = views.find((v) => v.name === name);
           if (view) onPick({ kind: "view", view });
         }
+      }}
+    />
+  );
+}
+
+export function DocumentPicker({
+  open,
+  onClose,
+  onPick,
+}: {
+  open: boolean;
+  onClose: () => void;
+  onPick: (document: Document) => void;
+}): JSX.Element | null {
+  const snap = useApp((s) => s.snap);
+  const documents = snap?.store.documents ?? [];
+  const items = documents.map<PickerItem>((d) => ({
+    key: String(d.id),
+    label: d.title,
+    suffix: d.author,
+    search: d.body,
+    icon: <IconDocuments size={16} color={PALETTE.icon} />,
+  }));
+  return (
+    <Picker
+      open={open}
+      title="Open a document"
+      placeholder="Search documents..."
+      empty="No documents yet"
+      items={items}
+      onClose={onClose}
+      onPick={(id) => {
+        const document = documents.find((d) => String(d.id) === id);
+        if (document) onPick(document);
+      }}
+    />
+  );
+}
+
+export function TeamPicker({
+  open,
+  onClose,
+  onPick,
+}: {
+  open: boolean;
+  onClose: () => void;
+  onPick: (team: Team) => void;
+}): JSX.Element | null {
+  const snap = useApp((s) => s.snap);
+  const teams = snap?.store.teams ?? [];
+  const items = teams.map<PickerItem>((t) => ({
+    key: t.name,
+    label: t.name,
+    suffix: t.key,
+    search: t.key,
+    icon: <IconCube size={16} color={`rgb(${t.rgb.join(",")})`} />,
+  }));
+  return (
+    <Picker
+      open={open}
+      title="Open a team"
+      placeholder="Search teams..."
+      empty="No teams yet"
+      items={items}
+      onClose={onClose}
+      onPick={(name) => {
+        const team = teams.find((t) => t.name === name);
+        if (team) onPick(team);
+      }}
+    />
+  );
+}
+
+export function CyclePicker({
+  open,
+  onClose,
+  onPick,
+}: {
+  open: boolean;
+  onClose: () => void;
+  onPick: (cycle: Cycle) => void;
+}): JSX.Element | null {
+  const snap = useApp((s) => s.snap);
+  const cycles = snap?.store.cycles ?? [];
+  const items = cycles.map<PickerItem>((c) => ({
+    key: c.name,
+    label: c.name,
+    suffix: c.closed ? "Closed" : "Active",
+    icon: <IconCalendar size={16} color={PALETTE.icon} />,
+  }));
+  return (
+    <Picker
+      open={open}
+      title="Open a cycle"
+      placeholder="Search cycles..."
+      empty="No cycles yet"
+      items={items}
+      onClose={onClose}
+      onPick={(name) => {
+        const cycle = cycles.find((c) => c.name === name);
+        if (cycle) onPick(cycle);
+      }}
+    />
+  );
+}
+
+export function UserPicker({
+  open,
+  onClose,
+  onPick,
+}: {
+  open: boolean;
+  onClose: () => void;
+  onPick: (member: Member) => void;
+}): JSX.Element | null {
+  const snap = useApp((s) => s.snap);
+  const members = snap?.store.members ?? [];
+  const items = members.map<PickerItem>((m) => ({
+    key: m.name,
+    label: m.name,
+    suffix: m.handle,
+    search: `${m.initials} ${m.handle}`,
+    icon: <IconPerson size={16} color={`rgb(${m.rgb.join(",")})`} />,
+  }));
+  return (
+    <Picker
+      open={open}
+      title="Open a user"
+      placeholder="Search people..."
+      empty="No people yet"
+      items={items}
+      onClose={onClose}
+      onPick={(name) => {
+        const member = members.find((m) => m.name === name);
+        if (member) onPick(member);
       }}
     />
   );

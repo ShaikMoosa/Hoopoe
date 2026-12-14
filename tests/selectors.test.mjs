@@ -16,6 +16,7 @@ import {
   groupIssues,
   issuesForView,
   issuesForSavedView,
+  issueNeighbours,
   reviewEntries,
   sameFilter,
   teamMembers,
@@ -423,4 +424,32 @@ test("child progress counts direct and deep descendants and ignores deleted ones
   assert.deepEqual(childProgress(root, all), { done: 2, total: 2 });
   assert.deepEqual(childProgress(child, all), { done: 1, total: 1 });
   assert.deepEqual(childProgress(grandchild, all), { done: 0, total: 0 });
+});
+
+test("issue neighbours step newest first and skip deleted issues", () => {
+  const a = issue({ number: 1 });
+  const b = issue({ number: 2 });
+  const gone = issue({ number: 3, deleted: true });
+  const d = issue({ number: 4 });
+  const other = issue({ number: 5, team: "Other" });
+  const store = { issues: [a, b, gone, d, other], projects: [] };
+
+  const of = (n) => issueNeighbours(store, store.issues.find((i) => i.number === n));
+  const middle = of(2);
+  assert.equal(middle.total, 3, "only the three live Design issues count");
+  assert.equal(middle.index, 1);
+  assert.equal(middle.prev.number, 4, "previous is the newer issue");
+  assert.equal(middle.next.number, 1, "next is the older issue, skipping the deleted 3");
+
+  const newest = of(4);
+  assert.equal(newest.prev, null);
+  assert.equal(newest.next.number, 2);
+  const oldest = of(1);
+  assert.equal(oldest.next, null);
+  assert.equal(oldest.prev.number, 2);
+
+  const lonely = of(5);
+  assert.equal(lonely.total, 1);
+  assert.equal(lonely.prev, null);
+  assert.equal(lonely.next, null);
 });

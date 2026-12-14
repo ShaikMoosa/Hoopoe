@@ -388,6 +388,9 @@ impl HoopoeServer {
             if let Some(project) = args.project.as_deref() {
                 patch.project = Some(resolve_project(store, project)?.name.clone());
             }
+            if let Some(team) = args.team.as_deref() {
+                patch.team = Some(resolve_team(store, team)?.name.clone());
+            }
             if let Some(due) = args.due.as_deref() {
                 patch.due = Some(Some(parse_day(due)?));
             }
@@ -530,11 +533,75 @@ impl HoopoeServer {
                 .last()
                 .ok_or_else(|| "The comment was not added.".to_string())?;
             Ok(CommentView {
+                index: issue.comments.len() - 1,
                 author: comment.author.clone(),
                 body: comment.body.clone(),
                 day: model::iso_day(comment.day),
                 attachment: None,
             })
+        })
+    }
+
+    fn do_edit_comment(&self, args: EditCommentArgs) -> Result<CommentView, String> {
+        let body = args.body.trim().to_string();
+        if body.is_empty() {
+            return Err("A comment needs a body.".into());
+        }
+        self.write(|workspace| {
+            let number = resolve_issue(&workspace.store, &args.key)?.number;
+            let at = workspace
+                .store
+                .issue_index(number)
+                .ok_or_else(|| format!("There is no issue #{number}."))?;
+            let comment = workspace.store.issues[at]
+                .comments
+                .get(args.index as usize)
+                .ok_or_else(|| format!("There is no comment {} on {}.", args.index, args.key))?;
+            if comment.author != workspace.store.me {
+                return Err("Only the author can edit this comment.".into());
+            }
+            workspace.apply(Command::EditComment {
+                number,
+                index: args.index,
+                body,
+            });
+            let comment = &workspace.store.issues[at].comments[args.index as usize];
+            Ok(CommentView {
+                index: args.index as usize,
+                author: comment.author.clone(),
+                body: comment.body.clone(),
+                day: model::iso_day(comment.day),
+                attachment: comment.attachment.as_ref().map(|a| a.name.clone()),
+            })
+        })
+    }
+
+    fn do_delete_comment(&self, args: DeleteCommentArgs) -> Result<CommentView, String> {
+        self.write(|workspace| {
+            let number = resolve_issue(&workspace.store, &args.key)?.number;
+            let at = workspace
+                .store
+                .issue_index(number)
+                .ok_or_else(|| format!("There is no issue #{number}."))?;
+            let comment = workspace.store.issues[at]
+                .comments
+                .get(args.index as usize)
+                .ok_or_else(|| format!("There is no comment {} on {}.", args.index, args.key))?;
+            if comment.author != workspace.store.me {
+                return Err("Only the author can delete this comment.".into());
+            }
+            let removed = CommentView {
+                index: args.index as usize,
+                author: comment.author.clone(),
+                body: comment.body.clone(),
+                day: model::iso_day(comment.day),
+                attachment: comment.attachment.as_ref().map(|a| a.name.clone()),
+            };
+            workspace.apply(Command::DeleteComment {
+                number,
+                index: args.index,
+            });
+            Ok(removed)
         })
     }
 
@@ -1371,7 +1438,7 @@ impl HoopoeServer {
     }
 
     #[tool(
-        description = "Change an issue's properties, title or description. Pass clear to empty assignee, due, estimate, labels, parent, cycle or milestone. Returns the issue as it now is."
+        description = "Change an issue's properties, title or description. Pass clear to empty assignee, due, estimate, labels, parent, cycle or milestone. A team argument moves the issue to that team. Returns the issue as it now is."
     )]
     fn update_issue(
         &self,
@@ -1406,6 +1473,26 @@ impl HoopoeServer {
         Parameters(args): Parameters<AddCommentArgs>,
     ) -> Result<CallToolResult, ErrorData> {
         run(self.do_add_comment(args))
+    }
+
+    #[tool(
+        description = "Rewrite one of your own comments on an issue. The index is its position in list_comments, oldest first. Returns the comment."
+    )]
+    fn edit_comment(
+        &self,
+        Parameters(args): Parameters<EditCommentArgs>,
+    ) -> Result<CallToolResult, ErrorData> {
+        run(self.do_edit_comment(args))
+    }
+
+    #[tool(
+        description = "Delete one of your own comments from an issue. The index is its position in list_comments, oldest first. Returns the removed comment."
+    )]
+    fn delete_comment(
+        &self,
+        Parameters(args): Parameters<DeleteCommentArgs>,
+    ) -> Result<CallToolResult, ErrorData> {
+        run(self.do_delete_comment(args))
     }
 
     #[tool(
@@ -1655,6 +1742,7 @@ mod tests {
             assignee: None,
             labels: None,
             project: None,
+            team: None,
             due: None,
             estimate: None,
             parent: None,
@@ -2195,6 +2283,91 @@ mod tests {
             })
             .unwrap();
         assert!(unlinked.links.is_empty());
+    }
+
+    #[test]
+    fn an_issue_moves_to_another_team() {
+        let server = scratch("move-team");
+        server
+            .write(|workspace| {
+                workspace.apply(Command::CreateTeam {
+                    name: "Platform".into(),
+                    key: "PLT".into(),
+                    rgb: Some((120, 90, 200)),
+                });
+                Ok(())
+            })
+            .unwrap();
+        let issue = create(&server, "Movable issue");
+        assert!(issue.summary.key.starts_with("DSN-") || !issue.summary.key.contains("-"));
+        let mut args = update_args(&issue.summary.key);
+        args.team = Some("Platform".into());
+        let moved = server.do_update_issue(args).unwrap();
+        assert_eq!(moved.summary.team, "Platform");
+        assert_eq!(
+            moved.summary.key,
+            format!("PLT-{}", moved.summary.number),
+            "the key takes the new team's prefix"
+        );
+
+        let err = server
+            .do_update_issue(UpdateIssueArgs {
+                team: Some("No Such Team".into()),
+                ..update_args(&moved.summary.key)
+            })
+            .unwrap_err();
+        assert!(err.contains("Unknown team"), "unexpected: {err}");
+    }
+
+    #[test]
+    fn a_comment_is_edited_and_deleted() {
+        let server = scratch("edit-comment");
+        let issue = create(&server, "Commented issue");
+        let added = server
+            .do_add_comment(AddCommentArgs {
+                key: issue.summary.key.clone(),
+                body: "First".into(),
+            })
+            .unwrap();
+        assert_eq!(added.index, 0);
+
+        let edited = server
+            .do_edit_comment(EditCommentArgs {
+                key: issue.summary.key.clone(),
+                index: 0,
+                body: "Rewritten".into(),
+            })
+            .unwrap();
+        assert_eq!(edited.body, "Rewritten");
+
+        let listed = server
+            .do_list_comments(ListCommentsArgs {
+                key: issue.summary.key.clone(),
+            })
+            .unwrap();
+        assert_eq!(listed.len(), 1);
+        assert_eq!(listed[0].body, "Rewritten");
+
+        let key = issue.summary.key.clone();
+        server
+            .do_delete_comment(DeleteCommentArgs {
+                key: key.clone(),
+                index: 0,
+            })
+            .unwrap();
+        let listed = server
+            .do_list_comments(ListCommentsArgs { key: key.clone() })
+            .unwrap();
+        assert!(listed.is_empty());
+
+        let err = server
+            .do_edit_comment(EditCommentArgs {
+                key,
+                index: 0,
+                body: "Gone".into(),
+            })
+            .unwrap_err();
+        assert!(err.contains("no comment"), "unexpected: {err}");
     }
 
     #[test]

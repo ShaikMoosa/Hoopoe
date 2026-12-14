@@ -1162,7 +1162,7 @@ checksum = "2304e00983f87ffb38b55b444b5e3b60a884b5d30c0fca7d82fe33449bbe55ea"
 
 [[package]]
 name = "hoopoe-app"
-version = "0.6.0"
+version = "0.7.0"
 dependencies = [
  "hoopoe-core",
  "hoopoe-mcp",
@@ -1174,7 +1174,7 @@ dependencies = [
 
 [[package]]
 name = "hoopoe-core"
-version = "0.6.0"
+version = "0.7.0"
 dependencies = [
  "flate2",
  "serde",
@@ -1183,7 +1183,7 @@ dependencies = [
 
 [[package]]
 name = "hoopoe-mcp"
-version = "0.6.0"
+version = "0.7.0"
 dependencies = [
  "hoopoe-core",
  "rmcp",

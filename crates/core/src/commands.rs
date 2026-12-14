@@ -37,6 +37,13 @@ pub struct UiState {
     /// The view each screen opens first, keyed "issues" or "projects".
     #[serde(default, rename = "defaultView")]
     pub default_view: BTreeMap<String, String>,
+    /// Which inbox filter is in force: "all" or "unread".
+    #[serde(default = "inbox_all", rename = "inboxFilter")]
+    pub inbox_filter: String,
+}
+
+fn inbox_all() -> String {
+    "all".into()
 }
 
 /// The filters a view can narrow its issues with. Every field is optional, so
@@ -94,6 +101,7 @@ impl UiState {
             display_defaults: BTreeMap::new(),
             filters: BTreeMap::new(),
             default_view: BTreeMap::new(),
+            inbox_filter: "all".into(),
         }
     }
 }
@@ -407,6 +415,8 @@ pub struct UiPatch {
     pub filters: Option<BTreeMap<String, ViewFilter>>,
     #[serde(default, rename = "defaultView")]
     pub default_view: Option<BTreeMap<String, String>>,
+    #[serde(default, rename = "inboxFilter")]
+    pub inbox_filter: Option<String>,
 }
 
 /// What the window can ask for. A command the core does not know fails to
@@ -714,6 +724,20 @@ pub enum Command {
         id: u32,
     },
     MarkNotificationsRead,
+    ArchiveNotification {
+        id: u32,
+        archived: bool,
+    },
+    ArchiveReadNotifications,
+    EditComment {
+        number: u32,
+        index: u32,
+        body: String,
+    },
+    DeleteComment {
+        number: u32,
+        index: u32,
+    },
     SetUi {
         patch: UiPatch,
     },
@@ -777,6 +801,7 @@ fn notify(
             day,
             to: person.clone(),
             read: false,
+            archived: false,
         });
     }
 }
@@ -1862,6 +1887,45 @@ pub fn apply(store: &mut Store, ui: &mut UiState, command: Command) {
                 n.read = true;
             }
         }
+        Command::ArchiveNotification { id, archived } => {
+            if let Some(n) = store.notifications.iter_mut().find(|n| n.id == id) {
+                n.archived = archived;
+            }
+        }
+        Command::ArchiveReadNotifications => {
+            for n in store.notifications.iter_mut() {
+                if (n.to.is_empty() || n.to == me) && n.read {
+                    n.archived = true;
+                }
+            }
+        }
+        Command::EditComment {
+            number,
+            index,
+            body,
+        } => {
+            if let Some(i) = store.issue_index(number) {
+                if let Some(comment) = store.issues[i].comments.get_mut(index as usize) {
+                    // Only the author may rewrite their own comment.
+                    if comment.author == me {
+                        comment.body = body;
+                        store.issues[i].updated = today;
+                    }
+                }
+            }
+        }
+        Command::DeleteComment { number, index } => {
+            if let Some(i) = store.issue_index(number) {
+                let own = store.issues[i]
+                    .comments
+                    .get(index as usize)
+                    .is_some_and(|c| c.author == me);
+                if own {
+                    store.issues[i].comments.remove(index as usize);
+                    store.issues[i].updated = today;
+                }
+            }
+        }
         Command::MarkNotificationsRead => {
             for n in store.notifications.iter_mut() {
                 if n.to.is_empty() || n.to == me {
@@ -1891,6 +1955,9 @@ pub fn apply(store: &mut Store, ui: &mut UiState, command: Command) {
             }
             if let Some(v) = patch.sidebar_hidden {
                 ui.sidebar_hidden = v;
+            }
+            if let Some(v) = patch.inbox_filter {
+                ui.inbox_filter = v;
             }
             if let Some(display) = patch.display {
                 ui.display = display;

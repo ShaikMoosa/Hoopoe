@@ -306,7 +306,9 @@ pub fn issue_detail(store: &Store, issue: &Issue) -> IssueDetail {
         comments: issue
             .comments
             .iter()
-            .map(|c| CommentView {
+            .enumerate()
+            .map(|(index, c)| CommentView {
+                index,
                 author: c.author.clone(),
                 body: c.body.clone(),
                 day: iso(c.day),
