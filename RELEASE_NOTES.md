@@ -1,3 +1,16 @@
+# Hoopoe 0.5.0
+
+MCP issue lifecycle, triage and a clear-labels fix.
+
+An agent can now delete an issue into the trash and bring it back: `delete_issue`
+takes the issue and its sub-issues, `restore_issue` returns them, and both
+refuse the wrong state. `list_issues` gained a `triage` filter and every issue
+result now says whether it waits in triage, so an agent can work the triage
+queue: accept with `triage: false` and a status, decline with Canceled, or send
+it back. `update_issue` now also accepts `labels` in `clear`, which the schema
+promised but the call refused, and commenting on a deleted issue returns a
+clear error instead of writing to the trash.
+
 # Hoopoe 0.4.2
 
 MCP project tools.

@@ -238,6 +238,7 @@ pub fn issue_summary(store: &Store, issue: &Issue) -> IssueSummary {
         created: iso(issue.created),
         updated: iso(issue.updated),
         deleted: issue.deleted,
+        triage: issue.triage,
         comment_count: issue.comments.len(),
     }
 }

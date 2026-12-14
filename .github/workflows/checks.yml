@@ -59,6 +59,9 @@ jobs:
       - name: Test the domain model
         run: cargo test --locked -p hoopoe-core
 
+      - name: Test the MCP server
+        run: cargo test --locked -p hoopoe-mcp
+
       - name: Build the MCP server
         run: cargo build --locked -p hoopoe-mcp
 
