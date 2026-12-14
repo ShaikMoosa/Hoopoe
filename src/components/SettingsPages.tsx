@@ -766,3 +766,82 @@ export function SettingsTemplates() {
     </div>
   );
 }
+
+/** Custom emoji: a name and the character it stands for, offered by the
+ *  reaction picker. */
+export function SettingsEmojis() {
+  const snap = useApp((s) => s.snap)!;
+  const run = useApp((s) => s.run);
+  const { store } = snap;
+  const [name, setName] = useState("");
+  const [glyph, setGlyph] = useState("");
+  const emojis = [...store.custom_emojis].sort((a, b) => a.name.localeCompare(b.name));
+
+  const add = () => {
+    const n = name.trim();
+    const g = glyph.trim();
+    if (!n || !g) return;
+    void run({ type: "AddCustomEmoji", name: n, glyph: g });
+    setName("");
+    setGlyph("");
+  };
+
+  return (
+    <div className="set-page">
+      <h1>Emojis</h1>
+      <p className="set-blurb">Custom emoji your team can react with.</p>
+      <div className="set-section">
+        <div className="set-section-head">
+          <span className="set-row-title">Add an emoji</span>
+        </div>
+        <div className="emoji-form">
+          <input
+            className="set-input"
+            aria-label="Emoji name"
+            placeholder="Name, e.g. ship-it"
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+          />
+          <input
+            className="set-input emoji-glyph-input"
+            aria-label="Emoji character"
+            placeholder="🙂"
+            value={glyph}
+            onChange={(e) => setGlyph(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Enter") {
+                e.preventDefault();
+                add();
+              }
+            }}
+          />
+          <button className="set-action" disabled={!name.trim() || !glyph.trim()} onClick={add}>
+            <IconPlus size={12} color={PALETTE.icon} />
+            Add
+          </button>
+        </div>
+      </div>
+      <div className="set-section">
+        <div className="set-section-head">
+          <span className="set-row-title">Your emoji</span>
+        </div>
+        {emojis.length === 0 ? (
+          <p className="set-none">No custom emoji yet.</p>
+        ) : (
+          emojis.map((e) => (
+            <div className="set-row" key={e.name}>
+              <span className="emoji-glyph">{e.glyph}</span>
+              <span className="set-row-title">{e.name}</span>
+              <button
+                className="set-action"
+                onClick={() => void run({ type: "DeleteCustomEmoji", name: e.name })}
+              >
+                Delete
+              </button>
+            </div>
+          ))
+        )}
+      </div>
+    </div>
+  );
+}

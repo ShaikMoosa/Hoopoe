@@ -25,6 +25,7 @@ import {
   IconReviews,
   IconSearch,
   IconSidebar,
+  IconSliders,
   IconTarget,
   IconStar,
   IconViews,
@@ -144,6 +145,23 @@ function TabStrip() {
           </button>
         </div>
       ))}
+      <button
+        className="tab-add"
+        title={snap?.ui.splitTab ? "Close split view" : "Split view"}
+        onClick={() => {
+          if (!snap) return;
+          if (snap.ui.splitTab) {
+            void setUi({ splitTab: null });
+          } else {
+            // The right pane starts on the tab after the active one, or the
+            // same tab when there is only one.
+            const other = snap.ui.tabs[snap.ui.active + 1] ?? snap.ui.tabs[0];
+            if (other) void setUi({ splitTab: other.id });
+          }
+        }}
+      >
+        <IconSliders size={14} />
+      </button>
       <button
         className="tab-add"
         title="New tab"

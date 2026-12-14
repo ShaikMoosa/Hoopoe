@@ -59,15 +59,17 @@ answers.
 
 **Planning**
 - Projects with short keys that prefix issue numbers (`GLY-101`), target dates,
-  milestones and progress.
+  milestones, progress and their own labels.
 - Cycles: two-week time boxes, each with its own count, that issues are
   committed to.
-- Due dates with quick choices and a month calendar; estimates of 1, 2, 3, 5
-  or 8 points.
+- Due dates with quick choices and a month calendar; a per-team estimate
+  scale (Fibonacci, exponential, linear, T-shirt or none).
+- Reminders (`Shift H`) that arrive as an inbox notification once due.
 
 **Views**
 - A board layout with one column per group; drag a card onto another column to
-  change the property the board is grouped by.
+  change the property the board is grouped by, and split the window to show two
+  screens side by side.
 - Filter by label, status and assignee; display options hide completed issues,
   collapse groups and switch between list and board.
 - Saved views remember the filters in force when you saved them.

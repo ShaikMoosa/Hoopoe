@@ -110,6 +110,7 @@ fn creating_an_issue_takes_the_next_number() {
             milestone: None,
             team: s.teams[0].name.clone(),
             triage: false,
+            remind: None,
             creator: s.me.clone(),
             links: Vec::new(),
             subscribers: Vec::new(),

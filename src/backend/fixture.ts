@@ -26,6 +26,7 @@ function normalise(state: Snapshot): void {
   store.milestones ??= [];
   store.notifications ??= [];
   store.label_groups ??= [];
+  for (const t of store.teams) t.estimate_scale ??= "fibonacci";
   store.favourites ??= [];
   store.favourite_projects ??= [];
   store.favourite_views ??= [];
@@ -67,7 +68,10 @@ function normalise(state: Snapshot): void {
       p.status = legacyStatus[p.status] ?? "Backlog";
     }
   }
-  for (const i of store.issues) i.triage ??= false;
+  for (const i of store.issues) {
+    i.triage ??= false;
+    i.remind ??= null;
+  }
   for (const n of store.notifications) n.to ??= "";
   for (const m of store.members) m.handle ??= "";
   for (const l of store.labels) {
@@ -87,7 +91,10 @@ function normalise(state: Snapshot): void {
     n.read ??= false;
     n.archived ??= false;
   }
+  store.project_labels ??= [];
+  store.custom_emojis ??= [];
   for (const p of store.projects) {
+    p.labels ??= [];
     p.team ??= "";
     p.status ??= "Backlog";
     p.health ??= null;
@@ -124,6 +131,7 @@ function normalise(state: Snapshot): void {
   ui.filters ??= {};
   ui.defaultView ??= {};
   ui.inboxFilter ??= "all";
+  ui.splitTab ??= null;
   // The window always has somewhere to go, as it does in the core.
   if (!ui.tabs || ui.tabs.length === 0) ui.tabs = defaultTabs(state);
   ui.active = Math.min(Math.max(ui.active ?? 0, 0), ui.tabs.length - 1);
@@ -438,6 +446,7 @@ export function fixtureBackend() {
           if (patch.filters !== undefined) ui.filters = patch.filters;
           if (patch.defaultView !== undefined) ui.defaultView = patch.defaultView;
           if (patch.inboxFilter !== undefined) ui.inboxFilter = patch.inboxFilter;
+          if (patch.splitTab !== undefined) ui.splitTab = patch.splitTab;
           break;
         }
 
@@ -486,6 +495,7 @@ export function fixtureBackend() {
             milestone: null,
             team: command.team,
             triage: command.triage ?? false,
+            remind: null,
             creator: store.me,
             links: [],
             subscribers: [store.me],
@@ -554,6 +564,12 @@ export function fixtureBackend() {
           break;
         }
 
+        case "UpdateTeam": {
+          const team = store.teams.find((t) => t.name === command.name);
+          if (team && command.estimate_scale) team.estimate_scale = command.estimate_scale;
+          break;
+        }
+
         case "CreateTeam": {
           const name = command.name.trim();
           const key = command.key.trim().toUpperCase();
@@ -562,7 +578,12 @@ export function fixtureBackend() {
             key !== "" &&
             !store.teams.some((t) => t.name === name || t.key === key);
           if (free) {
-            store.teams.push({ name, key, rgb: command.rgb ?? [124, 108, 255] });
+            store.teams.push({
+              name,
+              key,
+              rgb: command.rgb ?? [124, 108, 255],
+              estimate_scale: "fibonacci",
+            });
           }
           break;
         }
@@ -776,6 +797,7 @@ export function fixtureBackend() {
               resources: [],
               updates: [],
               archived: false,
+              labels: [],
             };
             store.projects.push(project);
           }
@@ -838,6 +860,40 @@ export function fixtureBackend() {
         case "RemoveLabelGroup": {
           store.label_groups = store.label_groups.filter((g) => g !== command.name);
           for (const l of store.labels) if (l.group === command.name) l.group = null;
+          break;
+        }
+
+        case "AddProjectLabel": {
+          const name = command.name.trim();
+          if (name && !store.project_labels.some((l) => l.name === name)) {
+            store.project_labels.push({
+              name,
+              rgb: command.rgb ?? [124, 108, 255],
+              description: "",
+              group: null,
+              created: now,
+            });
+          }
+          break;
+        }
+
+        case "AddCustomEmoji": {
+          const name = command.name.trim();
+          const glyph = command.glyph.trim();
+          if (name && glyph && !store.custom_emojis.some((e) => e.name === name)) {
+            store.custom_emojis.push({ name, glyph });
+          }
+          break;
+        }
+
+        case "DeleteCustomEmoji": {
+          store.custom_emojis = store.custom_emojis.filter((e) => e.name !== command.name);
+          break;
+        }
+
+        case "DeleteProjectLabel": {
+          store.project_labels = store.project_labels.filter((l) => l.name !== command.name);
+          for (const p of store.projects) p.labels = p.labels.filter((l) => l !== command.name);
           break;
         }
 
@@ -1230,6 +1286,15 @@ export function fixtureBackend() {
         case "DeleteCycle": {
           store.cycles = store.cycles.filter((c) => c.name !== command.name);
           for (const i of store.issues) if (i.cycle === command.name) i.cycle = null;
+          break;
+        }
+
+        case "SetReminder": {
+          const issue = store.issues.find((i) => i.number === command.number);
+          if (issue) {
+            issue.remind = command.day;
+            issue.updated = now;
+          }
           break;
         }
 

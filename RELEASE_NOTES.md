@@ -1,3 +1,16 @@
+# Hoopoe 0.9.0
+
+Per-team estimates, project labels, custom emoji, reminders and split view.
+
+Each team picks its estimate scale (none, Fibonacci, exponential, linear or
+T-shirt) from Teams; the issue rail, chips and MCP validation follow it, and a
+T-shirt scale reads as sizes. Projects get their own label set, managed in
+Settings › Projects › Labels and set from the project rail, kept apart from
+issue labels. Custom emoji added in Settings › Features › Emojis join the
+reaction picker. A due reminder (`Shift H`, or MCP `remind`) becomes one inbox
+notification the next time the app opens. A tab can be split so two screens
+show side by side (`Alt ⇧ 1-9` picks the right pane).
+
 # Hoopoe 0.8.0
 
 A second parity batch: comments react, cycles chart, documents read, teams archive.

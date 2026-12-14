@@ -8,6 +8,7 @@ import {
   Avatar,
   IconArrowRight,
   IconCalendar,
+  IconCheck,
   IconChevronDown,
   IconClose,
   IconCompose,
@@ -109,7 +110,7 @@ function statusGroup(store: Store, name: string): ProjectStatus {
 
 const PRIORITIES: Priority[] = ["None", "Urgent", "High", "Medium", "Low"];
 
-type RailField = "status" | "priority" | "lead" | "dates";
+type RailField = "status" | "priority" | "lead" | "dates" | "labels";
 
 export function ProjectRail({
   project,
@@ -195,6 +196,33 @@ export function ProjectRail({
                   {m.name}
                 </button>
               ))}
+            </>
+          ) : null}
+          {field === "labels" ? (
+            <>
+              {store.project_labels.length === 0 ? (
+                <span className="prail-empty">No project labels yet</span>
+              ) : null}
+              {store.project_labels.map((l) => {
+                const on = project.labels.includes(l.name);
+                return (
+                  <button
+                    key={l.name}
+                    className={on ? "prail-option on" : "prail-option"}
+                    onClick={() =>
+                      patch({
+                        labels: on
+                          ? project.labels.filter((name) => name !== l.name)
+                          : [...project.labels, l.name],
+                      })
+                    }
+                  >
+                    <i className="status-dot" style={{ background: `rgb(${l.rgb.join(",")})` }} />
+                    {l.name}
+                    {on ? <IconCheck size={13} color={PALETTE.icon} /> : null}
+                  </button>
+                );
+              })}
             </>
           ) : null}
           {field === "dates" ? (
@@ -339,10 +367,31 @@ export function ProjectRail({
             <span className={project.target === null ? "dim" : ""}>{fmt(project.target)}</span>
           </>,
         )}
-        <PropRow label="Labels">
-          <IconTag size={14} color={PALETTE.dim} />
-          <span className="dim">No labels</span>
-        </PropRow>
+        {row(
+          "labels",
+          "Labels",
+          <>
+            <IconTag size={14} color={PALETTE.dim} />
+            {project.labels.length === 0 ? (
+              <span className="dim">No labels</span>
+            ) : (
+              <span className="prail-label-chips">
+                {project.labels.map((name) => {
+                  const l = store.project_labels.find((x) => x.name === name);
+                  return (
+                    <span
+                      className="chip"
+                      key={name}
+                      style={l ? { borderColor: `rgb(${l.rgb.join(",")})` } : undefined}
+                    >
+                      {name}
+                    </span>
+                  );
+                })}
+              </span>
+            )}
+          </>,
+        )}
         <button className="prail-archive" onClick={() => patch({ archived: !project.archived })}>
           {project.archived ? "Restore project" : "Archive project"}
         </button>

@@ -152,6 +152,7 @@ export function App() {
   const [linkRequest, setLinkRequest] = useState<{ nonce: number } | null>(null);
   const [templateRequest, setTemplateRequest] = useState<{ nonce: number } | null>(null);
   const [teamRequest, setTeamRequest] = useState<{ nonce: number } | null>(null);
+  const [reminderRequest, setReminderRequest] = useState<{ nonce: number } | null>(null);
   /** An issue drawn over the whole window, from `V`. */
   const [fullscreenIssue, setFullscreenIssue] = useState<number | null>(null);
   const requestSeq = useRef(0);
@@ -379,6 +380,12 @@ export function App() {
         );
         return state.setUi({ tabs });
       }
+      case "go-split-view-tab": {
+        const index = Number(key) - 1;
+        const target = state.snap?.ui.tabs[index];
+        if (!target) return;
+        return setSplit(target.id);
+      }
       case "toggle-left-sidebar":
         return state.setUi({ sidebarOpen: !state.snap?.ui.sidebarOpen });
       case "display-options":
@@ -405,6 +412,11 @@ export function App() {
         const issue = activeIssue(state.snap);
         if (!issue) return;
         return setTeamRequest({ nonce: nextRequest() });
+      }
+      case "remind": {
+        const issue = activeIssue(state.snap);
+        if (!issue) return;
+        return setReminderRequest({ nonce: nextRequest() });
       }
       case "go-reviews":
         return open("reviews", null, "Reviews");
@@ -646,7 +658,6 @@ export function App() {
   const tab = activeTab(snap)!;
   const { store } = snap;
   const team = tab.team ?? store.teams[0]?.name ?? "";
-  const view = tab.view ?? "all";
 
   const setView = (next: string) => {
     const tabs: Tab[] = snap.ui.tabs.map((t, i) =>
@@ -780,6 +791,7 @@ export function App() {
               projectName={fs.project}
               onOpenIssue={openInFull}
               teamRequest={teamRequest}
+              reminderRequest={reminderRequest}
               onDelete={() => {
                 setFullscreenIssue(null);
                 const t = snap.ui.tabs.find(
@@ -804,21 +816,23 @@ export function App() {
     }
   }
 
-  let body: React.ReactNode;
-
+  const renderTabBody = (tab: Tab): React.ReactNode => {
+    const team = tab.team ?? store.teams[0]?.name ?? "";
+    const view = tab.view ?? "all";
   if (tab.kind === "issue") {
     const issue = store.issues.find((i) => String(i.number) === tab.target);
     const openRelated = (n: number) => {
       const next = store.issues.find((i) => i.number === n);
       if (next) openIssue(next);
     };
-    body = issue ? (
+    return issue ? (
       <>
         <IssueHeader
           issue={issue}
           projectName={issue.project}
           onOpenIssue={openRelated}
           teamRequest={teamRequest}
+          reminderRequest={reminderRequest}
           onDelete={() => closeIssueTab(tab.id)}
         />
         <IssueDetail
@@ -835,7 +849,7 @@ export function App() {
     ) : null;
   } else if (tab.kind === "project") {
     const project = store.projects.find((p) => p.name === tab.target);
-    body = project ? (
+    return project ? (
       <>
         <ProjectHeader project={project} />
         <ProjectPage
@@ -859,7 +873,7 @@ export function App() {
     // drawing an empty page.
     const saved = store.views.find((v) => v.name === tab.target);
     if (!saved) {
-      body = (
+      return (
         <>
           <Header
             title="Issues"
@@ -893,7 +907,7 @@ export function App() {
         </>
       );
     } else
-    body = saved ? (
+    return saved ? (
       <>
         <Header
           title={saved.name}
@@ -934,7 +948,7 @@ export function App() {
       </>
     ) : null;
   } else if (tab.kind === "cycles") {
-    body = (
+    return (
       <>
         <Header
           title="Cycles"
@@ -946,7 +960,7 @@ export function App() {
     );
   } else if (tab.kind === "cycle") {
     const cycle = store.cycles.find((c) => c.name === tab.target);
-    body = (
+    return (
       <>
         <Header
           title={tab.title}
@@ -985,7 +999,7 @@ export function App() {
       </>
     );
   } else if (tab.kind === "documents") {
-    body = (
+    return (
       <>
         <Header
           title="Documents"
@@ -1001,7 +1015,7 @@ export function App() {
   } else if (tab.kind === "document") {
     const docId = Number(tab.target);
     const doc = store.documents.find((d) => d.id === docId);
-    body = (
+    return (
       <>
         <Header
           title={doc?.title ?? "Document"}
@@ -1018,7 +1032,7 @@ export function App() {
       </>
     );
   } else if (tab.kind === "reviews") {
-    body = (
+    return (
       <>
         <Header
           title="Reviews"
@@ -1031,7 +1045,7 @@ export function App() {
   } else if (tab.kind === "home") {
     const homeTeam = tab.team ? store.teams.find((t) => t.name === tab.team) : undefined;
     const teamGone = tab.team !== null && !homeTeam;
-    body = (
+    return (
       <>
         <Header
           title={tab.team ?? "Home"}
@@ -1061,7 +1075,7 @@ export function App() {
       </>
     );
   } else if (tab.kind === "triage") {
-    body = (
+    return (
       <>
         <Header
           title="Triage"
@@ -1072,7 +1086,7 @@ export function App() {
       </>
     );
   } else if (tab.kind === "drafts") {
-    body = (
+    return (
       <>
         <Header
           title="Drafts"
@@ -1100,7 +1114,7 @@ export function App() {
       </>
     );
   } else if (tab.kind === "members") {
-    body = (
+    return (
       <>
         <Header
           title="Members"
@@ -1111,7 +1125,7 @@ export function App() {
       </>
     );
   } else if (tab.kind === "teams") {
-    body = (
+    return (
       <>
         <Header
           title="Teams"
@@ -1133,7 +1147,7 @@ export function App() {
       </>
     );
   } else if (tab.kind === "agent") {
-    body = (
+    return (
       <>
         <Header
           title="Agent"
@@ -1147,7 +1161,7 @@ export function App() {
       </>
     );
   } else if (tab.kind === "automations") {
-    body = (
+    return (
       <>
         <Header
           title="Automations"
@@ -1161,7 +1175,7 @@ export function App() {
       </>
     );
   } else if (tab.kind === "archive") {
-    body = (
+    return (
       <>
         <Header
           title="Archive"
@@ -1172,7 +1186,7 @@ export function App() {
       </>
     );
   } else if (tab.kind === "initiatives") {
-    body = (
+    return (
       <>
         <Header
           title="Initiatives"
@@ -1190,7 +1204,7 @@ export function App() {
       </>
     );
   } else if (tab.kind === "dashboards") {
-    body = (
+    return (
       <>
         <Header
           title="Dashboards"
@@ -1204,7 +1218,7 @@ export function App() {
       </>
     );
   } else if (tab.kind === "customers") {
-    body = (
+    return (
       <>
         <Header
           title="Customers"
@@ -1218,7 +1232,7 @@ export function App() {
       </>
     );
   } else if (tab.kind === "customize") {
-    body = (
+    return (
       <>
         <Header
           title="Customize sidebar"
@@ -1229,7 +1243,7 @@ export function App() {
       </>
     );
   } else {
-    body = (
+    return (
       <>
         <Header
           title={
@@ -1315,6 +1329,14 @@ export function App() {
       </>
     );
   }
+
+  };
+
+  const body = renderTabBody(tab);
+  const splitTab = snap.ui.splitTab
+    ? snap.ui.tabs.find((t) => t.id === snap.ui.splitTab) ?? null
+    : null;
+  const setSplit = (id: string | null) => void setUi({ splitTab: id });
 
   const contextLabel =
     tab.kind === "issue"
@@ -1410,7 +1432,18 @@ export function App() {
 
   return (
     <>
-      <Shell onHelp={() => setShortcutsOpen(true)}>{body}</Shell>
+      <Shell onHelp={() => setShortcutsOpen(true)}>
+        {splitTab ? (
+          <div className="split-panes">
+            <div className="split-pane">{body}</div>
+            <div className="split-pane split-pane-right">
+              {renderTabBody(splitTab)}
+            </div>
+          </div>
+        ) : (
+          body
+        )}
+      </Shell>
       <CommandMenu
         open={commandOpen}
         onClose={() => setCommandOpen(false)}

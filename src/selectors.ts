@@ -529,6 +529,29 @@ export function groupIssues(issues: Issue[], ctx: GroupContext): Group[] {
   return groups;
 }
 
+/** The points a team's estimate scale offers, in menu order. */
+export function estimateValues(scale: string | undefined): number[] {
+  switch (scale) {
+    case "none":
+      return [];
+    case "linear":
+    case "tshirt":
+      return [1, 2, 3, 4, 5];
+    case "exponential":
+      return [1, 2, 4, 8, 16];
+    default:
+      return [1, 2, 3, 5, 8];
+  }
+}
+
+/** How a point reads under a scale: T-shirt sizes rather than numbers. */
+export function estimateLabel(scale: string | undefined, points: number): string {
+  if (scale === "tshirt") {
+    return ["XS", "S", "M", "L", "XL"][points - 1] ?? String(points);
+  }
+  return `${points} ${points === 1 ? "Point" : "Points"}`;
+}
+
 /** Issues whose project is archived, or that are in the trash, stay out of
  *  every list. */
 export function visibleIssues(store: Store): Issue[] {

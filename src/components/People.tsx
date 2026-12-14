@@ -148,6 +148,29 @@ export function TeamsScreen({ onOpenTeam }: { onOpenTeam: (name: string) => void
               <span className="people-meta">
                 {issues} {issues === 1 ? "issue" : "issues"}
               </span>
+              <select
+                className="people-scale"
+                aria-label={`${t.name} estimate scale`}
+                value={t.estimate_scale ?? "fibonacci"}
+                onChange={(e) =>
+                  void run({
+                    type: "UpdateTeam",
+                    name: t.name,
+                    estimate_scale: e.target.value as
+                      | "none"
+                      | "fibonacci"
+                      | "exponential"
+                      | "linear"
+                      | "tshirt",
+                  })
+                }
+              >
+                <option value="none">No estimates</option>
+                <option value="fibonacci">Fibonacci</option>
+                <option value="exponential">Exponential</option>
+                <option value="linear">Linear</option>
+                <option value="tshirt">T-shirt</option>
+              </select>
               <button
                 className="people-remove"
                 disabled={store.teams.length <= 1}
