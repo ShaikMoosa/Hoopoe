@@ -113,6 +113,27 @@ export interface Issue {
 }
 
 export type ProjectStatus = "Backlog" | "Planned" | "InProgress" | "Completed" | "Canceled";
+
+/** A named project status inside one of the five groups. */
+export interface ProjectStatusDef {
+  name: string;
+  group: ProjectStatus;
+  rgb: Rgb;
+}
+
+/** A reusable issue body and set of properties. */
+export interface Template {
+  id: number;
+  name: string;
+  title: string;
+  description: string;
+  project: string | null;
+  team: string | null;
+  status: Status | null;
+  priority: Priority | null;
+  labels: string[];
+  assignee: string | null;
+}
 export type ProjectHealth = "OnTrack" | "AtRisk" | "OffTrack" | null;
 
 export interface ProjectResource {
@@ -136,7 +157,8 @@ export interface Project {
   target: number | null;
   start: number | null;
   team: string;
-  status: ProjectStatus;
+  /** The name of a status in `store.project_statuses`. */
+  status: string;
   health: ProjectHealth;
   priority: Priority;
   members: string[];
@@ -247,6 +269,12 @@ export interface Store {
   next_document: number;
   drafts: Draft[];
   next_draft: number;
+  project_statuses: ProjectStatusDef[];
+  templates: Template[];
+  next_template: number;
+  initiatives_enabled: boolean;
+  initiative_update_schedule: string;
+  setup_done: string[];
 }
 
 export type ScreenKind =
@@ -377,6 +405,33 @@ export type Command =
       parent?: number | null;
     }
   | { type: "DeleteDraft"; id: number }
+  | {
+      type: "SaveTemplate";
+      id?: number | null;
+      name: string;
+      title?: string;
+      description?: string;
+      project?: string | null;
+      team?: string | null;
+      status?: Status | null;
+      priority?: Priority | null;
+      labels?: string[];
+      assignee?: string | null;
+    }
+  | { type: "DeleteTemplate"; id: number }
+  | { type: "AddProjectStatus"; group: ProjectStatus; name: string; rgb?: Rgb | null }
+  | {
+      type: "UpdateProjectStatus";
+      name: string;
+      patch: { name?: string; rgb?: Rgb };
+    }
+  | { type: "DeleteProjectStatus"; name: string }
+  | {
+      type: "UpdateFeatures";
+      initiatives_enabled?: boolean;
+      initiative_update_schedule?: string;
+    }
+  | { type: "SetSetupDone"; id: string; done: boolean }
   | { type: "CreateTeam"; name: string; key: string; rgb?: Rgb | null }
   | { type: "AddRelation"; number: number; kind: IssueRelation["kind"]; other: number }
   | { type: "RemoveRelation"; number: number; kind: IssueRelation["kind"]; other: number }

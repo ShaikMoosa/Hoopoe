@@ -375,6 +375,61 @@ pub enum ProjectStatus {
     Canceled,
 }
 
+impl ProjectStatus {
+    /// The label the reference shows for a group.
+    pub fn label(self) -> &'static str {
+        match self {
+            ProjectStatus::Backlog => "Backlog",
+            ProjectStatus::Planned => "Planned",
+            ProjectStatus::InProgress => "In Progress",
+            ProjectStatus::Completed => "Completed",
+            ProjectStatus::Canceled => "Canceled",
+        }
+    }
+
+    pub fn all() -> [ProjectStatus; 5] {
+        [
+            ProjectStatus::Backlog,
+            ProjectStatus::Planned,
+            ProjectStatus::InProgress,
+            ProjectStatus::Completed,
+            ProjectStatus::Canceled,
+        ]
+    }
+}
+
+/// One project status: a name inside a group, with its own colour.
+#[derive(Serialize, Deserialize, Clone, Debug)]
+pub struct ProjectStatusDef {
+    pub name: String,
+    pub group: ProjectStatus,
+    #[serde(default)]
+    pub rgb: (u8, u8, u8),
+}
+
+/// A reusable issue body and set of properties.
+#[derive(Serialize, Deserialize, Clone, Debug)]
+pub struct Template {
+    pub id: u32,
+    pub name: String,
+    #[serde(default)]
+    pub title: String,
+    #[serde(default)]
+    pub description: String,
+    #[serde(default)]
+    pub project: Option<String>,
+    #[serde(default)]
+    pub team: Option<String>,
+    #[serde(default)]
+    pub status: Option<Status>,
+    #[serde(default)]
+    pub priority: Option<Priority>,
+    #[serde(default)]
+    pub labels: Vec<String>,
+    #[serde(default)]
+    pub assignee: Option<String>,
+}
+
 #[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Eq, Debug)]
 pub enum ProjectHealth {
     OnTrack,
@@ -512,7 +567,7 @@ pub struct Project {
     #[serde(default)]
     pub team: String,
     #[serde(default = "default_project_status")]
-    pub status: ProjectStatus,
+    pub status: String,
     #[serde(default)]
     pub health: Option<ProjectHealth>,
     #[serde(default)]
@@ -527,8 +582,8 @@ pub struct Project {
     pub archived: bool,
 }
 
-fn default_project_status() -> ProjectStatus {
-    ProjectStatus::Backlog
+fn default_project_status() -> String {
+    "Backlog".into()
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug)]
@@ -631,6 +686,21 @@ pub struct Store {
     pub drafts: Vec<Draft>,
     #[serde(default)]
     pub next_draft: u32,
+    /// Project statuses, a name inside one of the five groups.
+    #[serde(default)]
+    pub project_statuses: Vec<ProjectStatusDef>,
+    /// Reusable issue bodies and properties.
+    #[serde(default)]
+    pub templates: Vec<Template>,
+    #[serde(default)]
+    pub next_template: u32,
+    /// Feature switches and the overview's setup progress.
+    #[serde(default)]
+    pub initiatives_enabled: bool,
+    #[serde(default)]
+    pub initiative_update_schedule: String,
+    #[serde(default)]
+    pub setup_done: Vec<String>,
 }
 
 impl Store {
@@ -825,7 +895,12 @@ impl Store {
                 .first()
                 .map(|t| t.name.clone())
                 .unwrap_or_default(),
-            status: ProjectStatus::Planned,
+            status: self
+                .project_statuses
+                .iter()
+                .find(|s| s.group == ProjectStatus::Planned)
+                .map(|s| s.name.clone())
+                .unwrap_or_else(|| "Planned".to_string()),
             health: None,
             priority: Priority::None,
             members: vec![self.me.clone()],
@@ -915,6 +990,65 @@ impl Store {
             copy.name = candidate;
         }
         self.add_view(copy)
+    }
+
+    /// The five statuses a fresh workspace starts with, one per group.
+    pub fn default_statuses() -> Vec<ProjectStatusDef> {
+        ProjectStatus::all()
+            .iter()
+            .map(|g| ProjectStatusDef {
+                name: g.label().to_string(),
+                group: *g,
+                rgb: match g {
+                    ProjectStatus::Backlog => (138, 143, 152),
+                    ProjectStatus::Planned => (94, 106, 210),
+                    ProjectStatus::InProgress => (242, 201, 76),
+                    ProjectStatus::Completed => (94, 106, 210),
+                    ProjectStatus::Canceled => (107, 107, 107),
+                },
+            })
+            .collect()
+    }
+
+    /// Brings an older file up to date: statuses exist, and a project's
+    /// status names one of them.
+    pub fn migrate(&mut self) {
+        if self.project_statuses.is_empty() {
+            self.project_statuses = Store::default_statuses();
+        }
+        // Older files held the group enum's name, e.g. "InProgress".
+        for p in &mut self.projects {
+            if self.project_statuses.iter().any(|s| s.name == p.status) {
+                continue;
+            }
+            let group = match p.status.as_str() {
+                "InProgress" => Some(ProjectStatus::InProgress),
+                "Planned" => Some(ProjectStatus::Planned),
+                "Completed" => Some(ProjectStatus::Completed),
+                "Canceled" => Some(ProjectStatus::Canceled),
+                "Backlog" => Some(ProjectStatus::Backlog),
+                _ => None,
+            };
+            // The status the old name stood for, or that group's first status,
+            // or whatever the workspace starts with.
+            p.status = group
+                .and_then(|g| self.project_statuses.iter().find(|s| s.group == g))
+                .or_else(|| self.project_statuses.first())
+                .map(|s| s.name.clone())
+                .unwrap_or_else(|| "Backlog".to_string());
+        }
+        const SCHEDULES: [&str; 4] = ["Daily", "Weekly on Monday", "Every two weeks", "Monthly"];
+        if !SCHEDULES.contains(&self.initiative_update_schedule.as_str()) {
+            self.initiative_update_schedule = "Weekly on Monday".into();
+        }
+    }
+
+    pub fn project_status(&self, name: &str) -> Option<&ProjectStatusDef> {
+        self.project_statuses.iter().find(|s| s.name == name)
+    }
+
+    pub fn template(&self, id: u32) -> Option<&Template> {
+        self.templates.iter().find(|t| t.id == id)
     }
 
     pub fn document(&self, id: u32) -> Option<&Document> {

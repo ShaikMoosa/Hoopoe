@@ -4,6 +4,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   applyFilter,
+  buildRows,
   childProgress,
   childProgressMap,
   emptyFilter,
@@ -12,6 +13,8 @@ import {
   draftPreview,
   filterFromView,
   groupDocumentsByMonth,
+  groupIssues,
+  issuesForView,
   issuesForSavedView,
   reviewEntries,
   sameFilter,
@@ -39,11 +42,11 @@ function issue(over = {}) {
     parent: over.parent ?? null,
     cycle: null,
     milestone: null,
-    team: "Design",
+    team: over.team ?? "Design",
     creator: over.creator ?? "Avery Quinn",
     triage: over.triage ?? false,
     links: over.links ?? [],
-    subscribers: [],
+    subscribers: over.subscribers ?? [],
     relations: [],
     status_since: 20000,
     events: [],
@@ -250,4 +253,174 @@ test("a draft preview is one trimmed line", () => {
   const long = "x".repeat(120);
   assert.ok(draftPreview({ description: long }).endsWith("…"));
   assert.equal(draftPreview({ description: long }).length, 91);
+});
+
+/* ---------- grouping, rows and views ---------- */
+
+const baseOptions = {
+  layout: "list",
+  group: "Status",
+  subGroup: "No grouping",
+  order: "Priority",
+  orderCompletedByRecency: false,
+  completed: "All",
+  showSubIssues: true,
+  nested: "Show matching",
+  showEmptyGroups: false,
+  showEmptyColumns: false,
+  properties: [],
+  collapsed: [],
+  hidden: [],
+};
+const options = (over = {}) => ({ ...baseOptions, ...over });
+
+test("grouping by status keeps the workflow order", () => {
+  const todo = issue({ status: "Todo" });
+  const done = issue({ status: "Done" });
+  const doing = issue({ status: "InProgress" });
+  const all = [todo, done, doing];
+  const groups = groupIssues(all, { all, options: options(), team: "Design" });
+  assert.deepEqual(
+    groups.map((g) => g.key),
+    ["InProgress", "Todo", "Done"],
+  );
+  assert.deepEqual(
+    groups.map((g) => g.count),
+    [1, 1, 1],
+  );
+});
+
+test("no grouping is one group, and the other groupings bucket correctly", () => {
+  const a = issue({ priority: "Urgent", assignee: "Sam Rivera", project: "Docs", labels: ["Bug"] });
+  const b = issue({ priority: "Low", assignee: null, project: "Docs", labels: [] });
+  const all = [a, b];
+  const none = groupIssues(all, { all, options: options({ group: "No grouping" }), team: "Design" });
+  assert.equal(none.length, 1);
+  assert.equal(none[0].key, "all");
+
+  const byPriority = groupIssues(all, { all, options: options({ group: "Priority" }), team: "Design" });
+  assert.deepEqual(byPriority.map((g) => g.key), ["Urgent", "Low"]);
+
+  const byAssignee = groupIssues(all, { all, options: options({ group: "Assignee" }), team: "Design" });
+  assert.deepEqual(byAssignee.map((g) => g.key), ["Sam Rivera", "Unassigned"]);
+
+  const byLabel = groupIssues(all, { all, options: options({ group: "Label" }), team: "Design" });
+  assert.deepEqual(byLabel.map((g) => g.key).sort(), ["Bug", "No label"]);
+});
+
+test("empty groups show only when asked", () => {
+  const all = [issue({ status: "Todo" })];
+  const off = groupIssues(all, { all, options: options(), team: "Design" });
+  assert.equal(off.length, 1);
+  const on = groupIssues(all, { all, options: options({ showEmptyGroups: true }), team: "Design" });
+  assert.ok(on.length > 1);
+  assert.ok(on.some((g) => g.count === 0));
+});
+
+test("ordering and completed options narrow the list", () => {
+  const now = Math.floor(Date.now() / 86400000);
+  const alpha = issue({ title: "Alpha", status: "Todo", updated: now });
+  const beta = issue({ title: "Beta", status: "Todo", updated: now - 1 });
+  const old = issue({ title: "Old", status: "Done", updated: now - 40 });
+  const all = [beta, alpha, old];
+
+  const byTitle = groupIssues(all, { all, options: options({ order: "Title" }), team: "Design" });
+  assert.deepEqual(byTitle[0].rows.map((r) => r.issue.title), ["Alpha", "Beta"]);
+
+  const hidden = groupIssues(all, { all, options: options({ completed: "Hidden" }), team: "Design" });
+  assert.ok(hidden.every((g) => g.rows.every((r) => r.issue.status !== "Done")));
+
+  const recent = groupIssues(all, { all, options: options({ completed: "Past week" }), team: "Design" });
+  assert.ok(recent.every((g) => g.rows.every((r) => r.issue.number !== old.number)));
+});
+
+test("showSubIssues false leaves children out of the groups", () => {
+  const parent = issue({ number: 1 });
+  const child = issue({ number: 2, parent: 1 });
+  const all = [parent, child];
+  const shown = groupIssues(all, { all, options: options(), team: "Design" });
+  const total = shown.reduce((n, g) => n + g.count, 0);
+  assert.equal(total, 2);
+  const hidden = groupIssues(all, { all, options: options({ showSubIssues: false }), team: "Design" });
+  const kept = hidden.reduce((n, g) => n + g.count, 0);
+  assert.equal(kept, 1);
+});
+
+test("rows nest children, dim the ancestors outside the group and lift orphans", () => {
+  const parent = issue({ number: 1, status: "Todo" });
+  const child = issue({ number: 2, parent: 1, status: "InProgress" });
+  const orphan = issue({ number: 3, parent: 99, status: "Todo" });
+  const all = [parent, child, orphan];
+
+  const group = [child];
+  const matching = buildRows(group, all, "Show matching");
+  assert.deepEqual(
+    matching.map((r) => [r.issue.number, r.depth, r.ancestor]),
+    [
+      [1, 0, true],
+      [2, 1, false],
+    ],
+  );
+  const hiddenAncestors = buildRows(group, all, "Hide");
+  assert.deepEqual(
+    hiddenAncestors.map((r) => [r.issue.number, r.depth, r.ancestor]),
+    [[2, 0, false]],
+  );
+
+  const orphanRows = buildRows([orphan], all, "Show matching");
+  assert.deepEqual(
+    orphanRows.map((r) => [r.issue.number, r.depth]),
+    [[3, 0]],
+  );
+
+  // A parent and child in the same group keep their indent.
+  const together = buildRows([parent, child], all, "Show matching");
+  assert.deepEqual(
+    together.map((r) => [r.issue.number, r.depth]),
+    [
+      [1, 0],
+      [2, 1],
+    ],
+  );
+});
+
+test("each view tab scopes the issues the way its name says", () => {
+  const active = issue({
+    status: "InProgress",
+    team: "Design",
+    assignee: "Avery Quinn",
+    creator: "Sam Rivera",
+    subscribers: ["Avery Quinn"],
+  });
+  const review = issue({ status: "InReview", team: "Design", creator: "Avery Quinn" });
+  const backlog = issue({
+    status: "Backlog",
+    team: "Design",
+    creator: "Sam Rivera",
+    subscribers: ["Avery Quinn"],
+  });
+  const done = issue({ status: "Done", team: "Ops", assignee: "Sam Rivera" });
+  const all = [active, review, backlog, done];
+
+  const ids = (list) => list.map((i) => i.number).sort((a, b) => a - b);
+  assert.deepEqual(ids(issuesForView(all, "active", "Design")), ids([active, review]));
+  assert.deepEqual(ids(issuesForView(all, "backlog", "Design")), [backlog.number]);
+  assert.deepEqual(ids(issuesForView(all, "all", "Design")), ids([active, review, backlog]));
+  assert.deepEqual(ids(issuesForView(all, "assigned", "Design", "Avery Quinn")), [active.number]);
+  assert.deepEqual(ids(issuesForView(all, "created", "Design", "Avery Quinn")), [review.number]);
+  assert.deepEqual(
+    ids(issuesForView(all, "subscribed", "Design", "Avery Quinn")),
+    ids([active, backlog]),
+  );
+});
+
+test("child progress counts direct and deep descendants and ignores deleted ones", () => {
+  const root = issue({ number: 1 });
+  const child = issue({ number: 2, parent: 1, status: "Done" });
+  const grandchild = issue({ number: 3, parent: 2, status: "Done" });
+  const gone = issue({ number: 4, parent: 1, deleted: true });
+  const all = [root, child, grandchild, gone];
+  assert.deepEqual(childProgress(root, all), { done: 2, total: 2 });
+  assert.deepEqual(childProgress(child, all), { done: 1, total: 1 });
+  assert.deepEqual(childProgress(grandchild, all), { done: 0, total: 0 });
 });

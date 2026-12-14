@@ -532,6 +532,7 @@ export function IssueDetail({
   subscribersRequest,
   relationRequest,
   linkRequest,
+  templateRequest,
 }: {
   issue: Issue;
   onOpenIssue: (n: number) => void;
@@ -545,6 +546,8 @@ export function IssueDetail({
   relationRequest?: { kind: RelationKind; nonce: number } | null;
   /** Ctrl Alt L asked for a link. */
   linkRequest?: { nonce: number } | null;
+  /** Ctrl Alt Shift T asked for a template. */
+  templateRequest?: { nonce: number } | null;
 }) {
   const snap = useApp((s) => s.snap)!;
   const { store } = snap;
@@ -658,6 +661,15 @@ export function IssueDetail({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [relationRequest?.nonce]);
 
+  const [templateOpen, setTemplateOpen] = useState(false);
+  const lastTemplate = useRef(templateRequest?.nonce ?? 0);
+  useEffect(() => {
+    if (!templateRequest || templateRequest.nonce === lastTemplate.current) return;
+    lastTemplate.current = templateRequest.nonce;
+    setTemplateOpen(true);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [templateRequest?.nonce]);
+
   const lastLink = useRef(linkRequest?.nonce ?? 0);
   useEffect(() => {
     if (!linkRequest || linkRequest.nonce === lastLink.current) return;
@@ -667,6 +679,19 @@ export function IssueDetail({
     setLinkDraft({ kind: "Url", label: "", url: "", state: "Open" });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [linkRequest?.nonce]);
+
+  useEffect(() => {
+    if (!templateOpen) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        e.preventDefault();
+        e.stopPropagation();
+        setTemplateOpen(false);
+      }
+    };
+    document.addEventListener("keydown", onKey, true);
+    return () => document.removeEventListener("keydown", onKey, true);
+  }, [templateOpen]);
 
   useEffect(() => {
     if (!relMenu && !relDraft && !linkDraft) return;
@@ -1014,6 +1039,25 @@ export function IssueDetail({
     setRelDraft(null);
     void run({ type: "AddRelation", number: issue.number, kind, other });
   };
+  const applyTemplate = (t: {
+    description: string;
+    status: Status | null;
+    priority: Priority | null;
+    labels: string[];
+    assignee: string | null;
+    project: string | null;
+  }) => {
+    const patch: Partial<Issue> = {};
+    if (t.description) patch.description = t.description;
+    if (t.status) patch.status = t.status;
+    if (t.priority) patch.priority = t.priority;
+    if (t.labels.length > 0) patch.labels = t.labels;
+    if (t.assignee) patch.assignee = t.assignee;
+    if (t.project) patch.project = t.project;
+    setTemplateOpen(false);
+    void run({ type: "UpdateIssue", number: issue.number, patch });
+  };
+
   const addLink = () => {
     if (!linkDraft) return;
     const label = linkDraft.label.trim();
@@ -1370,6 +1414,30 @@ export function IssueDetail({
         </section>
 
         <ActivityBlock issue={issue} subscribersRequest={subscribersRequest} />
+
+        {templateOpen ? (
+          <div className="tpl-backdrop" onMouseDown={() => setTemplateOpen(false)}>
+            <div
+              className="tpl-panel"
+              role="dialog"
+              aria-modal="true"
+              aria-label="Apply a template"
+              onMouseDown={(e) => e.stopPropagation()}
+            >
+              <div className="tpl-head">Apply a template</div>
+              {store.templates.length === 0 ? (
+                <p className="rel-empty">No templates yet. Save one from the issue menu.</p>
+              ) : (
+                store.templates.map((t) => (
+                  <button key={t.id} className="tpl-row" onClick={() => applyTemplate(t)}>
+                    <span className="tpl-name">{t.name}</span>
+                    <span className="tpl-desc">{t.description || "No body"}</span>
+                  </button>
+                ))
+              )}
+            </div>
+          </div>
+        ) : null}
       </div>
 
       <aside className={snap.ui.railOpen ? "issue-rail" : "issue-rail is-closed"}>
@@ -1521,7 +1589,7 @@ export function IssueHeader({
       onClick={onClick}
     >
       <span>{label}</span>
-      <kbd>{keys}</kbd>
+      {keys ? <kbd>{keys}</kbd> : null}
     </button>
   );
 
@@ -1576,6 +1644,28 @@ export function IssueHeader({
               {item("Copy git branch name", "Ctrl ⇧ .", () =>
                 copy(branchName(issue, store.teams, handleOf(store))),
               )}
+              {item("Save as template", "", () => {
+                const base = issue.title;
+                let name = base;
+                let n = 2;
+                while (store.templates.some((t) => t.name === name)) {
+                  name = `${base} (${n})`;
+                  n += 1;
+                }
+                void run({
+                  type: "SaveTemplate",
+                  name,
+                  title: "",
+                  description: issue.description,
+                  project: issue.project,
+                  team: issue.team,
+                  status: issue.status,
+                  priority: issue.priority,
+                  labels: issue.labels,
+                  assignee: issue.assignee,
+                });
+                setMenuOpen(false);
+              })}
               <i className="issue-menu-sep" />
               {item(
                 subscribed ? "Unsubscribe from issue" : "Subscribe to issue",

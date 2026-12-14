@@ -2,9 +2,7 @@
 //! through the same JSON the window sends, so the wire shape is covered too.
 
 use hoopoe::commands::{Command, Workspace};
-use hoopoe::model::{
-    self, Cycle, Notification, NotificationKind, Priority, ProjectHealth, ProjectStatus, Status,
-};
+use hoopoe::model::{self, Cycle, Notification, NotificationKind, Priority, ProjectHealth, Status};
 use serde_json::{json, Value};
 
 /// The sample workspace, with nothing on disk behind it.
@@ -469,7 +467,7 @@ fn update_project_changes_the_properties_the_patch_names() {
     );
     let p = project(&w, "Export pipeline");
     assert_eq!(p.description, "Ship the export");
-    assert_eq!(p.status, ProjectStatus::Completed);
+    assert_eq!(p.status, "Completed");
     assert_eq!(p.health, Some(ProjectHealth::AtRisk));
     assert_eq!(p.priority, Priority::Urgent);
     assert_eq!(p.lead, None);
@@ -624,7 +622,7 @@ fn create_project_fills_in_its_details_and_keeps_keys_unique() {
     assert_eq!(p.lead.as_deref(), Some("Sam Rivera"));
     assert_eq!(p.start, Some(20800));
     assert_eq!(p.target, Some(20900));
-    assert_eq!(p.status, ProjectStatus::Planned);
+    assert_eq!(p.status, "Planned");
     assert!(!p.archived);
     assert_eq!(
         p.members,
@@ -1924,4 +1922,115 @@ fn an_issue_can_start_in_triage_and_leave_it() {
         json!({ "type": "UpdateIssue", "number": n, "patch": { "triage": false } }),
     );
     assert!(!issue(&w, n).triage);
+}
+
+#[test]
+fn templates_are_saved_edited_and_deleted() {
+    let mut w = ws();
+    let before = w.store.templates.len();
+    run(
+        &mut w,
+        json!({
+            "type": "SaveTemplate", "name": "  Crash report  ", "title": "Crash: ",
+            "description": "Steps", "status": "Todo", "priority": "High", "labels": ["Bug"]
+        }),
+    );
+    assert_eq!(w.store.templates.len(), before + 1);
+    let t = w.store.templates.last().expect("the template");
+    assert_eq!(t.name, "Crash report");
+    assert_eq!(t.status, Some(Status::Todo));
+    assert_eq!(t.priority, Some(Priority::High));
+    let id = t.id;
+
+    // Saving with an id updates it in place.
+    run(
+        &mut w,
+        json!({ "type": "SaveTemplate", "id": id, "name": "Crash report", "description": "New steps" }),
+    );
+    assert_eq!(w.store.templates.len(), before + 1);
+    let updated = w.store.template(id).expect("still there");
+    assert_eq!(updated.description, "New steps");
+    // A partial update leaves the rest of the template alone.
+    assert_eq!(updated.status, Some(Status::Todo));
+    assert_eq!(updated.priority, Some(Priority::High));
+    // A second template cannot take the same name.
+    run(
+        &mut w,
+        json!({ "type": "SaveTemplate", "name": "Bug report" }),
+    );
+    assert_eq!(w.store.templates.len(), before + 1);
+
+    run(&mut w, json!({ "type": "DeleteTemplate", "id": id }));
+    assert_eq!(w.store.templates.len(), before);
+}
+
+#[test]
+fn project_statuses_can_be_added_renamed_and_removed() {
+    let mut w = ws();
+    let before = w.store.project_statuses.len();
+    run(
+        &mut w,
+        json!({ "type": "AddProjectStatus", "group": "InProgress", "name": "Blocked", "rgb": [1, 2, 3] }),
+    );
+    assert_eq!(w.store.project_statuses.len(), before + 1);
+    assert_eq!(w.store.project_status("Blocked").unwrap().rgb, (1, 2, 3));
+
+    // Put a project in it, then rename it: the project follows.
+    let project = w.store.projects[0].name.clone();
+    run(
+        &mut w,
+        json!({ "type": "UpdateProject", "name": project, "patch": { "status": "Blocked" } }),
+    );
+    run(
+        &mut w,
+        json!({ "type": "UpdateProjectStatus", "name": "Blocked", "patch": { "name": "On hold" } }),
+    );
+    assert!(w.store.project_status("On hold").is_some());
+    assert_eq!(project_status_of(&w, &project), "On hold");
+
+    // Removing it moves the project to another status in the same group.
+    run(
+        &mut w,
+        json!({ "type": "DeleteProjectStatus", "name": "On hold" }),
+    );
+    assert!(w.store.project_status("On hold").is_none());
+    assert_eq!(project_status_of(&w, &project), "In Progress");
+    assert_eq!(w.store.project_statuses.len(), before);
+
+    // A group keeps at least one status.
+    run(
+        &mut w,
+        json!({ "type": "DeleteProjectStatus", "name": "In Progress" }),
+    );
+    assert!(w.store.project_status("In Progress").is_some());
+}
+
+fn project_status_of(w: &hoopoe::commands::Workspace, name: &str) -> String {
+    w.store
+        .projects
+        .iter()
+        .find(|p| p.name == name)
+        .map(|p| p.status.clone())
+        .unwrap_or_default()
+}
+
+#[test]
+fn features_and_setup_progress_are_kept() {
+    let mut w = ws();
+    run(
+        &mut w,
+        json!({ "type": "UpdateFeatures", "initiatives_enabled": true, "initiative_update_schedule": "Monthly" }),
+    );
+    assert!(w.store.initiatives_enabled);
+    assert_eq!(w.store.initiative_update_schedule, "Monthly");
+    run(
+        &mut w,
+        json!({ "type": "SetSetupDone", "id": "triage", "done": true }),
+    );
+    assert!(w.store.setup_done.iter().any(|s| s == "triage"));
+    run(
+        &mut w,
+        json!({ "type": "SetSetupDone", "id": "triage", "done": false }),
+    );
+    assert!(!w.store.setup_done.iter().any(|s| s == "triage"));
 }

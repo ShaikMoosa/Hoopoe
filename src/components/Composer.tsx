@@ -25,7 +25,7 @@ const PRIORITY_LABEL: Record<Priority, string> = {
   Low: "Low",
 };
 
-type Field = "status" | "priority" | "assignee" | "labels" | "project";
+type Field = "status" | "priority" | "assignee" | "labels" | "project" | "template";
 
 export function IssueComposer({
   open,
@@ -53,6 +53,8 @@ export function IssueComposer({
     description?: string;
     draftId?: number;
     team?: string;
+    /** Alt C opens the composer on its template picker. */
+    pickTemplate?: boolean;
   } | null;
   onClose: () => void;
 }) {
@@ -70,8 +72,8 @@ export function IssueComposer({
   const [parent, setParent] = useState<number | null>(null);
   const [triage, setTriage] = useState(false);
   const [menu, setMenu] = useState<Field | null>(null);
-  /** The team the issue is filed into: a draft can name its own. */
-  const targetTeam = preset?.team ?? team;
+  /** The team the issue is filed into: a draft or template can name its own. */
+  const [targetTeam, setTargetTeam] = useState(preset?.team ?? team);
   const submitted = useRef(false);
   const wasOpen = useRef(false);
   /** The draft this composer opened to finish, kept across the close. */
@@ -95,7 +97,8 @@ export function IssueComposer({
     setProjectName(preset?.project ?? project ?? projects[0]?.name ?? "");
     setParent(preset?.parent ?? null);
     setTriage(false);
-    setMenu(null);
+    setTargetTeam(preset?.team ?? team);
+    setMenu(preset?.pickTemplate ? "template" : null);
     submitted.current = false;
     draftId.current = preset?.draftId ?? null;
     titleRef.current?.focus();
@@ -256,6 +259,13 @@ export function IssueComposer({
             {projectName || "Project"}
           </button>
           <button
+            className="cp-chip"
+            title="Start from a template"
+            onClick={() => setMenu(menu === "template" ? null : "template")}
+          >
+            Template
+          </button>
+          <button
             className={`cp-chip${triage ? " on" : ""}`}
             aria-pressed={triage}
             title="Send this issue to triage instead of straight to its team"
@@ -322,6 +332,33 @@ export function IssueComposer({
                     {l.name}
                   </button>
                 ))
+              : null}
+            {menu === "template"
+              ? store.templates.length === 0
+                ? (
+                    <button className="cp-option" disabled>
+                      No templates yet
+                    </button>
+                  )
+                : store.templates.map((t) => (
+                    <button
+                      key={t.id}
+                      className="cp-option"
+                      onClick={() => {
+                        setTitle((current) => (t.title ? t.title + current : current));
+                        setDescription(t.description);
+                        setStatus(t.status ?? "Todo");
+                        setPriority(t.priority ?? "None");
+                        setLabels(t.labels);
+                        if (t.project) setProjectName(t.project);
+                        if (t.team) setTargetTeam(t.team);
+                        setMenu(null);
+                        titleRef.current?.focus();
+                      }}
+                    >
+                      {t.name}
+                    </button>
+                  ))
               : null}
             {menu === "project"
               ? projects.map((p) => (
