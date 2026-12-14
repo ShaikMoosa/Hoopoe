@@ -132,7 +132,7 @@ try {
   assert.equal(workspace.workspace.length > 0, true);
   const team = workspace.teams[0];
   const projects = await call("list_projects");
-  const project = projects[0];
+  const project = projects.projects[0];
   pass(`reads (workspace ${workspace.workspace}, ${team.name}, ${project.name})`);
 
   const created = await call("create_issue", {
@@ -176,8 +176,12 @@ try {
   pass("get_issue (description and comment round-trip)");
 
   const filtered = await call("list_issues", { status: "In Progress" });
-  assert.ok(filtered.some((issue) => issue.key === created.key), "filter missed the issue");
+  assert.ok(filtered.issues.some((issue) => issue.key === created.key), "filter missed the issue");
   pass("list_issues (status filter)");
+
+  const byPriority = await call("list_issues", { priority: "High" });
+  assert.ok(byPriority.issues.some((issue) => issue.key === created.key), "priority filter missed it");
+  pass("list_issues (priority filter)");
 
   const found = await call("search", { query: "smoke" });
   assert.ok(found.issues.some((issue) => issue.key === created.key), "search missed the issue");

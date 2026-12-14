@@ -155,6 +155,7 @@ impl HoopoeServer {
             .map(|v| resolve_project(&store, v).map(|p| p.name.clone()))
             .transpose()?;
         let status = args.status.as_deref().map(parse_status).transpose()?;
+        let priority = args.priority.as_deref().map(parse_priority).transpose()?;
         let assignee = args
             .assignee
             .as_deref()
@@ -183,6 +184,7 @@ impl HoopoeServer {
             .filter(|i| team.as_ref().is_none_or(|t| &i.team == t))
             .filter(|i| project.as_ref().is_none_or(|p| &i.project == p))
             .filter(|i| status.is_none_or(|s| i.status == s))
+            .filter(|i| priority.is_none_or(|p| i.priority == p))
             .filter(|i| {
                 assignee
                     .as_ref()
@@ -487,17 +489,19 @@ impl HoopoeServer {
 
     #[tool(description = "List the teams in the workspace with their keys and issue counts.")]
     fn list_teams(&self) -> Result<CallToolResult, ErrorData> {
-        run(self.do_list_teams())
+        run(self.do_list_teams().map(|teams| TeamsView { teams }))
     }
 
     #[tool(
-        description = "List issues, newest first. Filter by team, project, status, assignee, label, cycle or text. Deleted issues are left out unless include_deleted is true."
+        description = "List issues, newest first. Filter by team, project, status, priority, assignee, label, cycle or text. Deleted issues are left out unless include_deleted is true."
     )]
     fn list_issues(
         &self,
         Parameters(args): Parameters<ListIssuesArgs>,
     ) -> Result<CallToolResult, ErrorData> {
-        run(self.do_list_issues(args))
+        run(self
+            .do_list_issues(args)
+            .map(|issues| IssuesView { issues }))
     }
 
     #[tool(
@@ -515,12 +519,16 @@ impl HoopoeServer {
         &self,
         Parameters(args): Parameters<ListCommentsArgs>,
     ) -> Result<CallToolResult, ErrorData> {
-        run(self.do_list_comments(args))
+        run(self
+            .do_list_comments(args)
+            .map(|comments| CommentsView { comments }))
     }
 
     #[tool(description = "List projects with their status, health, lead and issue progress.")]
     fn list_projects(&self) -> Result<CallToolResult, ErrorData> {
-        run(self.do_list_projects())
+        run(self
+            .do_list_projects()
+            .map(|projects| ProjectsView { projects }))
     }
 
     #[tool(
@@ -535,12 +543,14 @@ impl HoopoeServer {
 
     #[tool(description = "List the cycles in the workspace with their dates and issue counts.")]
     fn list_cycles(&self) -> Result<CallToolResult, ErrorData> {
-        run(self.do_list_cycles())
+        run(self.do_list_cycles().map(|cycles| CyclesView { cycles }))
     }
 
     #[tool(description = "List documents with their author, dates and linked issues.")]
     fn list_documents(&self) -> Result<CallToolResult, ErrorData> {
-        run(self.do_list_documents())
+        run(self
+            .do_list_documents()
+            .map(|documents| DocumentsView { documents }))
     }
 
     #[tool(description = "Read one document, by id or exact title, including its body.")]

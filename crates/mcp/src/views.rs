@@ -18,6 +18,9 @@ pub struct ListIssuesArgs {
     /// Status name, e.g. Todo, In Progress or Done.
     #[serde(default)]
     pub status: Option<String>,
+    /// Priority name: Urgent, High, Medium, Low or No priority.
+    #[serde(default)]
+    pub priority: Option<String>,
     /// Member name, initials or handle. "me" is the current person.
     #[serde(default)]
     pub assignee: Option<String>,
@@ -166,6 +169,38 @@ pub struct TeamView {
     pub name: String,
     pub key: String,
     pub issues: usize,
+}
+
+/// Lists are returned inside an object because MCP's structured content must
+/// be an object, not a bare array.
+#[derive(Serialize)]
+pub struct TeamsView {
+    pub teams: Vec<TeamView>,
+}
+
+#[derive(Serialize)]
+pub struct IssuesView {
+    pub issues: Vec<IssueSummary>,
+}
+
+#[derive(Serialize)]
+pub struct CommentsView {
+    pub comments: Vec<CommentView>,
+}
+
+#[derive(Serialize)]
+pub struct ProjectsView {
+    pub projects: Vec<ProjectView>,
+}
+
+#[derive(Serialize)]
+pub struct CyclesView {
+    pub cycles: Vec<CycleView>,
+}
+
+#[derive(Serialize)]
+pub struct DocumentsView {
+    pub documents: Vec<DocumentSummary>,
 }
 
 #[derive(Serialize)]
