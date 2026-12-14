@@ -122,6 +122,8 @@ try {
     "search",
     "create_issue",
     "update_issue",
+    "delete_issue",
+    "restore_issue",
     "add_comment",
     "create_project",
     "update_project",
@@ -223,6 +225,54 @@ try {
   });
   assert.ok(badStatus.includes("Unknown status"), `unexpected error text: ${badStatus}`);
   pass("tool errors (unknown issue, unknown status)");
+
+  const triaged = await call("create_issue", {
+    title: "MCP smoke triaged issue",
+    project: project.name,
+    team: team.name,
+    triage: true,
+  });
+  assert.equal(triaged.triage, true);
+  const waiting = await call("list_issues", { triage: true });
+  assert.ok(waiting.issues.some((issue) => issue.key === triaged.key), "triage: true missed it");
+  const notWaiting = await call("list_issues", { triage: false });
+  assert.ok(!notWaiting.issues.some((issue) => issue.key === triaged.key), "triage: false kept it");
+  const accepted = await call("update_issue", { key: triaged.key, triage: false, status: "Todo" });
+  assert.equal(accepted.triage, false);
+  pass("triage (create, filter, leave)");
+
+  const labeled = await call("update_issue", { key: created.key, labels: ["Bug"] });
+  assert.deepEqual(labeled.labels, ["Bug"]);
+  const unlabeled = await call("update_issue", { key: created.key, clear: ["labels"] });
+  assert.deepEqual(unlabeled.labels, []);
+  pass("update_issue (clear labels)");
+
+  const child = await call("create_issue", {
+    title: "MCP smoke child issue",
+    project: project.name,
+    team: team.name,
+    parent: created.key,
+  });
+  const trash = await call("delete_issue", { key: created.key });
+  assert.equal(trash.issues_deleted, 2, "the child should go with the parent");
+  const hidden = await call("list_issues", { project: project.name });
+  assert.ok(
+    !hidden.issues.some((issue) => issue.key === created.key || issue.key === child.key),
+    "deleted issues are out of the normal list",
+  );
+  const withDeleted = await call("list_issues", { project: project.name, include_deleted: true });
+  const trashed = withDeleted.issues.filter(
+    (issue) => issue.key === created.key || issue.key === child.key,
+  );
+  assert.equal(trashed.length, 2, "include_deleted should show the whole tree");
+  assert.ok(trashed.every((issue) => issue.deleted), "the tree should be marked deleted");
+  const commentErr = await toolError("add_comment", { key: created.key, body: "Too late" });
+  assert.ok(commentErr.includes("is deleted"), `unexpected error text: ${commentErr}`);
+  const restored = await call("restore_issue", { key: created.key });
+  assert.equal(restored.deleted, false);
+  const back = await call("list_issues", { project: project.name });
+  assert.ok(back.issues.some((issue) => issue.key === child.key), "the child should come back");
+  pass("delete_issue and restore_issue (with a sub-issue)");
 
   const storeFile = path.join(local, "Hoopoe Workspace", "store.json");
   const store = JSON.parse(fs.readFileSync(storeFile, "utf8"));

@@ -36,6 +36,10 @@ pub struct ListIssuesArgs {
     /// Include deleted issues. Off by default.
     #[serde(default)]
     pub include_deleted: Option<bool>,
+    /// Only issues waiting in triage (true), or only issues that are not
+    /// (false). Omit for all.
+    #[serde(default)]
+    pub triage: Option<bool>,
     /// Most issues to return. 50 by default, at most 500.
     #[serde(default)]
     pub limit: Option<u32>,
@@ -149,7 +153,11 @@ pub struct UpdateIssueArgs {
     /// Milestone name in the issue's project. Use clear to remove it.
     #[serde(default)]
     pub milestone: Option<String>,
-    /// Fields to empty: assignee, due, estimate, parent, cycle or milestone.
+    /// Whether the issue waits in triage. Accept an issue with false plus a
+    /// status, decline it with false plus Canceled, or send it back with true.
+    #[serde(default)]
+    pub triage: Option<bool>,
+    /// Fields to empty: assignee, due, estimate, labels, parent, cycle or milestone.
     #[serde(default)]
     pub clear: Option<Vec<String>>,
 }
@@ -225,6 +233,18 @@ pub struct UpdateProjectArgs {
 }
 
 #[derive(Debug, Deserialize, JsonSchema)]
+pub struct DeleteIssueArgs {
+    /// Issue key such as DSN-2.
+    pub key: String,
+}
+
+#[derive(Debug, Deserialize, JsonSchema)]
+pub struct RestoreIssueArgs {
+    /// Issue key such as DSN-2.
+    pub key: String,
+}
+
+#[derive(Debug, Deserialize, JsonSchema)]
 pub struct DeleteProjectArgs {
     /// Project name or key.
     pub name: String,
@@ -232,7 +252,7 @@ pub struct DeleteProjectArgs {
 
 // ---------- results ----------
 
-#[derive(Serialize)]
+#[derive(Serialize, Debug)]
 pub struct TeamView {
     pub name: String,
     pub key: String,
@@ -241,37 +261,37 @@ pub struct TeamView {
 
 /// Lists are returned inside an object because MCP's structured content must
 /// be an object, not a bare array.
-#[derive(Serialize)]
+#[derive(Serialize, Debug)]
 pub struct TeamsView {
     pub teams: Vec<TeamView>,
 }
 
-#[derive(Serialize)]
+#[derive(Serialize, Debug)]
 pub struct IssuesView {
     pub issues: Vec<IssueSummary>,
 }
 
-#[derive(Serialize)]
+#[derive(Serialize, Debug)]
 pub struct CommentsView {
     pub comments: Vec<CommentView>,
 }
 
-#[derive(Serialize)]
+#[derive(Serialize, Debug)]
 pub struct ProjectsView {
     pub projects: Vec<ProjectView>,
 }
 
-#[derive(Serialize)]
+#[derive(Serialize, Debug)]
 pub struct CyclesView {
     pub cycles: Vec<CycleView>,
 }
 
-#[derive(Serialize)]
+#[derive(Serialize, Debug)]
 pub struct DocumentsView {
     pub documents: Vec<DocumentSummary>,
 }
 
-#[derive(Serialize)]
+#[derive(Serialize, Debug)]
 pub struct Counts {
     pub teams: usize,
     pub projects: usize,
@@ -280,7 +300,7 @@ pub struct Counts {
     pub cycles: usize,
 }
 
-#[derive(Serialize)]
+#[derive(Serialize, Debug)]
 pub struct WorkspaceView {
     pub workspace: String,
     pub description: String,
@@ -289,7 +309,7 @@ pub struct WorkspaceView {
     pub teams: Vec<TeamView>,
 }
 
-#[derive(Serialize)]
+#[derive(Serialize, Debug)]
 pub struct IssueSummary {
     pub key: String,
     pub number: u32,
@@ -309,10 +329,11 @@ pub struct IssueSummary {
     pub created: String,
     pub updated: String,
     pub deleted: bool,
+    pub triage: bool,
     pub comment_count: usize,
 }
 
-#[derive(Serialize)]
+#[derive(Serialize, Debug)]
 pub struct LinkView {
     pub kind: String,
     pub label: String,
@@ -320,13 +341,13 @@ pub struct LinkView {
     pub state: Option<String>,
 }
 
-#[derive(Serialize)]
+#[derive(Serialize, Debug)]
 pub struct RelationView {
     pub kind: String,
     pub issue: String,
 }
 
-#[derive(Serialize)]
+#[derive(Serialize, Debug)]
 pub struct CommentView {
     pub author: String,
     pub body: String,
@@ -334,7 +355,7 @@ pub struct CommentView {
     pub attachment: Option<String>,
 }
 
-#[derive(Serialize)]
+#[derive(Serialize, Debug)]
 pub struct IssueDetail {
     #[serde(flatten)]
     pub summary: IssueSummary,
@@ -345,7 +366,7 @@ pub struct IssueDetail {
     pub comments: Vec<CommentView>,
 }
 
-#[derive(Serialize)]
+#[derive(Serialize, Debug)]
 pub struct ProjectView {
     pub name: String,
     pub key: String,
@@ -362,19 +383,19 @@ pub struct ProjectView {
     pub archived: bool,
 }
 
-#[derive(Serialize)]
+#[derive(Serialize, Debug)]
 pub struct MilestoneView {
     pub name: String,
     pub target: Option<String>,
 }
 
-#[derive(Serialize)]
+#[derive(Serialize, Debug)]
 pub struct ResourceView {
     pub label: String,
     pub url: String,
 }
 
-#[derive(Serialize)]
+#[derive(Serialize, Debug)]
 pub struct UpdateView {
     pub author: String,
     pub body: String,
@@ -382,7 +403,7 @@ pub struct UpdateView {
     pub via: Option<String>,
 }
 
-#[derive(Serialize)]
+#[derive(Serialize, Debug)]
 pub struct ProjectDetail {
     #[serde(flatten)]
     pub view: ProjectView,
@@ -392,7 +413,7 @@ pub struct ProjectDetail {
     pub updates: Vec<UpdateView>,
 }
 
-#[derive(Serialize)]
+#[derive(Serialize, Debug)]
 pub struct CycleView {
     pub name: String,
     pub start: String,
@@ -402,7 +423,7 @@ pub struct CycleView {
     pub issues: usize,
 }
 
-#[derive(Serialize)]
+#[derive(Serialize, Debug)]
 pub struct DocumentSummary {
     pub id: u32,
     pub title: String,
@@ -414,24 +435,31 @@ pub struct DocumentSummary {
     pub issues: Vec<String>,
 }
 
-#[derive(Serialize)]
+#[derive(Serialize, Debug)]
 pub struct DocumentDetail {
     #[serde(flatten)]
     pub summary: DocumentSummary,
     pub body: String,
 }
 
-#[derive(Serialize)]
+#[derive(Serialize, Debug)]
 pub struct SearchResult {
     pub issues: Vec<IssueSummary>,
     pub projects: Vec<ProjectView>,
     pub documents: Vec<DocumentSummary>,
 }
 
-#[derive(Serialize)]
+#[derive(Serialize, Debug)]
 pub struct DeletedProject {
     pub name: String,
     /// The project its issues were moved to.
     pub issues_moved_to: String,
     pub issues_moved: usize,
+}
+
+#[derive(Serialize, Debug)]
+pub struct DeletedIssue {
+    pub key: String,
+    /// How many issues went to the trash: the issue and its sub-issues.
+    pub issues_deleted: usize,
 }

@@ -3,9 +3,9 @@
 //! across the whole read-modify-write, so the app and the server take turns.
 
 use crate::util::{
-    cycle_view, document_detail, document_summary, issue_detail, issue_summary, parse_day,
-    parse_health, parse_priority, parse_status, project_detail, project_view, resolve_cycle,
-    resolve_issue, resolve_member, resolve_project, resolve_team,
+    cycle_view, document_detail, document_summary, issue_detail, issue_key, issue_summary,
+    parse_day, parse_health, parse_priority, parse_status, project_detail, project_view,
+    resolve_cycle, resolve_issue, resolve_member, resolve_project, resolve_team,
 };
 use crate::views::*;
 use hoopoe::commands::{Command, IssuePatch, ProjectPatch, Workspace};
@@ -175,12 +175,14 @@ impl HoopoeServer {
             .transpose()?;
         let query = args.query.as_deref().map(str::to_lowercase);
         let include_deleted = args.include_deleted.unwrap_or(false);
+        let triage = args.triage;
         let limit = args.limit.unwrap_or(50).clamp(1, 500) as usize;
 
         Ok(store
             .issues
             .iter()
             .filter(|i| include_deleted || !i.deleted)
+            .filter(|i| triage.is_none_or(|t| i.triage == t))
             .filter(|i| team.as_ref().is_none_or(|t| &i.team == t))
             .filter(|i| project.as_ref().is_none_or(|p| &i.project == p))
             .filter(|i| status.is_none_or(|s| i.status == s))
@@ -423,17 +425,21 @@ impl HoopoeServer {
             if let Some(assignee) = args.assignee.as_deref() {
                 patch.assignee = Some(Some(resolve_member(store, assignee)?.name.clone()));
             }
+            if let Some(triage) = args.triage {
+                patch.triage = Some(triage);
+            }
             for field in args.clear.unwrap_or_default() {
                 match normalise(&field).as_str() {
                     "assignee" => patch.assignee = Some(None),
                     "due" => patch.due = Some(None),
                     "estimate" => patch.estimate = Some(None),
+                    "labels" => patch.labels = Some(Vec::new()),
                     "parent" => patch.parent = Some(None),
                     "cycle" => patch.cycle = Some(None),
                     "milestone" => patch.milestone = Some(None),
                     other => {
                         return Err(format!(
-                            "Cannot clear '{other}'. Clear assignee, due, estimate, parent, cycle or milestone."
+                            "Cannot clear '{other}'. Clear assignee, due, estimate, labels, parent, cycle or milestone."
                         ))
                     }
                 }
@@ -448,13 +454,66 @@ impl HoopoeServer {
         })
     }
 
+    fn do_delete_issue(&self, args: DeleteIssueArgs) -> Result<DeletedIssue, String> {
+        self.write(|workspace| {
+            let store = &workspace.store;
+            let issue = resolve_issue(store, &args.key)?;
+            let key = issue_key(store, issue);
+            if issue.deleted {
+                return Err(format!("{key} is already deleted."));
+            }
+            let number = issue.number;
+            let issues_deleted = store
+                .issue_tree(number)
+                .iter()
+                .filter(|n| {
+                    store
+                        .issue_index(**n)
+                        .is_some_and(|i| !store.issues[i].deleted)
+                })
+                .count();
+            workspace.apply(Command::DeleteIssue { number });
+            Ok(DeletedIssue {
+                key,
+                issues_deleted,
+            })
+        })
+    }
+
+    fn do_restore_issue(&self, args: RestoreIssueArgs) -> Result<IssueDetail, String> {
+        self.write(|workspace| {
+            let store = &workspace.store;
+            let issue = resolve_issue(store, &args.key)?;
+            if !issue.deleted {
+                return Err(format!("{} is not deleted.", issue_key(store, issue)));
+            }
+            let number = issue.number;
+            workspace.apply(Command::RestoreIssue { number });
+            let index = workspace
+                .store
+                .issue_index(number)
+                .ok_or_else(|| format!("There is no issue #{number}."))?;
+            Ok(issue_detail(
+                &workspace.store,
+                &workspace.store.issues[index],
+            ))
+        })
+    }
+
     fn do_add_comment(&self, args: AddCommentArgs) -> Result<CommentView, String> {
         let body = args.body.trim().to_string();
         if body.is_empty() {
             return Err("A comment needs a body.".into());
         }
         self.write(|workspace| {
-            let number = resolve_issue(&workspace.store, &args.key)?.number;
+            let issue = resolve_issue(&workspace.store, &args.key)?;
+            if issue.deleted {
+                return Err(format!(
+                    "{} is deleted. Restore it first.",
+                    issue_key(&workspace.store, issue)
+                ));
+            }
+            let number = issue.number;
             workspace.apply(Command::AddComment {
                 number,
                 body,
@@ -723,13 +782,33 @@ impl HoopoeServer {
     }
 
     #[tool(
-        description = "Change an issue's properties, title or description. Pass clear to empty assignee, due, estimate, parent, cycle or milestone. Returns the issue as it now is."
+        description = "Change an issue's properties, title or description. Pass clear to empty assignee, due, estimate, labels, parent, cycle or milestone. Returns the issue as it now is."
     )]
     fn update_issue(
         &self,
         Parameters(args): Parameters<UpdateIssueArgs>,
     ) -> Result<CallToolResult, ErrorData> {
         run(self.do_update_issue(args))
+    }
+
+    #[tool(
+        description = "Delete an issue into the trash. Its sub-issues go with it. They can be brought back with restore_issue. Returns how many went to the trash."
+    )]
+    fn delete_issue(
+        &self,
+        Parameters(args): Parameters<DeleteIssueArgs>,
+    ) -> Result<CallToolResult, ErrorData> {
+        run(self.do_delete_issue(args))
+    }
+
+    #[tool(
+        description = "Bring a deleted issue and its sub-issues back from the trash. Returns the restored issue."
+    )]
+    fn restore_issue(
+        &self,
+        Parameters(args): Parameters<RestoreIssueArgs>,
+    ) -> Result<CallToolResult, ErrorData> {
+        run(self.do_restore_issue(args))
     }
 
     #[tool(description = "Add a comment to an issue. Returns the comment.")]
@@ -773,3 +852,242 @@ impl HoopoeServer {
 
 #[tool_handler]
 impl ServerHandler for HoopoeServer {}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A workspace of its own on a scratch folder, seeded with the sample data
+    /// on the first write.
+    fn scratch(tag: &str) -> HoopoeServer {
+        let dir = std::env::temp_dir().join(format!("hoopoe-mcp-{tag}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        HoopoeServer::new(dir)
+    }
+
+    fn create(server: &HoopoeServer, title: &str) -> IssueDetail {
+        let store = server.store();
+        server
+            .do_create_issue(CreateIssueArgs {
+                title: title.into(),
+                description: None,
+                project: store.projects[0].name.clone(),
+                team: store.teams[0].name.clone(),
+                status: None,
+                priority: None,
+                labels: None,
+                assignee: None,
+                parent: None,
+                triage: None,
+            })
+            .unwrap()
+    }
+
+    fn update_args(key: &str) -> UpdateIssueArgs {
+        UpdateIssueArgs {
+            key: key.into(),
+            title: None,
+            description: None,
+            status: None,
+            priority: None,
+            assignee: None,
+            labels: None,
+            project: None,
+            due: None,
+            estimate: None,
+            parent: None,
+            cycle: None,
+            milestone: None,
+            triage: None,
+            clear: None,
+        }
+    }
+
+    fn list_args(triage: Option<bool>) -> ListIssuesArgs {
+        ListIssuesArgs {
+            team: None,
+            project: None,
+            status: None,
+            priority: None,
+            assignee: None,
+            label: None,
+            cycle: None,
+            query: None,
+            include_deleted: None,
+            triage,
+            limit: None,
+        }
+    }
+
+    #[test]
+    fn clearing_labels_empties_them() {
+        let server = scratch("clear-labels");
+        let created = create(&server, "Labeled issue");
+        let mut args = update_args(&created.summary.key);
+        args.labels = Some(vec!["Bug".into()]);
+        let labeled = server.do_update_issue(args).unwrap();
+        assert_eq!(labeled.summary.labels, ["Bug"]);
+
+        let mut args = update_args(&created.summary.key);
+        args.clear = Some(vec!["labels".into()]);
+        let cleared = server.do_update_issue(args).unwrap();
+        assert!(cleared.summary.labels.is_empty());
+    }
+
+    #[test]
+    fn the_triage_filter_lists_only_waiting_issues() {
+        let server = scratch("triage-filter");
+        let plain = create(&server, "Not in triage");
+        let store = server.store();
+        let triaged = server
+            .do_create_issue(CreateIssueArgs {
+                title: "Waiting in triage".into(),
+                description: None,
+                project: store.projects[0].name.clone(),
+                team: store.teams[0].name.clone(),
+                status: None,
+                priority: None,
+                labels: None,
+                assignee: None,
+                parent: None,
+                triage: Some(true),
+            })
+            .unwrap();
+        assert!(triaged.summary.triage, "a triaged issue says so");
+
+        let keys = |triage: Option<bool>| -> Vec<String> {
+            server
+                .do_list_issues(list_args(triage))
+                .unwrap()
+                .into_iter()
+                .map(|issue| issue.key)
+                .collect()
+        };
+
+        let waiting = keys(Some(true));
+        assert!(
+            waiting.contains(&triaged.summary.key),
+            "triage: true lists it"
+        );
+        assert!(
+            !waiting.contains(&plain.summary.key),
+            "triage: true leaves the rest out"
+        );
+        let rest = keys(Some(false));
+        assert!(
+            rest.contains(&plain.summary.key),
+            "triage: false lists the rest"
+        );
+        assert!(
+            !rest.contains(&triaged.summary.key),
+            "triage: false leaves it out"
+        );
+        let all = keys(None);
+        assert!(all.contains(&plain.summary.key) && all.contains(&triaged.summary.key));
+    }
+
+    #[test]
+    fn an_issue_can_leave_triage() {
+        let server = scratch("triage-update");
+        let issue = create(&server, "Triaged later");
+
+        let mut args = update_args(&issue.summary.key);
+        args.triage = Some(true);
+        let waiting = server.do_update_issue(args).unwrap();
+        assert!(waiting.summary.triage);
+
+        let mut args = update_args(&issue.summary.key);
+        args.triage = Some(false);
+        let accepted = server.do_update_issue(args).unwrap();
+        assert!(!accepted.summary.triage);
+    }
+
+    #[test]
+    fn deleting_an_issue_hides_its_tree_until_restored() {
+        let server = scratch("delete-restore");
+        let parent = create(&server, "Parent issue");
+        let store = server.store();
+        let child = server
+            .do_create_issue(CreateIssueArgs {
+                title: "Child issue".into(),
+                description: None,
+                project: store.projects[0].name.clone(),
+                team: store.teams[0].name.clone(),
+                status: None,
+                priority: None,
+                labels: None,
+                assignee: None,
+                parent: Some(parent.summary.key.clone()),
+                triage: None,
+            })
+            .unwrap();
+        let keys = [parent.summary.key.clone(), child.summary.key.clone()];
+
+        let deleted = server
+            .do_delete_issue(DeleteIssueArgs {
+                key: parent.summary.key.clone(),
+            })
+            .unwrap();
+        assert_eq!(deleted.issues_deleted, 2, "the child goes with the parent");
+
+        let listed = server.do_list_issues(list_args(None)).unwrap();
+        assert!(
+            !listed.iter().any(|issue| keys.contains(&issue.key)),
+            "deleted issues are out of the normal list"
+        );
+
+        let mut args = list_args(None);
+        args.include_deleted = Some(true);
+        let all = server.do_list_issues(args).unwrap();
+        let trashed: Vec<_> = all
+            .iter()
+            .filter(|issue| keys.contains(&issue.key))
+            .collect();
+        assert_eq!(trashed.len(), 2, "include_deleted shows the whole tree");
+        assert!(trashed.iter().all(|issue| issue.deleted));
+
+        let restored = server
+            .do_restore_issue(RestoreIssueArgs {
+                key: parent.summary.key.clone(),
+            })
+            .unwrap();
+        assert!(!restored.summary.deleted);
+        let listed = server.do_list_issues(list_args(None)).unwrap();
+        assert!(
+            listed.iter().any(|issue| issue.key == child.summary.key),
+            "the child came back with the parent"
+        );
+    }
+
+    #[test]
+    fn delete_and_restore_refuse_the_wrong_state() {
+        let server = scratch("delete-errors");
+        let issue = create(&server, "Bistable issue");
+        let key = issue.summary.key.clone();
+
+        let err = server
+            .do_restore_issue(RestoreIssueArgs { key: key.clone() })
+            .unwrap_err();
+        assert!(err.contains("is not deleted"), "unexpected error: {err}");
+
+        server
+            .do_delete_issue(DeleteIssueArgs { key: key.clone() })
+            .unwrap();
+        let err = server
+            .do_delete_issue(DeleteIssueArgs { key: key.clone() })
+            .unwrap_err();
+        assert!(
+            err.contains("is already deleted"),
+            "unexpected error: {err}"
+        );
+
+        let err = server
+            .do_add_comment(AddCommentArgs {
+                key,
+                body: "Too late".into(),
+            })
+            .unwrap_err();
+        assert!(err.contains("is deleted"), "unexpected error: {err}");
+    }
+}
