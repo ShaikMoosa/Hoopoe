@@ -955,3 +955,20 @@
 .pinned-more:hover {
   background: var(--bg-menu-hover);
 }
+
+.doc-body-view {
+  width: 100%;
+  max-width: 820px;
+  min-height: 320px;
+  cursor: text;
+  padding: 2px 0;
+  border-radius: 6px;
+}
+
+.doc-body-view:hover {
+  background: var(--bg-hover);
+}
+
+.doc-body-view:focus-visible {
+  outline: 1px solid var(--line-accent);
+}

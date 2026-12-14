@@ -165,3 +165,117 @@ export function CyclesScreen({ onOpenCycle }: { onOpenCycle: (name: string) => v
     </div>
   );
 }
+
+/** A cycle's completion over time: how many of its issues were done by each
+ *  day from the start to today, as a descending line from full scope to the
+ *  work that remains. */
+export function burndown(
+  issues: { status: string; events: { kind: string; day: number; to: string | null }[] }[],
+  start: number,
+  end: number,
+  today = dayNow(),
+): { day: number; remaining: number }[] {
+  const done = (issue: (typeof issues)[number]) =>
+    issue.status === "Done" || issue.status === "Canceled" || issue.status === "Duplicate";
+  const finishedOn = (issue: (typeof issues)[number]): number | null => {
+    if (!done(issue)) return null;
+    // The day it reached a finished status, from its activity; an issue already
+    // finished when the cycle was planned counts as done from the start.
+    const last = issue.events
+      .filter((e) => e.kind === "Status" && e.to && ["Done", "Canceled", "Duplicate"].includes(e.to))
+      .map((e) => e.day)
+      .sort((a, b) => b - a)[0];
+    return last ?? start - 1;
+  };
+  const scope = issues.length;
+  const points: { day: number; remaining: number }[] = [];
+  const stop = Math.min(Math.max(today, start), end);
+  for (let day = start; day <= stop; day += 1) {
+    // A day's work shows up the morning after it finishes, so the line starts
+    // at full scope even when something was closed on the first day.
+    const completed = issues.filter((i) => {
+      const at = finishedOn(i);
+      return at !== null && at < day;
+    }).length;
+    points.push({ day, remaining: scope - completed });
+  }
+  return points;
+}
+
+/** One cycle: its dates and state, scope and completion, and a burndown. */
+export function CyclePage({
+  cycle,
+  onCloseCycle,
+}: {
+  cycle: Cycle;
+  onCloseCycle: (closed: boolean) => void;
+}) {
+  const snap = useApp((s) => s.snap)!;
+  const { store } = snap;
+  const today = dayNow();
+  const issues = store.issues.filter((i) => i.cycle === cycle.name && !i.deleted);
+  const completed = issues.filter(
+    (i) => i.status === "Done" || i.status === "Canceled" || i.status === "Duplicate",
+  ).length;
+  const scope = issues.length;
+  const pct = scope === 0 ? 0 : Math.round((completed / scope) * 100);
+  const state = cycleState(cycle, today);
+  const points = burndown(issues, cycle.start, cycle.end, today);
+  const width = 520;
+  const height = 140;
+  const max = Math.max(scope, 1);
+  const stepX = points.length > 1 ? width / (points.length - 1) : width;
+  const path = points
+    .map((p, i) => `${i === 0 ? "M" : "L"} ${(i * stepX).toFixed(1)} ${(height - (p.remaining / max) * height).toFixed(1)}`)
+    .join(" ");
+
+  return (
+    <div className="cycle-page">
+      <div className="cycle-page-head">
+        <IconTarget size={16} color={PALETTE.accent} />
+        <span className="cycle-page-name">{cycle.name}</span>
+        <span className="cycle-range">
+          {formatDay(cycle.start)} – {formatDay(cycle.end)}
+        </span>
+        <span className={`cycle-state is-${state.toLowerCase()}`}>{state}</span>
+        <button
+          className="btn-ghost"
+          onClick={() => onCloseCycle(!cycle.closed)}
+        >
+          {cycle.closed ? "Reopen cycle" : "Close cycle"}
+        </button>
+      </div>
+
+      <div className="cycle-stats">
+        <div className="cycle-stat">
+          <span className="cycle-stat-label">Scope</span>
+          <span className="cycle-stat-value">{scope}</span>
+        </div>
+        <div className="cycle-stat">
+          <span className="cycle-stat-label">Completed</span>
+          <span className="cycle-stat-value">
+            {completed} <span className="cycle-stat-pct">{pct}%</span>
+          </span>
+        </div>
+      </div>
+      <div className="cycle-progress" aria-hidden>
+        <span style={{ width: `${pct}%` }} />
+      </div>
+
+      {scope > 0 ? (
+        <svg
+          className="cycle-chart"
+          viewBox={`0 0 ${width} ${height}`}
+          role="img"
+          aria-label={`Burndown: ${scope} issues at the start, ${scope - completed} remaining`}
+        >
+          <line x1="0" y1="0" x2="0" y2={height} className="cycle-axis" />
+          <line x1="0" y1={height} x2={width} y2={height} className="cycle-axis" />
+          <path d={path} className="cycle-line" fill="none" />
+        </svg>
+      ) : (
+        <p className="cycle-empty">No issues in this cycle yet.</p>
+      )}
+    </div>
+  );
+}

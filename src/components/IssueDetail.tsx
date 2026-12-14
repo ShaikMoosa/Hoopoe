@@ -523,6 +523,59 @@ function ActivityBlock({
               ) : (
                 <Markdown text={item.comment.body} className="comment-body" />
               )}
+              <div className="reactions">
+                {(item.comment.reactions ?? []).map((r) => {
+                  const mine = r.people.includes(store.me);
+                  return (
+                    <button
+                      key={r.emoji}
+                      className={mine ? "reaction on" : "reaction"}
+                      title={r.people.join(", ")}
+                      onClick={() =>
+                        void run({
+                          type: "ToggleReaction",
+                          number: issue.number,
+                          index: item.index,
+                          emoji: r.emoji,
+                        })
+                      }
+                    >
+                      {r.emoji} {r.people.length}
+                    </button>
+                  );
+                })}
+                <button
+                  className="reaction-add"
+                  title="Add a reaction"
+                  onClick={(e) => {
+                    const box = (e.currentTarget.parentElement?.querySelector(
+                      ".reaction-picker",
+                    ) ?? null) as HTMLElement | null;
+                    if (box) box.style.display = box.style.display === "flex" ? "none" : "flex";
+                  }}
+                >
+                  +
+                </button>
+                <span className="reaction-picker">
+                  {["👍", "🎉", "❤️", "😄", "🚀", "👀"].map((emoji) => (
+                    <button
+                      key={emoji}
+                      onClick={(e) => {
+                        const box = e.currentTarget.parentElement as HTMLElement;
+                        box.style.display = "none";
+                        void run({
+                          type: "ToggleReaction",
+                          number: issue.number,
+                          index: item.index,
+                          emoji,
+                        });
+                      }}
+                    >
+                      {emoji}
+                    </button>
+                  ))}
+                </span>
+              </div>
               {item.comment.attachment ? (
                 <span className="activity-attachment">
                   <IconPaperclip size={12} color={PALETTE.icon} />

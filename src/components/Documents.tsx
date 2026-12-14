@@ -4,6 +4,7 @@ import { documentsForTab, groupDocumentsByMonth, issueKey, type DocumentTab } fr
 import { PALETTE } from "../palette";
 import type { Document, Issue } from "../backend/types";
 import { Avatar, IconCalendar, IconCheck, IconCube, IconDocuments, IconLink, IconPlus, IconStar, IconStarFilled, IconClose, StatusIcon } from "./Icons";
+import { Markdown } from "./Markdown";
 import "../styles/library.css";
 
 const TABS: { id: DocumentTab; label: string }[] = [
@@ -188,6 +189,7 @@ export function DocumentPage({
   const [title, setTitle] = useState(doc?.title ?? "");
   const [body, setBody] = useState(doc?.body ?? "");
   const [linkTo, setLinkTo] = useState("");
+  const [editing, setEditing] = useState(false);
 
   useEffect(() => {
     setTitle(doc?.title ?? "");
@@ -276,14 +278,51 @@ export function DocumentPage({
         <span>{doc.team ?? "Private"}</span>
       </div>
 
-      <textarea
-        className="doc-body"
-        aria-label="Document body"
-        placeholder="Start writing..."
-        value={body}
-        onChange={(e) => setBody(e.target.value)}
-        onBlur={commitBody}
-      />
+      {editing ? (
+        <textarea
+          className="doc-body"
+          aria-label="Document body"
+          placeholder="Start writing..."
+          autoFocus
+          value={body}
+          onChange={(e) => setBody(e.target.value)}
+          onBlur={() => {
+            commitBody();
+            setEditing(false);
+          }}
+          onKeyDown={(e) => {
+            if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) {
+              e.preventDefault();
+              (e.target as HTMLTextAreaElement).blur();
+            }
+            if (e.key === "Escape") {
+              e.preventDefault();
+              setBody(doc.body);
+              setEditing(false);
+            }
+          }}
+        />
+      ) : (
+        <div
+          className="doc-body-view"
+          role="button"
+          tabIndex={0}
+          title="Click to edit"
+          onClick={() => setEditing(true)}
+          onKeyDown={(e) => {
+            if (e.key === "Enter" || e.key === " ") {
+              e.preventDefault();
+              setEditing(true);
+            }
+          }}
+        >
+          {doc.body.trim() ? (
+            <Markdown text={doc.body} />
+          ) : (
+            <span className="docs-blank">Start writing...</span>
+          )}
+        </div>
+      )}
 
       <section className="doc-links">
         <div className="doc-links-head">

@@ -65,6 +65,25 @@ fn label_names(store: &Store, labels: Vec<String>) -> Result<Vec<String>, String
     Ok(names)
 }
 
+/// The comment at a position, shaped for the client.
+fn comment_view(index: usize, comment: &model::Comment) -> CommentView {
+    CommentView {
+        index,
+        author: comment.author.clone(),
+        body: comment.body.clone(),
+        day: model::iso_day(comment.day),
+        attachment: comment.attachment.as_ref().map(|a| a.name.clone()),
+        reactions: comment
+            .reactions
+            .iter()
+            .map(|r| ReactionView {
+                emoji: r.emoji.clone(),
+                people: r.people.clone(),
+            })
+            .collect(),
+    }
+}
+
 /// The issue a patch would put under itself, if any: walking up from the new
 /// parent must not pass through the issue being moved.
 fn under(store: &Store, parent: u32, number: u32) -> bool {
@@ -532,13 +551,7 @@ impl HoopoeServer {
                 .comments
                 .last()
                 .ok_or_else(|| "The comment was not added.".to_string())?;
-            Ok(CommentView {
-                index: issue.comments.len() - 1,
-                author: comment.author.clone(),
-                body: comment.body.clone(),
-                day: model::iso_day(comment.day),
-                attachment: None,
-            })
+            Ok(comment_view(issue.comments.len() - 1, comment))
         })
     }
 
@@ -566,13 +579,7 @@ impl HoopoeServer {
                 body,
             });
             let comment = &workspace.store.issues[at].comments[args.index as usize];
-            Ok(CommentView {
-                index: args.index as usize,
-                author: comment.author.clone(),
-                body: comment.body.clone(),
-                day: model::iso_day(comment.day),
-                attachment: comment.attachment.as_ref().map(|a| a.name.clone()),
-            })
+            Ok(comment_view(args.index as usize, comment))
         })
     }
 
@@ -590,18 +597,43 @@ impl HoopoeServer {
             if comment.author != workspace.store.me {
                 return Err("Only the author can delete this comment.".into());
             }
-            let removed = CommentView {
-                index: args.index as usize,
-                author: comment.author.clone(),
-                body: comment.body.clone(),
-                day: model::iso_day(comment.day),
-                attachment: comment.attachment.as_ref().map(|a| a.name.clone()),
-            };
+            let removed = comment_view(args.index as usize, comment);
             workspace.apply(Command::DeleteComment {
                 number,
                 index: args.index,
             });
             Ok(removed)
+        })
+    }
+
+    fn do_toggle_reaction(&self, args: ToggleReactionArgs) -> Result<CommentView, String> {
+        let emoji = args.emoji.trim().to_string();
+        if emoji.is_empty() {
+            return Err("A reaction needs an emoji.".into());
+        }
+        self.write(|workspace| {
+            let number = resolve_issue(&workspace.store, &args.key)?.number;
+            let at = workspace
+                .store
+                .issue_index(number)
+                .ok_or_else(|| format!("There is no issue #{number}."))?;
+            if workspace.store.issues[at]
+                .comments
+                .get(args.index as usize)
+                .is_none()
+            {
+                return Err(format!(
+                    "There is no comment {} on {}.",
+                    args.index, args.key
+                ));
+            }
+            workspace.apply(Command::ToggleReaction {
+                number,
+                index: args.index,
+                emoji,
+            });
+            let comment = &workspace.store.issues[at].comments[args.index as usize];
+            Ok(comment_view(args.index as usize, comment))
         })
     }
 
@@ -1493,6 +1525,16 @@ impl HoopoeServer {
         Parameters(args): Parameters<DeleteCommentArgs>,
     ) -> Result<CallToolResult, ErrorData> {
         run(self.do_delete_comment(args))
+    }
+
+    #[tool(
+        description = "Add or remove your own emoji reaction on a comment. Returns the comment."
+    )]
+    fn toggle_reaction(
+        &self,
+        Parameters(args): Parameters<ToggleReactionArgs>,
+    ) -> Result<CallToolResult, ErrorData> {
+        run(self.do_toggle_reaction(args))
     }
 
     #[tool(

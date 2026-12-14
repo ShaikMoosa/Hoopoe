@@ -544,6 +544,23 @@ pub struct CommentView {
     pub body: String,
     pub day: String,
     pub attachment: Option<String>,
+    pub reactions: Vec<ReactionView>,
+}
+
+#[derive(Serialize, Debug)]
+pub struct ReactionView {
+    pub emoji: String,
+    pub people: Vec<String>,
+}
+
+#[derive(Debug, Deserialize, JsonSchema)]
+pub struct ToggleReactionArgs {
+    /// Issue key such as DSN-2.
+    pub key: String,
+    /// Comment position from list_comments, oldest first starting at 0.
+    pub index: u32,
+    /// The emoji to toggle, e.g. 👍.
+    pub emoji: String,
 }
 
 #[derive(Debug, Deserialize, JsonSchema)]

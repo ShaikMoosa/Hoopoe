@@ -313,6 +313,14 @@ pub fn issue_detail(store: &Store, issue: &Issue) -> IssueDetail {
                 body: c.body.clone(),
                 day: iso(c.day),
                 attachment: c.attachment.as_ref().map(|a| a.name.clone()),
+                reactions: c
+                    .reactions
+                    .iter()
+                    .map(|r| ReactionView {
+                        emoji: r.emoji.clone(),
+                        people: r.people.clone(),
+                    })
+                    .collect(),
             })
             .collect(),
     }

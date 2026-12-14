@@ -2078,6 +2078,7 @@ fn another_authors_comment_is_left_alone() {
         body: "Theirs".into(),
         day: 20000,
         attachment: None,
+        reactions: Vec::new(),
     });
     let index = (issue(&w, number).comments.len() - 1) as u32;
     run(
@@ -2163,5 +2164,36 @@ fn notifications_are_archived_one_at_a_time_and_in_bulk() {
             .unwrap()
             .archived,
         "an unread notification is not archived in bulk"
+    );
+}
+
+#[test]
+fn a_reaction_is_toggled_on_and_off() {
+    let mut w = ws();
+    let number = w.store.issues[0].number;
+    run(
+        &mut w,
+        json!({ "type": "AddComment", "number": number, "body": "Nice" }),
+    );
+    let index = (issue(&w, number).comments.len() - 1) as u32;
+
+    run(
+        &mut w,
+        json!({ "type": "ToggleReaction", "number": number, "index": index, "emoji": "👍" }),
+    );
+    let comment = &issue(&w, number).comments[index as usize];
+    assert_eq!(comment.reactions.len(), 1);
+    assert_eq!(comment.reactions[0].emoji, "👍");
+    assert_eq!(comment.reactions[0].people.len(), 1);
+
+    run(
+        &mut w,
+        json!({ "type": "ToggleReaction", "number": number, "index": index, "emoji": "👍" }),
+    );
+    assert!(
+        issue(&w, number).comments[index as usize]
+            .reactions
+            .is_empty(),
+        "toggling the same emoji removes it"
     );
 }

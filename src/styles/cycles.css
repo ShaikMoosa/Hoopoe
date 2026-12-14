@@ -167,3 +167,86 @@
   color: var(--text-default);
   font-size: 12.5px;
 }
+
+.cycle-page {
+  padding: 16px 20px 8px;
+  max-width: 760px;
+}
+
+.cycle-page-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 14px;
+}
+
+.cycle-page-name {
+  font-weight: var(--fw-semibold);
+  color: var(--text-heading);
+}
+
+.cycle-stats {
+  display: flex;
+  gap: 28px;
+  margin-top: 14px;
+}
+
+.cycle-stat {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.cycle-stat-label {
+  color: var(--text-muted);
+  font-size: 11.5px;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+}
+
+.cycle-stat-value {
+  color: var(--text-heading);
+  font-size: 20px;
+  font-weight: var(--fw-semibold);
+}
+
+.cycle-stat-pct {
+  color: var(--text-muted);
+  font-size: 12px;
+  font-weight: normal;
+}
+
+.cycle-progress {
+  height: 4px;
+  border-radius: 2px;
+  background: var(--bg-track);
+  margin: 10px 0 16px;
+  overflow: hidden;
+}
+
+.cycle-progress span {
+  display: block;
+  height: 100%;
+  background: var(--accent);
+}
+
+.cycle-chart {
+  width: 100%;
+  max-width: 520px;
+  height: 140px;
+}
+
+.cycle-axis {
+  stroke: var(--line-strong);
+  stroke-width: 1;
+}
+
+.cycle-line {
+  stroke: var(--accent);
+  stroke-width: 2;
+}
+
+.cycle-empty {
+  color: var(--text-muted);
+  font-size: 13px;
+}

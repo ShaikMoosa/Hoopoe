@@ -687,3 +687,44 @@
 .inbox-row:focus .inbox-archive {
   display: inline-block;
 }
+
+/* Team archive: one row per put-away item with the way back. */
+.archive-screen {
+  padding: 16px 20px;
+}
+
+.archive-list {
+  display: flex;
+  flex-direction: column;
+  margin-top: 10px;
+}
+
+.archive-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: 44px;
+  padding: 0 8px;
+  border-bottom: 1px solid var(--line);
+  color: var(--text-default);
+  font-size: 13px;
+}
+
+.archive-key {
+  color: var(--text-muted);
+  font-size: 12px;
+}
+
+.archive-title {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.archive-empty {
+  color: var(--text-muted);
+  font-size: 13px;
+  margin-top: 16px;
+}

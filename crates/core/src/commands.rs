@@ -738,6 +738,11 @@ pub enum Command {
         number: u32,
         index: u32,
     },
+    ToggleReaction {
+        number: u32,
+        index: u32,
+        emoji: String,
+    },
     SetUi {
         patch: UiPatch,
     },
@@ -1304,6 +1309,7 @@ pub fn apply(store: &mut Store, ui: &mut UiState, command: Command) {
                     body: body.clone(),
                     day: today,
                     attachment,
+                    reactions: Vec::new(),
                 });
                 store.issues[i].updated = today;
                 let subscribers = store.issues[i].subscribers.clone();
@@ -1923,6 +1929,35 @@ pub fn apply(store: &mut Store, ui: &mut UiState, command: Command) {
                 if own {
                     store.issues[i].comments.remove(index as usize);
                     store.issues[i].updated = today;
+                }
+            }
+        }
+        Command::ToggleReaction {
+            number,
+            index,
+            emoji,
+        } => {
+            let emoji = emoji.trim().to_string();
+            if emoji.is_empty() {
+                return;
+            }
+            if let Some(i) = store.issue_index(number) {
+                if let Some(comment) = store.issues[i].comments.get_mut(index as usize) {
+                    match comment.reactions.iter_mut().find(|r| r.emoji == emoji) {
+                        Some(reaction) => {
+                            if let Some(at) = reaction.people.iter().position(|p| p == &me) {
+                                reaction.people.remove(at);
+                            } else {
+                                reaction.people.push(me.clone());
+                            }
+                        }
+                        None => comment.reactions.push(model::Reaction {
+                            emoji,
+                            people: vec![me.clone()],
+                        }),
+                    }
+                    // An emoji nobody picked any more is dropped.
+                    comment.reactions.retain(|r| !r.people.is_empty());
                 }
             }
         }

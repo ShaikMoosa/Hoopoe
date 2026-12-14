@@ -1,3 +1,14 @@
+# Hoopoe 0.8.0
+
+A second parity batch: comments react, cycles chart, documents read, teams archive.
+
+Comments take emoji reactions (a chip per emoji with a count, toggled per person,
+also over MCP `toggle_reaction`). Each cycle opens a page with scope, completed
+count, a progress bar and a burndown drawn from the issues' own activity; it is
+the current cycle that `G V` reaches. Documents read as Markdown with Edit
+switching to the textarea, matching issue pages. `G X` opens a team archive
+with deleted issues (restore), archived projects (unarchive) and documents.
+
 # Hoopoe 0.7.0
 
 Markdown, issue stepping, comment editing, inbox filters and a shortcut sweep.

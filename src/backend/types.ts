@@ -34,12 +34,18 @@ export interface Attachment {
   size: number;
 }
 
+export interface Reaction {
+  emoji: string;
+  people: string[];
+}
+
 export interface Comment {
   author: string;
   body: string;
   day: number;
   /** The file attached to the comment: its name and size, not its bytes. */
   attachment: Attachment | null;
+  reactions: Reaction[];
 }
 
 export type IssueEventKind =
@@ -292,6 +298,7 @@ export type ScreenKind =
   | "agent"
   | "automations"
   | "initiatives"
+  | "archive"
   | "dashboards"
   | "customers"
   | "triage"
@@ -512,4 +519,5 @@ export type Command =
   | { type: "ArchiveReadNotifications" }
   | { type: "EditComment"; number: number; index: number; body: string }
   | { type: "DeleteComment"; number: number; index: number }
+  | { type: "ToggleReaction"; number: number; index: number; emoji: string }
   | { type: "SetUi"; patch: Partial<UiState> };

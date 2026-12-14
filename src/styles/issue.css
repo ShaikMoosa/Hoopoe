@@ -1115,3 +1115,52 @@
 .menu-dim {
   color: var(--text-muted);
 }
+
+.reactions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px;
+  margin-top: 8px;
+}
+
+.reaction {
+  background: var(--bg-chip);
+  border: 1px solid var(--line-strong);
+  border-radius: 12px;
+  color: var(--text-body);
+  cursor: pointer;
+  font-size: 12px;
+  padding: 1px 8px;
+}
+
+.reaction.on {
+  border-color: var(--accent);
+  background: var(--bg-accent-dark);
+}
+
+.reaction-add {
+  background: none;
+  border: 1px dashed var(--line-strong);
+  border-radius: 12px;
+  color: var(--text-muted);
+  cursor: pointer;
+  font-size: 12px;
+  height: 20px;
+  line-height: 1;
+  width: 24px;
+}
+
+.reaction-picker {
+  display: none;
+  gap: 2px;
+}
+
+.reaction-picker button {
+  background: var(--bg-popover);
+  border: 1px solid var(--line-popover);
+  border-radius: 5px;
+  cursor: pointer;
+  font-size: 13px;
+  padding: 1px 4px;
+}

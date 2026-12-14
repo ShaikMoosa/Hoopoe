@@ -100,7 +100,10 @@ function normalise(state: Snapshot): void {
   for (const i of store.issues) {
     i.events ??= [];
     i.deleted ??= false;
-    for (const c of i.comments) c.attachment ??= null;
+    for (const c of i.comments) {
+      c.attachment ??= null;
+      c.reactions ??= [];
+    }
     i.parent ??= null;
     i.cycle ??= null;
     i.milestone ??= null;
@@ -675,6 +678,7 @@ export function fixtureBackend() {
               body: command.body,
               day: now,
               attachment: command.attachment ?? null,
+              reactions: [],
             });
             issue.updated = now;
             const mentioned = mentions(store, command.body);
@@ -1255,6 +1259,24 @@ export function fixtureBackend() {
             comment.body = command.body;
             if (issue) issue.updated = now;
           }
+          break;
+        }
+
+        case "ToggleReaction": {
+          const issue = store.issues.find((i) => i.number === command.number);
+          const comment = issue?.comments[command.index];
+          if (!comment) break;
+          const emoji = command.emoji.trim();
+          if (!emoji) break;
+          const existing = comment.reactions.find((r) => r.emoji === emoji);
+          if (existing) {
+            const at = existing.people.indexOf(store.me);
+            if (at >= 0) existing.people.splice(at, 1);
+            else existing.people.push(store.me);
+          } else {
+            comment.reactions.push({ emoji, people: [store.me] });
+          }
+          comment.reactions = comment.reactions.filter((r) => r.people.length > 0);
           break;
         }
 

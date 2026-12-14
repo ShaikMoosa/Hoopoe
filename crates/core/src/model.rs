@@ -455,6 +455,17 @@ pub struct Comment {
     /// the file itself stays where the person picked it from.
     #[serde(default)]
     pub attachment: Option<Attachment>,
+    /// Emoji reactions, one entry per emoji with everyone who picked it.
+    #[serde(default)]
+    pub reactions: Vec<Reaction>,
+}
+
+/// One emoji on a comment and the people who reacted with it.
+#[derive(Serialize, Deserialize, Clone, Debug)]
+pub struct Reaction {
+    pub emoji: String,
+    #[serde(default)]
+    pub people: Vec<String>,
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug)]

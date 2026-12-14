@@ -5,8 +5,8 @@ import { Header, Shell } from "./components/Shell";
 import { IssueList } from "./components/IssueList";
 import { IssueDetail, IssueHeader } from "./components/IssueDetail";
 import { ProjectHeader, ProjectPage } from "./components/ProjectPage";
-import { InboxScreen, ProjectsScreen, ViewsScreen } from "./components/Screens";
-import { CyclesScreen } from "./components/Cycles";
+import { ArchiveScreen, InboxScreen, ProjectsScreen, ViewsScreen } from "./components/Screens";
+import { CyclePage, CyclesScreen } from "./components/Cycles";
 import { AdvancedSearch } from "./components/AdvancedSearch";
 import { DocumentPage, DocumentsScreen } from "./components/Documents";
 import { TeamHome, WorkspaceHome } from "./components/Homes";
@@ -421,6 +421,8 @@ export function App() {
         return open("agent", null, "Agent");
       case "go-automations":
         return open("automations", null, "Automations");
+      case "go-team-archive":
+        return open("archive", null, "Archive");
       case "go-initiatives":
         return open("initiatives", null, "Initiatives");
       case "go-dashboards":
@@ -952,6 +954,13 @@ export function App() {
           onNewIssue={() => setComposer({ open: true, fullscreen: false, preset: null })}
         />
         {cycle ? (
+          <>
+          <CyclePage
+            cycle={cycle}
+            onCloseCycle={(closed) =>
+              void useApp.getState().run({ type: "CloseCycle", name: cycle.name, closed })
+            }
+          />
           <IssueList
             team=""
             view={null}
@@ -967,6 +976,7 @@ export function App() {
             filterOpen={filterOpen}
             onFilterOpen={setFilterOpen}
           />
+          </>
         ) : (
           <div className="list-empty">
             <p className="list-empty-title">This cycle is gone.</p>
@@ -1148,6 +1158,17 @@ export function App() {
           title="Automations are not part of Hoopoe"
           reason="Automations need a scheduler that keeps running when the window is closed. Hoopoe has none; nothing runs on its own."
         />
+      </>
+    );
+  } else if (tab.kind === "archive") {
+    body = (
+      <>
+        <Header
+          title="Archive"
+          context={team}
+          onNewIssue={() => setComposer({ open: true, fullscreen: false, preset: null })}
+        />
+        <ArchiveScreen team={team} onOpenIssue={openIssue} />
       </>
     );
   } else if (tab.kind === "initiatives") {

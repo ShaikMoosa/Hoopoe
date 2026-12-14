@@ -148,6 +148,7 @@ try {
     "remove_issue_link",
     "edit_comment",
     "delete_comment",
+    "toggle_reaction",
   ]) {
     assert.ok(names.includes(expected), `tools/list is missing ${expected}`);
   }
@@ -431,6 +432,14 @@ try {
   const after = await call("list_comments", { key: child.key });
   assert.equal(after.comments.length, 0);
   pass("comments (edit, delete)");
+
+  await call("add_comment", { key: child.key, body: "React to me" });
+  const reacted = await call("toggle_reaction", { key: child.key, index: 0, emoji: "👍" });
+  assert.equal(reacted.reactions[0].emoji, "👍");
+  assert.equal(reacted.reactions[0].people.length, 1);
+  const unreacted = await call("toggle_reaction", { key: child.key, index: 0, emoji: "👍" });
+  assert.equal(unreacted.reactions.length, 0, "toggling the same emoji removes it");
+  pass("comment reactions (toggle on and off)");
 
   const storeFile = path.join(local, "Hoopoe Workspace", "store.json");
   const store = JSON.parse(fs.readFileSync(storeFile, "utf8"));

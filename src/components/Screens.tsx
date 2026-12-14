@@ -2,7 +2,14 @@ import { useEffect, useRef, useState } from "react";
 import { arrowMenuKeys } from "../menus";
 import { PALETTE } from "../palette";
 import { useApp } from "../store";
-import { describeView, issuesForSavedView, visibleIssues, PRIORITY_ORDER, STATUS_LABEL } from "../selectors";
+import {
+  describeView,
+  issuesForSavedView,
+  issueKey,
+  visibleIssues,
+  PRIORITY_ORDER,
+  STATUS_LABEL,
+} from "../selectors";
 import "../styles/screens.css";
 import type { Issue, Project, SavedView, Status } from "../backend/types";
 import {
@@ -10,11 +17,13 @@ import {
   IconAt,
   IconComment,
   IconCube,
+  IconDocuments,
   IconGear,
   IconInbox,
   IconMore,
   IconPerson,
   IconPlus,
+  IconProjects,
   IconReview,
   IconStar,
   IconStarFilled,
@@ -719,6 +728,105 @@ export function InboxScreen({ onOpenIssue }: { onOpenIssue: (issue: Issue) => vo
           </div>
         )}
       </div>
+    </div>
+  );
+}
+
+/** Team › Archive: the issues, projects and documents a team has put away,
+ *  each with a way back. */
+export function ArchiveScreen({
+  team,
+  onOpenIssue,
+}: {
+  team: string;
+  onOpenIssue: (issue: Issue) => void;
+}) {
+  const snap = useApp((s) => s.snap)!;
+  const run = useApp((s) => s.run);
+  const { store } = snap;
+  const [tab, setTab] = useState<"issues" | "projects" | "documents">("issues");
+
+  const issues = store.issues.filter((i) => i.team === team && i.deleted);
+  const projects = store.projects.filter((p) => p.team === team && p.archived);
+  const documents = store.documents.filter((d) => d.team === team);
+
+  return (
+    <div className="archive-screen">
+      <div className="screen-tabs">
+        {(
+          [
+            ["issues", `Issues ${issues.length}`],
+            ["projects", `Projects ${projects.length}`],
+            ["documents", `Documents ${documents.length}`],
+          ] as const
+        ).map(([id, label]) => (
+          <button
+            key={id}
+            className={`screen-tab${tab === id ? " on" : ""}`}
+            onClick={() => setTab(id)}
+          >
+            {label}
+          </button>
+        ))}
+      </div>
+      {tab === "issues" ? (
+        issues.length > 0 ? (
+          <div className="archive-list">
+            {issues.map((i) => (
+              <div className="archive-row" key={i.number}>
+                <StatusIcon status={i.status} size={14} />
+                <span className="archive-key">{issueKey(i, store.teams)}</span>
+                <span className="archive-title">{i.title}</span>
+                <button className="btn-ghost" onClick={() => onOpenIssue(i)}>
+                  View
+                </button>
+                <button
+                  className="btn-ghost"
+                  onClick={() => void run({ type: "RestoreIssue", number: i.number })}
+                >
+                  Restore
+                </button>
+              </div>
+            ))}
+          </div>
+        ) : (
+          <p className="archive-empty">No deleted issues for this team.</p>
+        )
+      ) : tab === "projects" ? (
+        projects.length > 0 ? (
+          <div className="archive-list">
+            {projects.map((p) => (
+              <div className="archive-row" key={p.name}>
+                <IconProjects size={14} />
+                <span className="archive-title">{p.name}</span>
+                <span className="archive-key">{p.key}</span>
+                <button
+                  className="btn-ghost"
+                  onClick={() =>
+                    void run({ type: "UpdateProject", name: p.name, patch: { archived: false } })
+                  }
+                >
+                  Unarchive
+                </button>
+              </div>
+            ))}
+          </div>
+        ) : (
+          <p className="archive-empty">No archived projects for this team.</p>
+        )
+      ) : documents.length > 0 ? (
+        <div className="archive-list">
+          {documents.map((d) => (
+            <div className="archive-row" key={d.id}>
+              <IconDocuments size={14} />
+              <span className="archive-title">{d.title}</span>
+              <span className="archive-key">{d.author}</span>
+            </div>
+          ))}
+        </div>
+      ) : (
+        <p className="archive-empty">No documents for this team.</p>
+      )}
     </div>
   );
 }
