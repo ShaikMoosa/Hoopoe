@@ -1,4 +1,13 @@
-import type { DisplayOptions, Issue, Priority, SavedView, Status, Store, Team } from "./backend/types";
+import type {
+  DisplayOptions,
+  Issue,
+  Priority,
+  SavedView,
+  Status,
+  Store,
+  Team,
+  ViewFilter,
+} from "./backend/types";
 
 export const STATUS_ORDER: Status[] = [
   "InProgress",
@@ -162,6 +171,88 @@ export function sortIssues(issues: Issue[], order: string): Issue[] {
           PRIORITY_ORDER.indexOf(a.priority) - PRIORITY_ORDER.indexOf(b.priority),
       );
   }
+}
+
+export const emptyFilter = (): ViewFilter => ({
+  label: null,
+  statuses: [],
+  assignee: null,
+  project: null,
+  text: "",
+});
+
+/** The filters a saved view carries, in the shape the filter bar edits. */
+export const filterFromView = (view: SavedView, me?: string): ViewFilter => ({
+  label: view.filter_label,
+  statuses: [...view.filter_status],
+  assignee: view.filter_assignee ?? (view.mine && me ? me : null),
+  project: view.project,
+  text: view.filter_text ?? "",
+});
+
+export const filterActive = (f: ViewFilter): boolean =>
+  f.label !== null ||
+  f.statuses.length > 0 ||
+  f.assignee !== null ||
+  f.project !== null ||
+  f.text.trim() !== "";
+
+export const sameFilter = (a: ViewFilter, b: ViewFilter): boolean =>
+  a.label === b.label &&
+  a.assignee === b.assignee &&
+  a.project === b.project &&
+  a.text.trim() === b.text.trim() &&
+  a.statuses.length === b.statuses.length &&
+  a.statuses.every((s) => b.statuses.includes(s));
+
+/** Narrows issues by the filter in force. "Unassigned" is the empty assignee. */
+export function applyFilter(issues: Issue[], f: ViewFilter): Issue[] {
+  const text = f.text.trim().toLowerCase();
+  return issues.filter((i) => {
+    if (f.statuses.length > 0 && !f.statuses.includes(i.status)) return false;
+    if (f.label && !i.labels.includes(f.label)) return false;
+    if (f.assignee === "Unassigned" ? i.assignee !== null : f.assignee !== null && i.assignee !== f.assignee)
+      return false;
+    if (f.project && i.project !== f.project) return false;
+    if (text) {
+      const haystack = `${i.number} ${i.title} ${i.description}`.toLowerCase();
+      if (!haystack.includes(text)) return false;
+    }
+    return true;
+  });
+}
+
+/** Done/total for every issue's descendants, in one pass over the list, so a
+ *  list of a thousand rows does not walk the tree a thousand times. */
+export function childProgressMap(all: Issue[]): Map<number, { done: number; total: number }> {
+  const children = new Map<number, Issue[]>();
+  for (const i of all) {
+    if (i.deleted || i.parent === null) continue;
+    const list = children.get(i.parent) ?? [];
+    list.push(i);
+    children.set(i.parent, list);
+  }
+  const out = new Map<number, { done: number; total: number }>();
+  const visiting = new Set<number>();
+  const compute = (n: number): { done: number; total: number } => {
+    const known = out.get(n);
+    if (known) return known;
+    if (visiting.has(n)) return { done: 0, total: 0 };
+    visiting.add(n);
+    let done = 0;
+    let total = 0;
+    for (const child of children.get(n) ?? []) {
+      const below = compute(child.number);
+      total += 1 + below.total;
+      done += (child.status === "Done" ? 1 : 0) + below.done;
+    }
+    visiting.delete(n);
+    const result = { done, total };
+    out.set(n, result);
+    return result;
+  };
+  for (const i of all) compute(i.number);
+  return out;
 }
 
 /** Sub-issues directly and indirectly under an issue, and how many are done. */
@@ -450,6 +541,18 @@ export function issuesForSavedView(all: Issue[], view: SavedView, me: string): I
     if (view.filter_label && !i.labels.includes(view.filter_label)) return false;
     if (view.project && i.project !== view.project) return false;
     if (view.mine && i.assignee !== me) return false;
+    if (
+      view.filter_assignee === "Unassigned"
+        ? i.assignee !== null
+        : view.filter_assignee && i.assignee !== view.filter_assignee
+    ) {
+      return false;
+    }
+    const text = (view.filter_text ?? "").trim().toLowerCase();
+    if (text) {
+      const haystack = `${i.number} ${i.title} ${i.description}`.toLowerCase();
+      if (!haystack.includes(text)) return false;
+    }
     return true;
   });
 }
@@ -462,6 +565,8 @@ export function describeView(view: SavedView): string {
     parts.push(view.filter_status.map((s) => STATUS_LABEL[s]).join(", "));
   }
   if (view.filter_label) parts.push(`Label: ${view.filter_label}`);
+  if (view.filter_assignee) parts.push(view.filter_assignee);
+  if (view.filter_text) parts.push(`"${view.filter_text}"`);
   if (view.mine) parts.push("Assigned to me");
   return parts.length > 0 ? parts.join(" · ") : "All issues";
 }

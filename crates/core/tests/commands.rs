@@ -1531,3 +1531,215 @@ fn a_merged_pull_request_closes_the_issue() {
     );
     assert_eq!(issue(&w, 3).status, Status::Canceled);
 }
+
+#[test]
+fn a_views_filters_can_be_saved_back_and_copied() {
+    let mut w = ws();
+    run(
+        &mut w,
+        json!({ "type": "CreateView", "name": "Mine", "view": { "name": "Mine", "filter_label": null, "filter_status": ["Todo"], "project": null, "mine": true } }),
+    );
+    // Saving new filters back keeps the name and replaces the rest.
+    run(
+        &mut w,
+        json!({
+            "type": "UpdateView",
+            "name": "Mine",
+            "view": {
+                "name": "ignored",
+                "filter_label": "Bug",
+                "filter_status": ["InProgress"],
+                "project": "Docs",
+                "mine": false,
+                "filter_assignee": "Sam Rivera",
+                "filter_text": "glyph"
+            }
+        }),
+    );
+    let view = w
+        .store
+        .views
+        .iter()
+        .find(|v| v.name == "Mine")
+        .expect("the view");
+    assert_eq!(view.name, "Mine");
+    assert_eq!(view.filter_label.as_deref(), Some("Bug"));
+    assert_eq!(view.filter_status, vec![Status::InProgress]);
+    assert_eq!(view.project.as_deref(), Some("Docs"));
+    assert_eq!(view.filter_assignee.as_deref(), Some("Sam Rivera"));
+    assert_eq!(view.filter_text, "glyph");
+
+    // A copy takes a name of its own, then counts up.
+    run(&mut w, json!({ "type": "DuplicateView", "name": "Mine" }));
+    assert!(w.store.views.iter().any(|v| v.name == "Copy of Mine"));
+    run(&mut w, json!({ "type": "DuplicateView", "name": "Mine" }));
+    assert!(w.store.views.iter().any(|v| v.name == "Copy of Mine 2"));
+}
+
+#[test]
+fn projects_and_views_can_be_starred() {
+    let mut w = ws();
+    run(
+        &mut w,
+        json!({ "type": "SetProjectFavourite", "name": "Font preview", "favourite": true }),
+    );
+    run(
+        &mut w,
+        json!({ "type": "SetViewFavourite", "name": "Mine", "favourite": true }),
+    );
+    assert!(w
+        .store
+        .favourite_projects
+        .iter()
+        .any(|p| p == "Font preview"));
+    assert!(w.store.favourite_views.iter().any(|v| v == "Mine"));
+    // Starring twice leaves one entry; unstarring removes it.
+    run(
+        &mut w,
+        json!({ "type": "SetProjectFavourite", "name": "Font preview", "favourite": true }),
+    );
+    assert_eq!(
+        w.store
+            .favourite_projects
+            .iter()
+            .filter(|p| *p == "Font preview")
+            .count(),
+        1
+    );
+    run(
+        &mut w,
+        json!({ "type": "SetProjectFavourite", "name": "Font preview", "favourite": false }),
+    );
+    assert!(!w
+        .store
+        .favourite_projects
+        .iter()
+        .any(|p| p == "Font preview"));
+}
+
+#[test]
+fn a_cycle_can_be_closed_and_reopened() {
+    let mut w = ws();
+    run(
+        &mut w,
+        json!({ "type": "CreateCycle", "name": "Sprint 9", "start": 20800, "end": 20814 }),
+    );
+    run(
+        &mut w,
+        json!({ "type": "CloseCycle", "name": "Sprint 9", "closed": true }),
+    );
+    assert!(
+        w.store
+            .cycles
+            .iter()
+            .find(|c| c.name == "Sprint 9")
+            .unwrap()
+            .closed
+    );
+    run(
+        &mut w,
+        json!({ "type": "CloseCycle", "name": "Sprint 9", "closed": false }),
+    );
+    assert!(
+        !w.store
+            .cycles
+            .iter()
+            .find(|c| c.name == "Sprint 9")
+            .unwrap()
+            .closed
+    );
+}
+
+#[test]
+fn the_window_keeps_filters_and_default_views() {
+    let mut w = ws();
+    run(
+        &mut w,
+        json!({
+            "type": "SetUi",
+            "patch": {
+                "filters": {
+                    "issues:Design:all": { "statuses": ["Todo", "InProgress"], "label": "Bug", "assignee": "Sam Rivera", "project": "Docs", "text": "glyph" }
+                },
+                "defaultView": { "issues": "Mine" }
+            }
+        }),
+    );
+    let f = w.ui.filters.get("issues:Design:all").expect("the filter");
+    assert_eq!(f.statuses, vec![Status::Todo, Status::InProgress]);
+    assert_eq!(f.label.as_deref(), Some("Bug"));
+    assert_eq!(f.assignee.as_deref(), Some("Sam Rivera"));
+    assert_eq!(f.project.as_deref(), Some("Docs"));
+    assert_eq!(f.text, "glyph");
+    assert_eq!(
+        w.ui.default_view.get("issues").map(String::as_str),
+        Some("Mine")
+    );
+}
+
+#[test]
+fn a_renamed_view_keeps_its_star_default_and_filters() {
+    let mut w = ws();
+    run(
+        &mut w,
+        json!({ "type": "CreateView", "name": "Mine", "view": { "name": "Mine", "filter_label": null, "filter_status": [], "project": null, "mine": false } }),
+    );
+    run(
+        &mut w,
+        json!({ "type": "SetViewFavourite", "name": "Mine", "favourite": true }),
+    );
+    run(
+        &mut w,
+        json!({
+            "type": "SetUi",
+            "patch": {
+                "defaultView": { "issues": "Mine" },
+                "filters": { "view:Mine": { "text": "glyph" } }
+            }
+        }),
+    );
+    run(
+        &mut w,
+        json!({ "type": "RenameView", "name": "Mine", "new_name": "Ours" }),
+    );
+    assert!(w.store.favourite_views.iter().any(|v| v == "Ours"));
+    assert!(!w.store.favourite_views.iter().any(|v| v == "Mine"));
+    assert_eq!(
+        w.ui.default_view.get("issues").map(String::as_str),
+        Some("Ours")
+    );
+    assert!(w.ui.filters.contains_key("view:Ours"));
+    assert!(!w.ui.filters.contains_key("view:Mine"));
+
+    run(&mut w, json!({ "type": "DeleteView", "name": "Ours" }));
+    assert!(!w.store.favourite_views.iter().any(|v| v == "Ours"));
+    assert!(!w.ui.default_view.contains_key("issues"));
+    assert!(!w.ui.filters.contains_key("view:Ours"));
+}
+
+#[test]
+fn a_projects_star_follows_its_rename_and_goes_with_its_delete() {
+    let mut w = ws();
+    run(
+        &mut w,
+        json!({ "type": "SetProjectFavourite", "name": "Font preview", "favourite": true }),
+    );
+    run(
+        &mut w,
+        json!({ "type": "UpdateProject", "name": "Font preview", "patch": { "name": "Font studio" } }),
+    );
+    assert!(w
+        .store
+        .favourite_projects
+        .iter()
+        .any(|p| p == "Font studio"));
+    run(
+        &mut w,
+        json!({ "type": "DeleteProject", "name": "Font studio" }),
+    );
+    assert!(!w
+        .store
+        .favourite_projects
+        .iter()
+        .any(|p| p == "Font studio"));
+}

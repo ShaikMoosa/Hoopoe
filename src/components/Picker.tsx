@@ -242,6 +242,11 @@ export function ViewPicker({
   );
 }
 
+export type FavouriteTarget =
+  | { kind: "issue"; issue: Issue }
+  | { kind: "project"; project: Project }
+  | { kind: "view"; view: SavedView };
+
 export function FavouritePicker({
   open,
   onClose,
@@ -249,20 +254,40 @@ export function FavouritePicker({
 }: {
   open: boolean;
   onClose: () => void;
-  onPick: (issue: Issue) => void;
+  onPick: (target: FavouriteTarget) => void;
 }): JSX.Element | null {
   const snap = useApp((s) => s.snap);
-  const starred = snap ? visibleIssues(snap.store).filter((i) => snap.store.favourites.includes(i.number)) : [];
-  const items = starred.map<PickerItem>((issue) => {
-    const key = issueKey(issue, snap!.store.teams);
-    return {
-      key: String(issue.number),
-      label: `${key} ${issue.title}`,
-      suffix: issue.status,
-      search: `${key} ${issue.title} ${issue.number}`,
-      icon: <StatusIcon status={issue.status} size={16} />,
-    };
-  });
+  if (!snap) return null;
+  const { store } = snap;
+  const starred = visibleIssues(store).filter((i) => store.favourites.includes(i.number));
+  const projects = store.projects.filter((p) => store.favourite_projects.includes(p.name));
+  const views = store.views.filter((v) => store.favourite_views.includes(v.name));
+  const items: PickerItem[] = [
+    ...starred.map<PickerItem>((issue) => {
+      const key = issueKey(issue, store.teams);
+      return {
+        key: `issue:${issue.number}`,
+        label: `${key} ${issue.title}`,
+        suffix: issue.status,
+        search: `${key} ${issue.title} ${issue.number}`,
+        icon: <StatusIcon status={issue.status} size={16} />,
+      };
+    }),
+    ...projects.map<PickerItem>((project) => ({
+      key: `project:${project.name}`,
+      label: project.name,
+      suffix: "Project",
+      search: `${project.name} project`,
+      icon: <IconCube size={16} color="#8a8f98" />,
+    })),
+    ...views.map<PickerItem>((view) => ({
+      key: `view:${view.name}`,
+      label: view.name,
+      suffix: "View",
+      search: `${view.name} view`,
+      icon: <IconViews size={16} color="#8a8f98" />,
+    })),
+  ];
   return (
     <Picker
       open={open}
@@ -271,9 +296,19 @@ export function FavouritePicker({
       empty="Nothing starred yet"
       items={items}
       onClose={onClose}
-      onPick={(number) => {
-        const issue = starred.find((i) => String(i.number) === number);
-        if (issue) onPick(issue);
+      onPick={(key) => {
+        const [kind, ...rest] = key.split(":");
+        const name = rest.join(":");
+        if (kind === "issue") {
+          const issue = starred.find((i) => String(i.number) === name);
+          if (issue) onPick({ kind: "issue", issue });
+        } else if (kind === "project") {
+          const project = projects.find((p) => p.name === name);
+          if (project) onPick({ kind: "project", project });
+        } else if (kind === "view") {
+          const view = views.find((v) => v.name === name);
+          if (view) onPick({ kind: "view", view });
+        }
       }}
     />
   );

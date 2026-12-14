@@ -21,6 +21,7 @@ import {
   IconReviews,
   IconSearch,
   IconSidebar,
+  IconTarget,
   IconStar,
   IconViews,
   IconHelp,
@@ -39,6 +40,7 @@ const WORKSPACE = [
   { id: "home", label: "Home", icon: IconHome },
   { id: "projects", label: "Projects", icon: IconProjects },
   { id: "views", label: "Views", icon: IconViews },
+  { id: "cycles", label: "Cycles", icon: IconTarget },
   { id: "automations", label: "Automations", icon: IconAutomations },
   { id: "more", label: "More", icon: IconMore },
 ];
@@ -240,6 +242,22 @@ function Sidebar() {
       title,
     });
   };
+  /** A screen with a default view opens that view instead of the plain list. */
+  const openDefaultView = (kind: "issues" | "projects"): boolean => {
+    const name = snap?.ui.defaultView?.[kind];
+    if (!name) return false;
+    const view = snap?.store.views.find((v) => v.name === name);
+    if (!view) return false;
+    openTab({
+      id: `view:${view.name}`,
+      kind: "view",
+      team: null,
+      target: view.name,
+      view: null,
+      title: view.name,
+    });
+    return true;
+  };
   const openSettings = () => {
     setOpenMenu(null);
     openInNewTab({
@@ -320,13 +338,16 @@ function Sidebar() {
         <nav className="rail">
           {RAIL.map((item) => {
             const Icon = item.icon;
-            const on = tab?.kind === item.id && tab?.team === null;
+            const on =
+              (tab?.kind === item.id && tab?.team === null) ||
+              (item.id === "cycles" && tab?.kind === "cycle");
             const count = item.id === "inbox" ? unread : item.id === "reviews" ? reviews : 0;
             return (
               <button
                 key={item.id}
                 className={`rail-item${on ? " on" : ""}`}
                 onClick={() =>
+                  (item.id === "issues" && openDefaultView("issues")) ||
                   go(item.id as Tab["kind"], item.id === "issues" ? "assigned" : "all", item.label, null)
                 }
               >
@@ -348,7 +369,9 @@ function Sidebar() {
           <nav className="rail">
             {WORKSPACE.map((item) => {
               const Icon = item.icon;
-              const on = tab?.kind === item.id && tab?.team === null;
+              const on =
+              (tab?.kind === item.id && tab?.team === null) ||
+              (item.id === "cycles" && tab?.kind === "cycle");
               if (item.id === "more") {
                 return (
                   <div className="side-menu-wrap" data-side-menu key={item.id}>
@@ -385,7 +408,10 @@ function Sidebar() {
                 <button
                   key={item.id}
                   className={`rail-item${on ? " on" : ""}`}
-                  onClick={() => go(item.id as Tab["kind"], null, item.label, null)}
+                  onClick={() =>
+                    (item.id === "projects" && openDefaultView("projects")) ||
+                    go(item.id as Tab["kind"], null, item.label, null)
+                  }
                 >
                   <Icon size={16} color={on ? "#ededed" : "#8a8f98"} />
                   <span>{item.label}</span>

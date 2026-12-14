@@ -31,6 +31,28 @@ pub struct UiState {
     /// Display options every view of a kind starts from, until it saves its own.
     #[serde(default, rename = "displayDefaults")]
     pub display_defaults: BTreeMap<String, DisplayOptions>,
+    /// The filters each view has in force, keyed like the display options.
+    #[serde(default)]
+    pub filters: BTreeMap<String, ViewFilter>,
+    /// The view each screen opens first, keyed "issues" or "projects".
+    #[serde(default, rename = "defaultView")]
+    pub default_view: BTreeMap<String, String>,
+}
+
+/// The filters a view can narrow its issues with. Every field is optional, so
+/// an empty filter shows everything.
+#[derive(Serialize, Deserialize, Clone, Debug, Default)]
+pub struct ViewFilter {
+    #[serde(default)]
+    pub label: Option<String>,
+    #[serde(default)]
+    pub statuses: Vec<model::Status>,
+    #[serde(default)]
+    pub assignee: Option<String>,
+    #[serde(default)]
+    pub project: Option<String>,
+    #[serde(default)]
+    pub text: String,
 }
 
 fn views_tab() -> String {
@@ -70,6 +92,8 @@ impl UiState {
             sidebar_hidden: Vec::new(),
             display: BTreeMap::new(),
             display_defaults: BTreeMap::new(),
+            filters: BTreeMap::new(),
+            default_view: BTreeMap::new(),
         }
     }
 }
@@ -339,6 +363,10 @@ pub struct UiPatch {
     pub display: Option<BTreeMap<String, DisplayOptions>>,
     #[serde(default, rename = "displayDefaults")]
     pub display_defaults: Option<BTreeMap<String, DisplayOptions>>,
+    #[serde(default)]
+    pub filters: Option<BTreeMap<String, ViewFilter>>,
+    #[serde(default, rename = "defaultView")]
+    pub default_view: Option<BTreeMap<String, String>>,
 }
 
 /// What the window can ask for. A command the core does not know fails to
@@ -505,10 +533,31 @@ pub enum Command {
         name: String,
         new_name: String,
     },
+    UpdateView {
+        name: String,
+        view: model::SavedView,
+    },
+    DuplicateView {
+        name: String,
+        #[serde(default)]
+        new_name: String,
+    },
+    SetProjectFavourite {
+        name: String,
+        favourite: bool,
+    },
+    SetViewFavourite {
+        name: String,
+        favourite: bool,
+    },
     CreateCycle {
         name: String,
         start: i64,
         end: i64,
+    },
+    CloseCycle {
+        name: String,
+        closed: bool,
     },
     DeleteCycle {
         name: String,
@@ -1232,17 +1281,55 @@ pub fn apply(store: &mut Store, ui: &mut UiState, command: Command) {
         }
         Command::DeleteView { name } => {
             store.remove_view(&name);
+            ui.default_view.retain(|_, v| v != &name);
+            ui.filters.remove(&format!("view:{name}"));
         }
         Command::RenameView { name, new_name } => {
             let new_name = new_name.trim().to_string();
             if !new_name.is_empty() && !store.views.iter().any(|v| v.name == new_name) {
                 if let Some(v) = store.views.iter_mut().find(|v| v.name == name) {
-                    v.name = new_name;
+                    v.name = new_name.clone();
                 }
+                for p in store.favourite_views.iter_mut() {
+                    if p == &name {
+                        *p = new_name.clone();
+                    }
+                }
+                for v in ui.default_view.values_mut() {
+                    if v == &name {
+                        *v = new_name.clone();
+                    }
+                }
+                if let Some(filter) = ui.filters.remove(&format!("view:{name}")) {
+                    ui.filters.insert(format!("view:{new_name}"), filter);
+                }
+            }
+        }
+        Command::UpdateView { name, view } => {
+            store.update_view(&name, view);
+        }
+        Command::DuplicateView { name, new_name } => {
+            store.duplicate_view(&name, &new_name);
+        }
+        Command::SetProjectFavourite { name, favourite } => {
+            store.favourite_projects.retain(|p| p != &name);
+            if favourite {
+                store.favourite_projects.push(name);
+            }
+        }
+        Command::SetViewFavourite { name, favourite } => {
+            store.favourite_views.retain(|v| v != &name);
+            if favourite {
+                store.favourite_views.push(name);
             }
         }
         Command::CreateCycle { name, start, end } => {
             store.add_cycle(&name, start, end);
+        }
+        Command::CloseCycle { name, closed } => {
+            if let Some(c) = store.cycles.iter_mut().find(|c| c.name == name) {
+                c.closed = closed;
+            }
         }
         Command::DeleteCycle { name } => {
             store.remove_cycle(&name);
@@ -1287,6 +1374,12 @@ pub fn apply(store: &mut Store, ui: &mut UiState, command: Command) {
             }
             if let Some(defaults) = patch.display_defaults {
                 ui.display_defaults = defaults;
+            }
+            if let Some(filters) = patch.filters {
+                ui.filters = filters;
+            }
+            if let Some(defaults) = patch.default_view {
+                ui.default_view = defaults;
             }
         }
     }

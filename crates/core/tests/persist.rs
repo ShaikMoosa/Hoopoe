@@ -455,3 +455,42 @@ fn relations_links_and_milestones_survive_a_restart() {
         .iter()
         .any(|m| m.name == "Launch" && m.target == Some(21000)));
 }
+
+#[test]
+fn filters_default_views_and_stars_survive_a_restart() {
+    let dir = scratch_dir("views");
+    let mut w = Workspace::open(Some(dir.clone()));
+    w.apply(command(
+        json!({ "type": "SetProjectFavourite", "name": "Font preview", "favourite": true }),
+    ));
+    w.apply(command(
+        json!({ "type": "SetViewFavourite", "name": "Mine", "favourite": true }),
+    ));
+    w.apply(command(json!({
+        "type": "SetUi",
+        "patch": {
+            "filters": { "issues:Design:all": { "statuses": ["Todo"], "text": "glyph" } },
+            "defaultView": { "issues": "Mine" }
+        }
+    })));
+    w.save().unwrap();
+
+    let back = Workspace::open(Some(dir));
+    assert!(back
+        .store
+        .favourite_projects
+        .iter()
+        .any(|p| p == "Font preview"));
+    assert!(back.store.favourite_views.iter().any(|v| v == "Mine"));
+    assert_eq!(
+        back.ui.default_view.get("issues").map(String::as_str),
+        Some("Mine")
+    );
+    let f = back
+        .ui
+        .filters
+        .get("issues:Design:all")
+        .expect("the filter");
+    assert_eq!(f.text, "glyph");
+    assert_eq!(f.statuses, vec![Status::Todo]);
+}

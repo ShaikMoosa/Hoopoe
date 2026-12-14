@@ -168,6 +168,17 @@ export interface SavedView {
   filter_status: Status[];
   project: string | null;
   mine: boolean;
+  filter_assignee?: string | null;
+  filter_text?: string;
+}
+
+/** What a view narrows its issues by; an empty field shows everything. */
+export interface ViewFilter {
+  label: string | null;
+  statuses: Status[];
+  assignee: string | null;
+  project: string | null;
+  text: string;
 }
 
 export type NotificationKind = "Comment" | "Mention" | "Assigned" | "StatusChange" | "Review";
@@ -200,6 +211,8 @@ export interface Store {
   next_number: number;
   inbox_seen: number;
   favourites: number[];
+  favourite_projects: string[];
+  favourite_views: string[];
   /** The issue deleted last, so `#` can bring it back. */
   last_deleted: number | null;
 }
@@ -210,6 +223,8 @@ export type ScreenKind =
   | "projects"
   | "views"
   | "view"
+  | "cycles"
+  | "cycle"
   | "settings"
   | "issue"
   | "project"
@@ -262,6 +277,10 @@ export interface UiState {
   display: Record<string, Partial<DisplayOptions>>;
   /** Display options a view of a kind starts from until it saves its own. */
   displayDefaults: Record<string, Partial<DisplayOptions>>;
+  /** Filters each view has in force, keyed like the display options. */
+  filters: Record<string, ViewFilter>;
+  /** The view each screen opens first, keyed "issues" or "projects". */
+  defaultView: Record<string, string>;
 }
 
 export interface Snapshot {
@@ -348,7 +367,12 @@ export type Command =
   | { type: "CreateView"; name: string; view: SavedView }
   | { type: "DeleteView"; name: string }
   | { type: "RenameView"; name: string; new_name: string }
+  | { type: "UpdateView"; name: string; view: SavedView }
+  | { type: "DuplicateView"; name: string; new_name?: string }
+  | { type: "SetProjectFavourite"; name: string; favourite: boolean }
+  | { type: "SetViewFavourite"; name: string; favourite: boolean }
   | { type: "CreateCycle"; name: string; start: number; end: number }
+  | { type: "CloseCycle"; name: string; closed: boolean }
   | { type: "DeleteCycle"; name: string }
   | { type: "MarkNotificationsRead" }
   | { type: "SetNotificationRead"; id: number }

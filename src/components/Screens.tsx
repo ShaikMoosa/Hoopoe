@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useApp } from "../store";
 import { describeView, issuesForSavedView, visibleIssues, PRIORITY_ORDER, STATUS_LABEL } from "../selectors";
 import "../styles/screens.css";
@@ -10,9 +10,12 @@ import {
   IconCube,
   IconGear,
   IconInbox,
+  IconMore,
   IconPerson,
   IconPlus,
   IconReview,
+  IconStar,
+  IconStarFilled,
   IconStatusChange,
   IconViews,
   PriorityIcon,
@@ -193,21 +196,60 @@ export function ViewsScreen({
 }) {
   const snap = useApp((s) => s.snap)!;
   const run = useApp((s) => s.run);
+  const setUi = useApp((s) => s.setUi);
   const { store } = snap;
   const [creating, setCreating] = useState(false);
   const [name, setName] = useState("");
   const [project, setProject] = useState<string>("");
   const [statuses, setStatuses] = useState<Status[]>([]);
+  const [label, setLabel] = useState("");
+  const [assignee, setAssignee] = useState("");
+  const [text, setText] = useState("");
   const [mine, setMine] = useState(false);
+  const [menuFor, setMenuFor] = useState<string | null>(null);
+  const [renaming, setRenaming] = useState<string | null>(null);
+  const [renameDraft, setRenameDraft] = useState("");
 
   // A view pinned to a project belongs under Projects; the rest are issue views.
-  const views = store.views.filter((v) => (tab === "projects" ? v.project !== null : v.project === null));
+  const defaultName = snap.ui.defaultView?.[tab] ?? null;
+  const views = store.views
+    .filter((v) => (tab === "projects" ? v.project !== null : v.project === null))
+    .sort((a, b) =>
+      a.name === defaultName ? -1 : b.name === defaultName ? 1 : a.name.localeCompare(b.name),
+    );
   const me = store.me;
+
+  // The row menu closes on Escape or a click outside it.
+  useEffect(() => {
+    if (!menuFor) return;
+    const onDown = (e: MouseEvent) => {
+      const target = e.target as HTMLElement | null;
+      if (target?.closest("[data-view-menu]")) return;
+      setMenuFor(null);
+      setRenaming(null);
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        e.preventDefault();
+        setMenuFor(null);
+        setRenaming(null);
+      }
+    };
+    window.addEventListener("mousedown", onDown);
+    window.addEventListener("keydown", onKey, true);
+    return () => {
+      window.removeEventListener("mousedown", onDown);
+      window.removeEventListener("keydown", onKey, true);
+    };
+  }, [menuFor]);
 
   const openCreate = () => {
     setName("");
     setProject("");
     setStatuses([]);
+    setLabel("");
+    setAssignee("");
+    setText("");
     setMine(false);
     setCreating(true);
   };
@@ -220,13 +262,52 @@ export function ViewsScreen({
       name: title,
       view: {
         name: title,
-        filter_label: null,
+        filter_label: label || null,
         filter_status: statuses,
         project: project || null,
         mine,
+        filter_assignee: assignee || null,
+        filter_text: text.trim(),
       },
     });
     setCreating(false);
+  };
+
+  const setDefault = (viewName: string) => {
+    const defaults = { ...(snap.ui.defaultView ?? {}) };
+    if (defaults[tab] === viewName) delete defaults[tab];
+    else defaults[tab] = viewName;
+    setUi({ defaultView: defaults });
+    setMenuFor(null);
+  };
+
+  const duplicate = (viewName: string) => {
+    void run({ type: "DuplicateView", name: viewName });
+    setMenuFor(null);
+  };
+
+  const remove = (viewName: string) => {
+    setMenuFor(null);
+    if (!window.confirm(`Delete ${viewName}?`)) return;
+    const defaults = { ...(snap.ui.defaultView ?? {}) };
+    if (defaults[tab] === viewName) {
+      delete defaults[tab];
+      setUi({ defaultView: defaults });
+    }
+    void run({ type: "DeleteView", name: viewName });
+  };
+
+  const rename = (viewName: string) => {
+    const next = renameDraft.trim();
+    setMenuFor(null);
+    setRenaming(null);
+    if (!next || next === viewName) return;
+    const defaults = { ...(snap.ui.defaultView ?? {}) };
+    if (defaults[tab] === viewName) {
+      defaults[tab] = next;
+      setUi({ defaultView: defaults });
+    }
+    void run({ type: "RenameView", name: viewName, new_name: next });
   };
 
   const toggleStatus = (s: Status) =>
@@ -297,6 +378,34 @@ export function ViewsScreen({
                 </button>
               ))}
             </div>
+            <select aria-label="Filter by label" value={label} onChange={(e) => setLabel(e.target.value)}>
+              <option value="">Any label</option>
+              {store.labels.map((l) => (
+                <option key={l.name} value={l.name}>
+                  {l.name}
+                </option>
+              ))}
+            </select>
+            <select
+              aria-label="Filter by assignee"
+              value={assignee}
+              onChange={(e) => setAssignee(e.target.value)}
+            >
+              <option value="">Any assignee</option>
+              <option value="Unassigned">Unassigned</option>
+              {store.members.map((m) => (
+                <option key={m.name} value={m.name}>
+                  {m.name}
+                </option>
+              ))}
+            </select>
+            <input
+              className="view-text"
+              aria-label="Filter by text"
+              placeholder="Contains text..."
+              value={text}
+              onChange={(e) => setText(e.target.value)}
+            />
             <label className="view-mine">
               <input type="checkbox" checked={mine} onChange={(e) => setMine(e.target.checked)} />
               Assigned to me
@@ -334,13 +443,85 @@ export function ViewsScreen({
           <div className="views-list">
             {views.map((v) => {
               const count = issuesForSavedView(visibleIssues(store), v, me).length;
+              const isDefault = v.name === defaultName;
+              const starred = store.favourite_views.includes(v.name);
               return (
-                <button className="view-row" key={v.name} onClick={() => onOpenView(v)}>
-                  <IconViews size={15} color="#8a8f98" />
-                  <span className="view-row-name">{v.name}</span>
-                  <span className="view-row-desc">{describeView(v)}</span>
-                  <span className="view-row-count">{count}</span>
-                </button>
+                <div className={`view-row${isDefault ? " is-default" : ""}`} key={v.name}>
+                  <button className="view-row-main" onClick={() => onOpenView(v)}>
+                    <IconViews size={15} color="#8a8f98" />
+                    <span className="view-row-name">{v.name}</span>
+                    {isDefault ? <span className="view-badge">Default</span> : null}
+                    <span className="view-row-desc">{describeView(v)}</span>
+                    <span className="view-row-count">{count}</span>
+                  </button>
+                  <button
+                    className="view-row-star"
+                    title={starred ? "Remove from favourites" : "Add to favourites"}
+                    onClick={() =>
+                      void run({
+                        type: "SetViewFavourite",
+                        name: v.name,
+                        favourite: !starred,
+                      })
+                    }
+                  >
+                    {starred ? (
+                      <IconStarFilled size={14} />
+                    ) : (
+                      <IconStar size={14} color="#8a8f98" />
+                    )}
+                  </button>
+                  <div className="view-row-menu-wrap" data-view-menu>
+                    <button
+                      className="view-row-more"
+                      title="View actions"
+                      onClick={() => {
+                        setRenaming(null);
+                        setMenuFor(menuFor === v.name ? null : v.name);
+                      }}
+                    >
+                      <IconMore size={14} color="#8a8f98" />
+                    </button>
+                    {menuFor === v.name ? (
+                      <div className="view-menu">
+                        {renaming === v.name ? (
+                          <input
+                            className="view-menu-input"
+                            aria-label="New view name"
+                            autoFocus
+                            value={renameDraft}
+                            onChange={(e) => setRenameDraft(e.target.value)}
+                            onKeyDown={(e) => {
+                              if (e.key === "Enter") {
+                                e.preventDefault();
+                                rename(v.name);
+                              } else if (e.key === "Escape") {
+                                e.preventDefault();
+                                setRenaming(null);
+                              }
+                            }}
+                          />
+                        ) : (
+                          <button
+                            onClick={() => {
+                              setRenameDraft(v.name);
+                              setRenaming(v.name);
+                            }}
+                          >
+                            Rename
+                          </button>
+                        )}
+                        <button onClick={() => duplicate(v.name)}>Duplicate</button>
+                        <button onClick={() => setDefault(v.name)}>
+                          {isDefault ? "Clear default" : "Set as default"}
+                        </button>
+                        <button className="danger" onClick={() => remove(v.name)}>
+                          Delete
+                        </button>
+                      </div>
+                    ) : null}
+                  </div>
+                </div>
               );
             })}
           </div>

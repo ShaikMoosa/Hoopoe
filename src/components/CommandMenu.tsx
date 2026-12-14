@@ -568,9 +568,11 @@ export function CommandMenu(props: {
   open: boolean;
   onClose: () => void;
   onRun: (action: CommandAction) => void;
+  /** Ctrl / or the footer hands the search to the advanced screen. */
+  onAdvanced: (query: string) => void;
   contextLabel: string;
 }): JSX.Element | null {
-  const { open, onClose, onRun, contextLabel } = props;
+  const { open, onClose, onRun, onAdvanced, contextLabel } = props;
   const snap = useApp((s) => s.snap);
   const [query, setQuery] = useState("");
   const [index, setIndex] = useState(0);
@@ -693,8 +695,8 @@ export function CommandMenu(props: {
         }
       } else if ((e.ctrlKey || e.metaKey) && e.key === "/") {
         e.preventDefault();
-        const needle = query.trim().toLowerCase();
-        if (needle) setDeep(needle);
+        onAdvanced(query.trim());
+        onClose();
       } else if (e.key === "Enter") {
         e.preventDefault();
         run(rows[active]);
@@ -913,7 +915,15 @@ export function CommandMenu(props: {
             </kbd>
             <span className="cm-flabel">{choosing ? "Choose" : "Open"}</span>
             <span className="cm-fgap" />
-            <span className="cm-flabel">Advanced search</span>
+            <button
+              className="cm-flabel cm-flabel-btn"
+              onClick={() => {
+                onAdvanced(query.trim());
+                onClose();
+              }}
+            >
+              Advanced search
+            </button>
             <kbd className="cm-kbd">Ctrl</kbd>
             <kbd className="cm-kbd">/</kbd>
           </div>

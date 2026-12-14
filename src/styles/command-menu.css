@@ -429,3 +429,15 @@
   white-space: nowrap;
   text-overflow: ellipsis;
 }
+
+.cm-flabel-btn {
+  border: 0;
+  padding: 0;
+  background: transparent;
+  font: inherit;
+  color: inherit;
+}
+
+.cm-flabel-btn:hover {
+  color: #e6e6e6;
+}

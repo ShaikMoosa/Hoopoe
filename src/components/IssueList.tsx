@@ -1,21 +1,34 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { displayFor, useApp } from "../store";
 import {
   PRIORITY_LABEL,
   PRIORITY_ORDER,
   STATUS_LABEL,
   STATUS_ORDER,
-  childProgress,
+  applyFilter,
+  childProgressMap,
+  emptyFilter,
+  filterActive,
+  filterFromView,
   groupIssues,
-  issuesForSavedView,
   issuesForView,
+  sameFilter,
   visibleIssues,
 } from "../selectors";
 import { Board } from "./Board";
 import { GroupIcon } from "./GroupIcon";
 import { DisplayOptionsPopover } from "./DisplayOptions";
+import { FilterPopover } from "./FilterPopover";
 import { isOverlayOpen, isTyping } from "../keyboard";
-import type { DisplayOptions, Issue, Priority, SavedView, Status } from "../backend/types";
+import type {
+  DisplayOptions,
+  Issue,
+  Member,
+  Priority,
+  SavedView,
+  Status,
+  ViewFilter,
+} from "../backend/types";
 import {
   Avatar,
   IconBlocked,
@@ -58,6 +71,9 @@ export function ViewTabs({
   workspace,
   onGear,
   savedName,
+  onFilter,
+  filterOpen,
+  filtered,
 }: {
   view: string | null;
   onView: (v: string) => void;
@@ -68,6 +84,10 @@ export function ViewTabs({
   onGear?: () => void;
   /** A saved view shows its own name instead of the screen's tabs. */
   savedName?: string;
+  onFilter?: () => void;
+  filterOpen?: boolean;
+  /** Some filter is in force, so the button carries a mark. */
+  filtered?: boolean;
 }) {
   const tabs = workspace ? WORKSPACE_TABS : TEAM_TABS;
   return (
@@ -91,8 +111,13 @@ export function ViewTabs({
         </button>
       </div>
       <div className="viewtabs-right">
-        <button className="round-btn" title="Filter">
-          <IconFilter size={15} color="#8a8f98" />
+        <button
+          className={`round-btn${filterOpen ? " on" : ""}${filtered ? " is-filtered" : ""}`}
+          title="Filter"
+          data-filter-trigger
+          onClick={onFilter}
+        >
+          <IconFilter size={15} color={filtered ? "#5e6ad2" : "#8a8f98"} />
         </button>
         <button className="round-btn" title="Group">
           <IconSliders size={15} color="#8a8f98" />
@@ -175,65 +200,118 @@ function BulkMenu({
   );
 }
 
-function Row({
-  issue,
-  depth,
-  ancestor,
-  selected,
-  cursor,
-  innerRef,
-  onClick,
-  options,
-  canFold,
-  folded,
-  onToggleFold,
-}: {
+interface RowProps {
   issue: Issue;
   depth: number;
   ancestor: boolean;
   selected: boolean;
   cursor: boolean;
-  innerRef?: (el: HTMLDivElement | null) => void;
-  onClick: (e: React.MouseEvent) => void;
-  options: DisplayOptions;
+  rowKey: string;
+  registerRow: (key: string, el: HTMLDivElement | null) => void;
+  /** The live click handler, so a skipped render never calls a stale one. */
+  onClickRef: React.MutableRefObject<(number: number, e: React.MouseEvent) => void>;
+  properties: string[];
+  showSubIssues: boolean;
   canFold: boolean;
   folded: boolean;
   onToggleFold: (n: number) => void;
-}) {
-  const snap = useApp((s) => s.snap)!;
-  const { store } = snap;
-  // A workspace list spans teams, so each row carries its own key.
-  const issueKey = `${store.teams.find((t) => t.name === issue.team)?.key ?? "ISS"}-${issue.number}`;
-  const progress = useMemo(
-    () => (options.showSubIssues ? childProgress(issue, store.issues) : { done: 0, total: 0 }),
-    [issue, store.issues, options.showSubIssues],
+  progress: { done: number; total: number };
+  issueKey: string;
+  labels: { name: string; rgb: [number, number, number] }[];
+  assignee: Member | undefined;
+  creator: Member | undefined;
+  blockedByKeys: string[];
+}
+
+const memberSig = (m: Member | undefined) => (m ? `${m.initials}:${m.rgb.join(",")}` : "");
+const labelsSig = (l: { name: string; rgb: [number, number, number] }[]) =>
+  l.map((x) => `${x.name}:${x.rgb.join(",")}`).join("|");
+const linkSig = (i: Issue) => i.links.map((l) => `${l.kind}:${l.label}:${l.state ?? ""}`).join("|");
+const relSig = (i: Issue) => i.relations.map((r) => `${r.kind}:${r.other}`).join("|");
+
+/** Two renders of one row, compared by what it draws. The snapshot is cloned
+ *  on every change, so object identity says nothing; comparing the fields
+ *  keeps a change to one issue from re-rendering the whole list. */
+function sameRow(a: RowProps, b: RowProps): boolean {
+  const x = a.issue;
+  const y = b.issue;
+  return (
+    a.depth === b.depth &&
+    a.ancestor === b.ancestor &&
+    a.selected === b.selected &&
+    a.cursor === b.cursor &&
+    a.canFold === b.canFold &&
+    a.folded === b.folded &&
+    a.showSubIssues === b.showSubIssues &&
+    a.progress.done === b.progress.done &&
+    a.progress.total === b.progress.total &&
+    a.issueKey === b.issueKey &&
+    x.number === y.number &&
+    x.title === y.title &&
+    x.status === y.status &&
+    x.priority === y.priority &&
+    x.assignee === y.assignee &&
+    x.project === y.project &&
+    x.due === y.due &&
+    x.estimate === y.estimate &&
+    x.milestone === y.milestone &&
+    x.cycle === y.cycle &&
+    x.team === y.team &&
+    x.creator === y.creator &&
+    x.created === y.created &&
+    x.updated === y.updated &&
+    x.status_since === y.status_since &&
+    x.parent === y.parent &&
+    x.deleted === y.deleted &&
+    x.labels.join("|") === y.labels.join("|") &&
+    linkSig(x) === linkSig(y) &&
+    relSig(x) === relSig(y) &&
+    labelsSig(a.labels) === labelsSig(b.labels) &&
+    memberSig(a.assignee) === memberSig(b.assignee) &&
+    memberSig(a.creator) === memberSig(b.creator) &&
+    a.blockedByKeys.join("|") === b.blockedByKeys.join("|") &&
+    a.properties.join("|") === b.properties.join("|")
   );
-  const labels = issue.labels
-    .map((name) => store.labels.find((l) => l.name === name))
-    .filter((l): l is NonNullable<typeof l> => Boolean(l));
-  const assignee = store.members.find((m) => m.name === issue.assignee);
-  const creator = store.members.find((m) => m.name === issue.creator);
+}
+
+const EMPTY_PROGRESS = { done: 0, total: 0 };
+const EMPTY_KEYS: string[] = [];
+
+const Row = memo(function Row({
+  issue,
+  depth,
+  ancestor,
+  selected,
+  cursor,
+  rowKey,
+  registerRow,
+  onClickRef,
+  properties,
+  showSubIssues,
+  canFold,
+  folded,
+  onToggleFold,
+  progress,
+  issueKey,
+  labels,
+  assignee,
+  creator,
+  blockedByKeys,
+}: RowProps) {
   const prs = issue.links.filter((l) => l.kind === "PullRequest");
   const links = issue.links.filter((l) => l.kind !== "PullRequest");
-  // A row says when something stands in the way, unless it is already done.
-  const blockedBy = issue.relations
-    .filter((r) => r.kind === "BlockedBy")
-    .map((r) => store.issues.find((i) => i.number === r.other))
-    .filter(
-      (i): i is Issue =>
-        i !== undefined && !i.deleted && i.status !== "Done" && i.status !== "Canceled",
-    );
-  const show = (name: string) => options.properties.includes(name);
+  const shownProgress = showSubIssues ? progress : { done: 0, total: 0 };
+  const show = (name: string) => properties.includes(name);
   const today = Math.floor(Date.now() / 86400000);
 
   return (
     <div
-      ref={innerRef}
+      ref={(el) => registerRow(rowKey, el)}
       className={`row${ancestor ? " ancestor" : ""}${selected ? " is-selected" : ""}${
         cursor ? " is-cursor" : ""
       }`}
       style={{ paddingLeft: 35 + depth * 24 }}
-      onClick={onClick}
+      onClick={(e) => onClickRef.current(issue.number, e)}
     >
       {depth > 0 ? (
         <span className="tree-line" style={{ left: 42 + (depth - 1) * 24 }} />
@@ -279,24 +357,19 @@ function Row({
       ) : null}
       <span className="row-title">{issue.title}</span>
       <span className="row-right">
-        {blockedBy.length > 0 ? (
-          <span
-            className="chip blocked"
-            title={`Blocked by ${blockedBy
-              .map((i) => `${store.teams.find((t) => t.name === i.team)?.key ?? "ISS"}-${i.number}`)
-              .join(", ")}`}
-          >
+        {blockedByKeys.length > 0 ? (
+          <span className="chip blocked" title={`Blocked by ${blockedByKeys.join(", ")}`}>
             <ChipIcon>
               <IconBlocked size={12} color="#e5484d" />
             </ChipIcon>
           </span>
         ) : null}
-        {progress.total > 0 ? (
+        {shownProgress.total > 0 ? (
           <span className="chip progress">
             <ChipIcon>
-              <ProgressRing done={progress.done} total={progress.total} />
+              <ProgressRing done={shownProgress.done} total={shownProgress.total} />
             </ChipIcon>
-            {progress.done}/{progress.total}
+            {shownProgress.done}/{shownProgress.total}
           </span>
         ) : null}
         {show("Labels")
@@ -359,7 +432,7 @@ function Row({
       </span>
     </div>
   );
-}
+}, sameRow);
 
 function formatShort(day: number): string {
   const months = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
@@ -375,6 +448,7 @@ export function IssueList({
   displayOpen,
   onOpenIssue,
   project,
+  cycle,
   viewKey,
   options: optionsProp,
   hideTabs,
@@ -387,6 +461,8 @@ export function IssueList({
   onViewDeleted,
   onNewIssue,
   onShowAll,
+  filterOpen: filterOpenProp,
+  onFilterOpen,
 }: {
   team: string;
   view: string | null;
@@ -395,6 +471,8 @@ export function IssueList({
   displayOpen: boolean;
   onOpenIssue: (issue: Issue) => void;
   project?: string;
+  /** A cycle tab shows only the issues committed to it. */
+  cycle?: string;
   viewKey?: string;
   options?: DisplayOptions;
   hideTabs?: boolean;
@@ -415,22 +493,43 @@ export function IssueList({
   onViewRenamed?: (name: string) => void;
   /** Closes the tab when its view is deleted. */
   onViewDeleted?: () => void;
+  /** The filter panel's open state, so the window can stand shortcuts down. */
+  filterOpen?: boolean;
+  onFilterOpen?: (open: boolean) => void;
 }) {
   const snap = useApp((s) => s.snap)!;
   const run = useApp((s) => s.run);
+  const setUi = useApp((s) => s.setUi);
   const { store } = snap;
-  const key = viewKey ?? `issues:${team}:${view ?? "all"}`;
+  const key = viewKey ?? (cycle ? `cycle:${cycle}` : `issues:${team}:${view ?? "all"}`);
   const options = optionsProp ?? displayFor(snap, key);
-  const shown = visibleIssues(store);
-  const scoped = savedView
-    ? issuesForSavedView(shown, savedView, store.me)
-    : issuesForView(shown, view, team, store.me);
-  const issues = project ? scoped.filter((i) => i.project === project) : scoped;
+  const shown = useMemo(() => visibleIssues(store), [store]);
+  // A saved view's own filters are the filter bar's starting point, so they
+  // are not applied twice: the filter below is the one that narrows.
+  const scoped = cycle
+    ? shown.filter((i) => i.cycle === cycle)
+    : savedView
+      ? shown
+      : issuesForView(shown, view, team, store.me);
+  // The filter in force: the view's own saved filters until they are edited,
+  // and the stored filter after that.
+  const savedFilter = savedView ? filterFromView(savedView, store.me) : null;
+  const filter: ViewFilter = snap.ui.filters?.[key] ?? savedFilter ?? emptyFilter();
+  const filtered = applyFilter(scoped, filter);
+  const issues = project ? filtered.filter((i) => i.project === project) : filtered;
   const groups = groupIssues(issues, { all: shown, options, team });
   // Parents fold their run away, and the fold and the scroll survive leaving
   // the list for an issue tab.
   const [folded, setFolded] = useState<number[]>(() => memoryFor(key).folded);
   const [gearOpen, setGearOpen] = useState(false);
+  const [localFilterOpen, setLocalFilterOpen] = useState(false);
+  const filterOpen = filterOpenProp ?? localFilterOpen;
+  const setFilterOpen = (next: boolean) => {
+    if (onFilterOpen) onFilterOpen(next);
+    else setLocalFilterOpen(next);
+  };
+  const [saveOpen, setSaveOpen] = useState(false);
+  const [saveName, setSaveName] = useState("");
   const [viewName, setViewName] = useState(savedView?.name ?? "");
   /** The row the keyboard is on, and the rows picked with Ctrl and Shift. */
   const [cursor, setCursor] = useState<string | null>(null);
@@ -439,6 +538,49 @@ export function IssueList({
   const [anchor, setAnchor] = useState<number | null>(() => memoryFor(key).anchor);
   const listRef = useRef<HTMLDivElement | null>(null);
   const rowRefs = useRef(new Map<string, HTMLDivElement>());
+  // Rows are memoised by what they draw; the lookup tables and progress counts
+  // are built once here rather than once per row.
+  const progressMap = useMemo(() => childProgressMap(shown), [shown]);
+  const memberByName = useMemo(
+    () => new Map(store.members.map((m) => [m.name, m])),
+    [store.members],
+  );
+  const labelByName = useMemo(
+    () => new Map(store.labels.map((l) => [l.name, l])),
+    [store.labels],
+  );
+  const teamKeyByName = useMemo(
+    () => new Map(store.teams.map((t) => [t.name, t.key])),
+    [store.teams],
+  );
+  const issueByNumber = useMemo(() => new Map(shown.map((i) => [i.number, i])), [shown]);
+  const blockedByKeys = useMemo(() => {
+    const out = new Map<number, string[]>();
+    for (const i of shown) {
+      const keys: string[] = [];
+      for (const r of i.relations) {
+        if (r.kind !== "BlockedBy") continue;
+        const other = issueByNumber.get(r.other);
+        if (!other || other.deleted || other.status === "Done" || other.status === "Canceled") {
+          continue;
+        }
+        keys.push(`${teamKeyByName.get(other.team) ?? "ISS"}-${other.number}`);
+      }
+      if (keys.length > 0) out.set(i.number, keys);
+    }
+    return out;
+  }, [shown, issueByNumber, teamKeyByName]);
+  const registerRow = useCallback((rowKey: string, el: HTMLDivElement | null) => {
+    if (el) rowRefs.current.set(rowKey, el);
+    else rowRefs.current.delete(rowKey);
+  }, []);
+  const onClickRef = useRef<(number: number, e: React.MouseEvent) => void>(() => {});
+  useEffect(() => {
+    onClickRef.current = (number, e) => {
+      const issue = issueByNumber.get(number);
+      if (issue) onRowClick(issue, e);
+    };
+  });
 
   useEffect(() => {
     const memory = memoryFor(key);
@@ -460,12 +602,15 @@ export function IssueList({
     setAnchor(next);
   };
 
-  const toggleFold = (n: number) =>
-    setFolded((current) => {
-      const next = current.includes(n) ? current.filter((x) => x !== n) : [...current, n];
-      memoryFor(key).folded = next;
-      return next;
-    });
+  const toggleFold = useCallback(
+    (n: number) =>
+      setFolded((current) => {
+        const next = current.includes(n) ? current.filter((x) => x !== n) : [...current, n];
+        memoryFor(key).folded = next;
+        return next;
+      }),
+    [key],
+  );
   const hiddenUnderFold = (rows: { issue: Issue }[], index: number) => {
     let parent = rows[index].issue.parent;
     while (parent !== null) {
@@ -574,6 +719,48 @@ export function IssueList({
     return () => window.removeEventListener("keydown", onKey);
   }, [flat, cursor, onOpenIssue, options.layout, openBulk]);
 
+  const setFilter = (next: ViewFilter) => {
+    setUi({ filters: { ...(snap.ui.filters ?? {}), [key]: next } });
+  };
+  const clearFilter = () => {
+    // A saved view falls back to its own filters when the stored one is gone,
+    // so clearing there means an explicitly empty filter instead.
+    if (savedView) {
+      setFilter(emptyFilter());
+      return;
+    }
+    const filters = { ...(snap.ui.filters ?? {}) };
+    delete filters[key];
+    setUi({ filters });
+  };
+  const filterAsView = (name: string) => ({
+    name,
+    filter_label: filter.label,
+    filter_status: filter.statuses,
+    project: filter.project,
+    mine: false,
+    // "Unassigned" is a real choice the view keeps, like any assignee name.
+    filter_assignee: filter.assignee,
+    filter_text: filter.text.trim(),
+  });
+  const saveAsView = () => {
+    const name = saveName.trim();
+    if (!name) return;
+    // A name already in use is refused by the core; keep the form open.
+    if (store.views.some((v) => v.name === name)) return;
+    void run({ type: "CreateView", name, view: filterAsView(name) });
+    setSaveOpen(false);
+    setSaveName("");
+  };
+  const saveViewChanges = () => {
+    if (!savedView) return;
+    void run({
+      type: "UpdateView",
+      name: savedView.name,
+      view: { ...savedView, ...filterAsView(savedView.name) },
+    }).then(clearFilter);
+  };
+
   const onRowClick = (issue: Issue, e: React.MouseEvent) => {
     if (e.ctrlKey || e.metaKey) {
       e.preventDefault();
@@ -667,12 +854,120 @@ export function IssueList({
             displayOpen={displayOpen}
             workspace={!team}
             savedName={savedView?.name}
+            onFilter={() => setFilterOpen(!filterOpen)}
+            filterOpen={filterOpen}
+            filtered={filterActive(filter)}
             onGear={() => {
               setViewName(savedView?.name ?? "");
               setGearOpen((v) => !v);
               onGear?.();
             }}
           />
+          {filterActive(filter) || (savedView && savedFilter && !sameFilter(filter, savedFilter)) ? (
+            <div className="filter-chips">
+              {filter.statuses.map((st) => (
+                <span className="fchip" key={`st-${st}`}>
+                  {STATUS_LABEL[st]}
+                  <button
+                    className="fchip-clear"
+                    title={`Remove ${STATUS_LABEL[st]}`}
+                    onClick={() =>
+                      setFilter({ ...filter, statuses: filter.statuses.filter((x) => x !== st) })
+                    }
+                  >
+                    ×
+                  </button>
+                </span>
+              ))}
+              {filter.assignee ? (
+                <span className="fchip">
+                  {filter.assignee}
+                  <button
+                    className="fchip-clear"
+                    title={`Remove ${filter.assignee}`}
+                    onClick={() => setFilter({ ...filter, assignee: null })}
+                  >
+                    ×
+                  </button>
+                </span>
+              ) : null}
+              {filter.label ? (
+                <span className="fchip">
+                  {filter.label}
+                  <button
+                    className="fchip-clear"
+                    title={`Remove ${filter.label}`}
+                    onClick={() => setFilter({ ...filter, label: null })}
+                  >
+                    ×
+                  </button>
+                </span>
+              ) : null}
+              {filter.project ? (
+                <span className="fchip">
+                  {filter.project}
+                  <button
+                    className="fchip-clear"
+                    title={`Remove ${filter.project}`}
+                    onClick={() => setFilter({ ...filter, project: null })}
+                  >
+                    ×
+                  </button>
+                </span>
+              ) : null}
+              {filter.text.trim() ? (
+                <span className="fchip">
+                  “{filter.text.trim()}”
+                  <button
+                    className="fchip-clear"
+                    title="Remove the text filter"
+                    onClick={() => setFilter({ ...filter, text: "" })}
+                  >
+                    ×
+                  </button>
+                </span>
+              ) : null}
+              <div className="filter-actions">
+                {savedView && savedFilter && !sameFilter(filter, savedFilter) ? (
+                  <button className="filter-action" onClick={saveViewChanges}>
+                    Save changes
+                  </button>
+                ) : null}
+                {!savedView ? (
+                  saveOpen ? (
+                    <span className="filter-save">
+                      <input
+                        aria-label="View name"
+                        autoFocus
+                        placeholder="View name"
+                        value={saveName}
+                        onChange={(e) => setSaveName(e.target.value)}
+                        onKeyDown={(e) => {
+                          if (e.key === "Enter") {
+                            e.preventDefault();
+                            saveAsView();
+                          } else if (e.key === "Escape") {
+                            e.preventDefault();
+                            setSaveOpen(false);
+                          }
+                        }}
+                      />
+                      <button disabled={!saveName.trim()} onClick={saveAsView}>
+                        Save
+                      </button>
+                    </span>
+                  ) : (
+                    <button className="filter-action" onClick={() => setSaveOpen(true)}>
+                      Save as view
+                    </button>
+                  )
+                ) : null}
+                <button className="filter-action" onClick={clearFilter}>
+                  Clear all
+                </button>
+              </div>
+            </div>
+          ) : null}
           {gearOpen ? (
             <div className="view-settings">
               <button
@@ -732,28 +1027,45 @@ export function IssueList({
             onClose={onDisplay}
             onChange={onDisplayChange}
           />
+          <FilterPopover
+            open={filterOpen}
+            filter={filter}
+            onChange={setFilter}
+            onClose={() => setFilterOpen(false)}
+          />
         </div>
       )}
       {issues.length === 0 ? (
         <div className="list-empty">
           <p className="list-empty-title">
-            {savedView
-              ? `No issues match ${savedView.name}`
-              : view !== null && view !== "all"
-                ? "No issues match this view"
-                : project
-                  ? "No issues in this project yet"
-                  : "No issues yet"}
+            {filterActive(filter)
+              ? "No issues match these filters"
+              : savedView
+                ? `No issues match ${savedView.name}`
+                : view !== null && view !== "all"
+                  ? "No issues match this view"
+                  : cycle
+                    ? "No issues in this cycle yet"
+                    : project
+                      ? "No issues in this project yet"
+                      : "No issues yet"}
           </p>
           <p className="list-empty-body">
-            {savedView || (view !== null && view !== "all")
-              ? "The filters leave nothing to show."
-              : "Nothing here is waiting on you. Start one and it will appear in this list."}
+            {filterActive(filter)
+              ? "Clear a filter to see more."
+              : savedView || (view !== null && view !== "all")
+                ? "The filters leave nothing to show."
+                : "Nothing here is waiting on you. Start one and it will appear in this list."}
           </p>
           <div className="list-empty-actions">
             {onNewIssue ? (
               <button className="btn-primary" onClick={onNewIssue}>
                 New issue
+              </button>
+            ) : null}
+            {filterActive(filter) ? (
+              <button className="btn-ghost" onClick={clearFilter}>
+                Clear filter
               </button>
             ) : null}
             {(savedView || (view !== null && view !== "all")) && onShowAll ? (
@@ -852,21 +1164,27 @@ export function IssueList({
                         hiddenUnderFold(sub.rows, index) ? null : (
                           <Row
                             key={`${group.key}-${sub.key}-${row.issue.number}-${row.depth}`}
+                            rowKey={`${group.key}-${sub.key}-${row.issue.number}-${row.depth}`}
                             issue={row.issue}
                             depth={row.depth}
                             ancestor={row.ancestor}
                             selected={selected.includes(row.issue.number)}
                             cursor={cursor === `${group.key}-${sub.key}-${row.issue.number}-${row.depth}`}
-                            innerRef={(el) => {
-                              const id = `${group.key}-${sub.key}-${row.issue.number}-${row.depth}`;
-                              if (el) rowRefs.current.set(id, el);
-                              else rowRefs.current.delete(id);
-                            }}
-                            onClick={(e) => onRowClick(row.issue, e)}
-                            options={options}
+                            registerRow={registerRow}
+                            onClickRef={onClickRef}
+                            properties={options.properties}
+                            showSubIssues={options.showSubIssues}
                             canFold={sub.rows.some((r) => r.issue.parent === row.issue.number)}
                             folded={folded.includes(row.issue.number)}
                             onToggleFold={toggleFold}
+                            progress={progressMap.get(row.issue.number) ?? EMPTY_PROGRESS}
+                            issueKey={`${teamKeyByName.get(row.issue.team) ?? "ISS"}-${row.issue.number}`}
+                            labels={row.issue.labels
+                              .map((n) => labelByName.get(n))
+                              .filter((l): l is NonNullable<typeof l> => Boolean(l))}
+                            assignee={memberByName.get(row.issue.assignee ?? "")}
+                            creator={memberByName.get(row.issue.creator)}
+                            blockedByKeys={blockedByKeys.get(row.issue.number) ?? EMPTY_KEYS}
                           />
                         ),
                       )}
@@ -877,21 +1195,27 @@ export function IssueList({
                     hiddenUnderFold(group.rows, index) ? null : (
                       <Row
                         key={`${group.key}-${row.issue.number}-${row.depth}`}
+                        rowKey={`${group.key}-${row.issue.number}-${row.depth}`}
                         issue={row.issue}
                         depth={row.depth}
                         ancestor={row.ancestor}
                         selected={selected.includes(row.issue.number)}
                         cursor={cursor === `${group.key}-${row.issue.number}-${row.depth}`}
-                        innerRef={(el) => {
-                          const id = `${group.key}-${row.issue.number}-${row.depth}`;
-                          if (el) rowRefs.current.set(id, el);
-                          else rowRefs.current.delete(id);
-                        }}
-                        onClick={(e) => onRowClick(row.issue, e)}
-                        options={options}
+                        registerRow={registerRow}
+                        onClickRef={onClickRef}
+                        properties={options.properties}
+                        showSubIssues={options.showSubIssues}
                         canFold={group.rows.some((r) => r.issue.parent === row.issue.number)}
                         folded={folded.includes(row.issue.number)}
                         onToggleFold={toggleFold}
+                        progress={progressMap.get(row.issue.number) ?? EMPTY_PROGRESS}
+                        issueKey={`${teamKeyByName.get(row.issue.team) ?? "ISS"}-${row.issue.number}`}
+                        labels={row.issue.labels
+                          .map((n) => labelByName.get(n))
+                          .filter((l): l is NonNullable<typeof l> => Boolean(l))}
+                        assignee={memberByName.get(row.issue.assignee ?? "")}
+                        creator={memberByName.get(row.issue.creator)}
+                        blockedByKeys={blockedByKeys.get(row.issue.number) ?? EMPTY_KEYS}
                       />
                     ),
                   )

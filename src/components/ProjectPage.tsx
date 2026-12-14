@@ -18,6 +18,7 @@ import {
   IconPlus,
   IconSliders,
   IconStar,
+  IconStarFilled,
   IconTag,
   PriorityIcon,
   ProgressRing,
@@ -1084,7 +1085,9 @@ export function ProjectPage({
 
 export function ProjectHeader({ project }: { project: Project }) {
   const snap = useApp((s) => s.snap)!;
+  const run = useApp((s) => s.run);
   const team = snap.store.teams.find((t) => t.name === project.team);
+  const favourite = snap.store.favourite_projects.includes(project.name);
   return (
     <header className="header">
       <div className="header-left">
@@ -1099,8 +1102,18 @@ export function ProjectHeader({ project }: { project: Project }) {
         </span>
         <IconCube size={15} color="#8a8f98" />
         <span className="header-title">{project.name}</span>
-        <button className="header-icon">
-          <IconStar size={15} color="#8a8f98" />
+        <button
+          className="header-icon"
+          title={favourite ? "Remove from favourites" : "Add to favourites"}
+          onClick={() =>
+            void run({
+              type: "SetProjectFavourite",
+              name: project.name,
+              favourite: !favourite,
+            })
+          }
+        >
+          {favourite ? <IconStarFilled size={15} /> : <IconStar size={15} color="#8a8f98" />}
         </button>
         <button className="header-icon">
           <IconMore size={15} color="#8a8f98" />
