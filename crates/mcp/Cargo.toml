@@ -1,9 +1,13 @@
 [package]
 name = "hoopoe-mcp"
-version = "0.3.2"
+version = "0.4.0"
 edition = "2021"
 description = "A local MCP server for the Hoopoe workspace"
 publish = false
+
+[lib]
+name = "hoopoe_mcp"
+path = "src/lib.rs"
 
 [[bin]]
 name = "hoopoe-mcp"

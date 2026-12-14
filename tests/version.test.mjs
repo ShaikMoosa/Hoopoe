@@ -17,6 +17,7 @@ test("every version field agrees", () => {
   assert.equal(tauriVersion, packageVersion);
   assert.equal(cargoVersion("src-tauri/Cargo.toml"), packageVersion);
   assert.equal(cargoVersion("crates/core/Cargo.toml"), packageVersion);
+  assert.equal(cargoVersion("crates/mcp/Cargo.toml"), packageVersion);
   const lock = JSON.parse(read("package-lock.json"));
   assert.equal(lock.version, packageVersion);
   assert.equal(lock.packages[""].version, packageVersion);

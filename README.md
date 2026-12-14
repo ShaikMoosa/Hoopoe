@@ -153,23 +153,17 @@ version over an older one keeps the folder untouched.
 
 ## MCP server
 
-`hoopoe-mcp` lets an AI agent read and change the same workspace the app uses,
-through the Model Context Protocol over stdio. It is a separate binary: the
-app does not need to be running, and there is no network service or account.
-
-Build it with the rest of the workspace:
-
-```sh
-cargo build --release -p hoopoe-mcp
-```
-
-Then point an MCP client at the binary:
+The app is also an MCP server. Point an MCP client at the installed
+`hoopoe.exe` with the `--mcp` argument, and an AI agent can read and change the
+same workspace the window uses. There is no second program to install and no
+network service or account.
 
 ```json
 {
   "mcpServers": {
     "hoopoe": {
-      "command": "C:\\path\\to\\hoopoe-mcp.exe"
+      "command": "C:\\Users\\<you>\\AppData\\Local\\Hoopoe\\hoopoe.exe",
+      "args": ["--mcp"]
     }
   }
 }
@@ -183,9 +177,10 @@ and are saved to `store.json` atomically. Both the app and the server take a
 lock on the workspace folder for the whole read-modify-write, so an edit made
 in either one is kept.
 
-`npm run mcp:smoke` builds the server and drives it end to end over stdio
-against a throwaway workspace: initialize, list tools, create an issue, update
-it, comment, read it back and check the file on disk.
+Building from source also produces a standalone `hoopoe-mcp` binary for
+development, and `npm run mcp:smoke` builds it and drives it end to end over
+stdio against a throwaway workspace: initialize, list tools, create an issue,
+update it, comment, read it back and check the file on disk.
 
 ## Keyboard
 
@@ -266,7 +261,7 @@ than a point is named and the command exits non-zero. Chromium comes from
 
 ```
 crates/core/    hoopoe-core — domain model, store, persistence, commands
-crates/mcp/     hoopoe-mcp — the stdio MCP server over the same core
+crates/mcp/     hoopoe-mcp — the MCP server, linked into the app and a standalone binary
 src/            React + TypeScript UI
 src/backend/    the Tauri bridge, and the browser fixture that stands in for it
 src-tauri/      the Tauri shell: window, commands, bundling
