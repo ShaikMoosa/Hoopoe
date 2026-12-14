@@ -1,3 +1,20 @@
+# Hoopoe 0.6.0
+
+MCP coverage for the rest of the workspace, and two fixes found by testing.
+
+An agent can now create, edit and delete cycles; create, edit, link and delete
+documents; create, move and delete milestones; post project updates and manage
+project resources; and relate issues (blocks, blocked by, related, duplicate)
+and link them to pull requests, URLs and documents. That is 18 new tools, 37 in
+all, each running the same commands as the window. Cycles gain an `UpdateCycle`
+command so their dates, closed state and name can change; a rename moves the
+cycle on every issue in it.
+
+Two fixes: `update_project` now treats an explicit `null` as clearing the
+field, so `"health": null` empties it instead of silently doing nothing (the
+`clear` list still works); and `delete_project` counts only live issues in
+`issues_moved`, leaving trashed ones out of the tally.
+
 # Hoopoe 0.5.0
 
 MCP issue lifecycle, triage and a clear-labels fix.

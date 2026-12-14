@@ -1195,6 +1195,21 @@ export function fixtureBackend() {
           break;
         }
 
+        case "UpdateCycle": {
+          const cycle = store.cycles.find((c) => c.name === command.name);
+          if (!cycle) break;
+          const patch = command.patch;
+          if (patch.start != null) cycle.start = patch.start;
+          if (patch.end != null) cycle.end = patch.end;
+          if (patch.closed != null) cycle.closed = patch.closed;
+          const rename = patch.name?.trim();
+          if (rename && rename !== cycle.name && !store.cycles.some((c) => c.name === rename)) {
+            for (const i of store.issues) if (i.cycle === cycle.name) i.cycle = rename;
+            cycle.name = rename;
+          }
+          break;
+        }
+
         case "CloseCycle": {
           const cycle = store.cycles.find((c) => c.name === command.name);
           if (cycle) cycle.closed = command.closed;

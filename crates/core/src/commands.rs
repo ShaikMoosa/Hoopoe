@@ -281,6 +281,19 @@ pub struct DocumentPatch {
     pub team: Option<Option<String>>,
 }
 
+/// What can change about a cycle. A rename moves the cycle on every issue.
+#[derive(Deserialize, Clone, Default, Debug)]
+pub struct CyclePatch {
+    #[serde(default)]
+    pub name: Option<String>,
+    #[serde(default)]
+    pub start: Option<i64>,
+    #[serde(default)]
+    pub end: Option<i64>,
+    #[serde(default)]
+    pub closed: Option<bool>,
+}
+
 /// What can change about a label. A rename moves the label on every issue.
 #[derive(Deserialize, Default, Debug)]
 pub struct LabelPatch {
@@ -684,6 +697,11 @@ pub enum Command {
         name: String,
         start: i64,
         end: i64,
+    },
+    UpdateCycle {
+        name: String,
+        #[serde(default)]
+        patch: CyclePatch,
     },
     CloseCycle {
         name: String,
@@ -1802,6 +1820,34 @@ pub fn apply(store: &mut Store, ui: &mut UiState, command: Command) {
         }
         Command::CreateCycle { name, start, end } => {
             store.add_cycle(&name, start, end);
+        }
+        Command::UpdateCycle { name, patch } => {
+            let rename = patch
+                .name
+                .map(|r| r.trim().to_string())
+                .filter(|r| !r.is_empty() && *r != name)
+                .filter(|r| !store.cycles.iter().any(|c| c.name == *r));
+            let Some(c) = store.cycles.iter_mut().find(|c| c.name == name) else {
+                return;
+            };
+            if let Some(start) = patch.start {
+                c.start = start;
+            }
+            if let Some(end) = patch.end {
+                c.end = end;
+            }
+            if let Some(closed) = patch.closed {
+                c.closed = closed;
+            }
+            if let Some(rename) = rename {
+                // The issues in the cycle follow the new name.
+                for issue in &mut store.issues {
+                    if issue.cycle.as_deref() == Some(name.as_str()) {
+                        issue.cycle = Some(rename.clone());
+                    }
+                }
+                c.name = rename;
+            }
         }
         Command::CloseCycle { name, closed } => {
             if let Some(c) = store.cycles.iter_mut().find(|c| c.name == name) {

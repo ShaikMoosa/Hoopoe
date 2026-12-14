@@ -493,6 +493,11 @@ export type Command =
   | { type: "SetProjectFavourite"; name: string; favourite: boolean }
   | { type: "SetViewFavourite"; name: string; favourite: boolean }
   | { type: "CreateCycle"; name: string; start: number; end: number }
+  | {
+      type: "UpdateCycle";
+      name: string;
+      patch: { name?: string; start?: number; end?: number; closed?: boolean };
+    }
   | { type: "CloseCycle"; name: string; closed: boolean }
   | { type: "DeleteCycle"; name: string }
   | { type: "MarkNotificationsRead" }
