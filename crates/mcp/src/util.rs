@@ -48,6 +48,17 @@ pub fn parse_priority(value: &str) -> Result<Priority, String> {
         })
 }
 
+pub fn parse_health(value: &str) -> Result<model::ProjectHealth, String> {
+    match normalise(value).as_str() {
+        "ontrack" => Ok(model::ProjectHealth::OnTrack),
+        "atrisk" => Ok(model::ProjectHealth::AtRisk),
+        "offtrack" => Ok(model::ProjectHealth::OffTrack),
+        _ => Err(format!(
+            "Unknown health '{value}'. Use On track, At risk or Off track."
+        )),
+    }
+}
+
 /// A due date as `YYYY-MM-DD`, or the day number the store uses.
 pub fn parse_day(value: &str) -> Result<i64, String> {
     let text = value.trim();

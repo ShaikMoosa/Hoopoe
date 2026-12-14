@@ -4,11 +4,11 @@
 
 use crate::util::{
     cycle_view, document_detail, document_summary, issue_detail, issue_summary, parse_day,
-    parse_priority, parse_status, project_detail, project_view, resolve_cycle, resolve_issue,
-    resolve_member, resolve_project, resolve_team,
+    parse_health, parse_priority, parse_status, project_detail, project_view, resolve_cycle,
+    resolve_issue, resolve_member, resolve_project, resolve_team,
 };
 use crate::views::*;
-use hoopoe::commands::{Command, IssuePatch, Workspace};
+use hoopoe::commands::{Command, IssuePatch, ProjectPatch, Workspace};
 use hoopoe::model::{self, Issue, Priority, Status, Store};
 use rmcp::handler::server::wrapper::Parameters;
 use rmcp::model::{CallToolResult, ContentBlock, ErrorData};
@@ -478,6 +478,147 @@ impl HoopoeServer {
         })
     }
 
+    fn do_create_project(&self, args: CreateProjectArgs) -> Result<ProjectDetail, String> {
+        let name = args.name.trim().to_string();
+        if name.is_empty() {
+            return Err("A project needs a name.".into());
+        }
+        self.write(|workspace| {
+            let store = &workspace.store;
+            if store.project(&name).is_some() {
+                return Err(format!("A project named '{name}' already exists."));
+            }
+            let team = resolve_team(store, &args.team)?.name.clone();
+            let lead = args
+                .lead
+                .as_deref()
+                .map(|v| resolve_member(store, v).map(|m| m.name.clone()))
+                .transpose()?;
+            let start = args.start.as_deref().map(parse_day).transpose()?;
+            let target = args.target.as_deref().map(parse_day).transpose()?;
+            workspace.apply(Command::CreateProject {
+                name: name.clone(),
+                key: args.key.unwrap_or_default(),
+                team,
+                description: args.description.unwrap_or_default(),
+                lead,
+                start,
+                target,
+            });
+            let project = workspace
+                .store
+                .project(&name)
+                .ok_or_else(|| "The project was not created.".to_string())?;
+            Ok(project_detail(&workspace.store, project))
+        })
+    }
+
+    fn do_update_project(&self, args: UpdateProjectArgs) -> Result<ProjectDetail, String> {
+        self.write(|workspace| {
+            let store = &workspace.store;
+            let current = resolve_project(store, &args.name)?.name.clone();
+            let mut patch = ProjectPatch::default();
+            if let Some(rename) = args.rename {
+                let rename = rename.trim().to_string();
+                if rename.is_empty() {
+                    return Err("A project needs a name.".into());
+                }
+                if rename != current && store.project(&rename).is_some() {
+                    return Err(format!("A project named '{rename}' already exists."));
+                }
+                patch.name = Some(rename);
+            }
+            if let Some(description) = args.description {
+                patch.description = Some(description);
+            }
+            if let Some(lead) = args.lead.as_deref() {
+                patch.lead = Some(Some(resolve_member(store, lead)?.name.clone()));
+            }
+            if let Some(start) = args.start.as_deref() {
+                patch.start = Some(Some(parse_day(start)?));
+            }
+            if let Some(target) = args.target.as_deref() {
+                patch.target = Some(Some(parse_day(target)?));
+            }
+            if let Some(status) = args.status.as_deref() {
+                if !store.project_statuses.iter().any(|s| s.name == status) {
+                    return Err(format!(
+                        "Unknown project status '{status}'. Statuses: {}.",
+                        store
+                            .project_statuses
+                            .iter()
+                            .map(|s| s.name.as_str())
+                            .collect::<Vec<_>>()
+                            .join(", ")
+                    ));
+                }
+                patch.status = Some(status.to_string());
+            }
+            if let Some(health) = args.health.as_deref() {
+                patch.health = Some(Some(parse_health(health)?));
+            }
+            if let Some(priority) = args.priority.as_deref() {
+                patch.priority = Some(parse_priority(priority)?);
+            }
+            if let Some(members) = args.members {
+                let mut names = Vec::new();
+                for member in members {
+                    names.push(resolve_member(store, &member)?.name.clone());
+                }
+                patch.members = Some(names);
+            }
+            if let Some(archived) = args.archived {
+                patch.archived = Some(archived);
+            }
+            for field in args.clear.unwrap_or_default() {
+                match normalise(&field).as_str() {
+                    "lead" => patch.lead = Some(None),
+                    "start" => patch.start = Some(None),
+                    "target" => patch.target = Some(None),
+                    "health" => patch.health = Some(None),
+                    other => {
+                        return Err(format!(
+                            "Cannot clear '{other}'. Clear lead, start, target or health."
+                        ))
+                    }
+                }
+            }
+            let next_name = patch.name.clone().unwrap_or_else(|| current.clone());
+            workspace.apply(Command::UpdateProject {
+                name: current,
+                patch,
+            });
+            let project = workspace
+                .store
+                .project(&next_name)
+                .ok_or_else(|| format!("There is no project '{next_name}'."))?;
+            Ok(project_detail(&workspace.store, project))
+        })
+    }
+
+    fn do_delete_project(&self, args: DeleteProjectArgs) -> Result<DeletedProject, String> {
+        self.write(|workspace| {
+            let store = &workspace.store;
+            let name = resolve_project(store, &args.name)?.name.clone();
+            if store.projects.len() <= 1 {
+                return Err("The last project cannot be deleted.".into());
+            }
+            let fallback = store
+                .projects
+                .iter()
+                .find(|p| p.name != name)
+                .map(|p| p.name.clone())
+                .unwrap_or_default();
+            let moved = store.issues.iter().filter(|i| i.project == name).count();
+            workspace.apply(Command::DeleteProject { name: name.clone() });
+            Ok(DeletedProject {
+                name,
+                issues_moved_to: fallback,
+                issues_moved: moved,
+            })
+        })
+    }
+
     // ---------- tools ----------
 
     #[tool(
@@ -597,6 +738,36 @@ impl HoopoeServer {
         Parameters(args): Parameters<AddCommentArgs>,
     ) -> Result<CallToolResult, ErrorData> {
         run(self.do_add_comment(args))
+    }
+
+    #[tool(
+        description = "Create a project in a team. Needs a name and team; the key is generated from the name when empty. Returns the project."
+    )]
+    fn create_project(
+        &self,
+        Parameters(args): Parameters<CreateProjectArgs>,
+    ) -> Result<CallToolResult, ErrorData> {
+        run(self.do_create_project(args))
+    }
+
+    #[tool(
+        description = "Change a project's name, description, lead, dates, status, health, priority, members or archived flag. Pass clear to empty lead, start, target or health. Returns the project."
+    )]
+    fn update_project(
+        &self,
+        Parameters(args): Parameters<UpdateProjectArgs>,
+    ) -> Result<CallToolResult, ErrorData> {
+        run(self.do_update_project(args))
+    }
+
+    #[tool(
+        description = "Delete a project. Its issues move to another project rather than being deleted. Returns where they went."
+    )]
+    fn delete_project(
+        &self,
+        Parameters(args): Parameters<DeleteProjectArgs>,
+    ) -> Result<CallToolResult, ErrorData> {
+        run(self.do_delete_project(args))
     }
 }
 

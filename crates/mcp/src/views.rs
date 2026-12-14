@@ -162,6 +162,74 @@ pub struct AddCommentArgs {
     pub body: String,
 }
 
+#[derive(Debug, Deserialize, JsonSchema)]
+pub struct CreateProjectArgs {
+    /// Project name.
+    pub name: String,
+    /// Short uppercase key, e.g. DUM. Generated from the name when empty.
+    #[serde(default)]
+    pub key: Option<String>,
+    /// Team name or key.
+    pub team: String,
+    /// What the project is for.
+    #[serde(default)]
+    pub description: Option<String>,
+    /// Member name, initials or handle. "me" is the current person.
+    #[serde(default)]
+    pub lead: Option<String>,
+    /// Start date as YYYY-MM-DD.
+    #[serde(default)]
+    pub start: Option<String>,
+    /// Target date as YYYY-MM-DD.
+    #[serde(default)]
+    pub target: Option<String>,
+}
+
+#[derive(Debug, Deserialize, JsonSchema)]
+pub struct UpdateProjectArgs {
+    /// Current project name or key.
+    pub name: String,
+    /// New name.
+    #[serde(default)]
+    pub rename: Option<String>,
+    /// New description.
+    #[serde(default)]
+    pub description: Option<String>,
+    /// New lead. Use clear to remove one.
+    #[serde(default)]
+    pub lead: Option<String>,
+    /// Start date as YYYY-MM-DD. Use clear to remove it.
+    #[serde(default)]
+    pub start: Option<String>,
+    /// Target date as YYYY-MM-DD. Use clear to remove it.
+    #[serde(default)]
+    pub target: Option<String>,
+    /// Project status name from Settings, e.g. In Progress.
+    #[serde(default)]
+    pub status: Option<String>,
+    /// Health: On track, At risk or Off track. Use clear to remove it.
+    #[serde(default)]
+    pub health: Option<String>,
+    /// Priority name.
+    #[serde(default)]
+    pub priority: Option<String>,
+    /// The full set of member names.
+    #[serde(default)]
+    pub members: Option<Vec<String>>,
+    /// Whether the project is archived.
+    #[serde(default)]
+    pub archived: Option<bool>,
+    /// Fields to empty: lead, start, target or health.
+    #[serde(default)]
+    pub clear: Option<Vec<String>>,
+}
+
+#[derive(Debug, Deserialize, JsonSchema)]
+pub struct DeleteProjectArgs {
+    /// Project name or key.
+    pub name: String,
+}
+
 // ---------- results ----------
 
 #[derive(Serialize)]
@@ -358,4 +426,12 @@ pub struct SearchResult {
     pub issues: Vec<IssueSummary>,
     pub projects: Vec<ProjectView>,
     pub documents: Vec<DocumentSummary>,
+}
+
+#[derive(Serialize)]
+pub struct DeletedProject {
+    pub name: String,
+    /// The project its issues were moved to.
+    pub issues_moved_to: String,
+    pub issues_moved: usize,
 }

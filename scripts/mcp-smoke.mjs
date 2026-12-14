@@ -123,6 +123,9 @@ try {
     "create_issue",
     "update_issue",
     "add_comment",
+    "create_project",
+    "update_project",
+    "delete_project",
   ]) {
     assert.ok(names.includes(expected), `tools/list is missing ${expected}`);
   }
@@ -186,6 +189,31 @@ try {
   const found = await call("search", { query: "smoke" });
   assert.ok(found.issues.some((issue) => issue.key === created.key), "search missed the issue");
   pass("search");
+
+  const dummy = await call("create_project", {
+    name: "Smoke project",
+    key: "SMK",
+    team: team.name,
+    description: "Created by the smoke test.",
+  });
+  assert.equal(dummy.key, "SMK");
+  assert.equal(dummy.issues, 0);
+  pass(`create_project (${dummy.name})`);
+
+  const renamedProject = await call("update_project", {
+    name: "Smoke project",
+    rename: "Smoke project renamed",
+    status: "In Progress",
+    lead: "me",
+  });
+  assert.equal(renamedProject.name, "Smoke project renamed");
+  assert.equal(renamedProject.status, "In Progress");
+  assert.ok(renamedProject.lead, "lead was not set");
+  pass("update_project (rename, status, lead)");
+
+  const deleted = await call("delete_project", { name: "Smoke project renamed" });
+  assert.equal(deleted.name, "Smoke project renamed");
+  pass(`delete_project (issues moved to ${deleted.issues_moved_to})`);
 
   const unknown = await toolError("get_issue", { key: "DSN-99999" });
   assert.ok(unknown.includes("99999"), `unexpected error text: ${unknown}`);
