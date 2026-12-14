@@ -1,3 +1,12 @@
+# Hoopoe 0.4.2
+
+MCP project tools.
+
+An agent can now create a project, change its name, description, lead, dates,
+status, health, priority, members and archived flag, and delete it. Deleting a
+project moves its issues to another project rather than deleting them, and the
+result says where they went.
+
 # Hoopoe 0.4.1
 
 MCP fixes found by testing the installed server end to end.
