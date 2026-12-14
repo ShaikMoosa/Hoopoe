@@ -1,3 +1,21 @@
+# Hoopoe 0.10.0
+
+Workflow states per team, and initiatives.
+
+Issue statuses are now workspace data, not a fixed enum. Settings › Issues ›
+Workflow lists the states grouped by type (backlog, unstarted, started,
+completed, canceled) with a default new issues start in; a team can add,
+rename, recolour, reorder and delete states, and every surface — the composer,
+rail, board, filters, saved views and the MCP — reads them. Renaming a state
+moves its issues and saved-view filters; deleting one keeps at least one per
+group and moves its issues over.
+
+Initiatives are real: an initiative groups projects under one outcome with an
+owner, status, target and updates, its own screen showing each project's
+combined progress, and a project rail row to join one. The MCP covers both
+(workflow states and initiatives), and the browser fixture mirrors every
+command.
+
 # Hoopoe 0.9.0
 
 Per-team estimates, project labels, custom emoji, reminders and split view.

@@ -151,6 +151,17 @@ try {
     "toggle_reaction",
     "list_project_labels",
     "save_project_label",
+    "list_workflow_states",
+    "add_workflow_state",
+    "update_workflow_state",
+    "delete_workflow_state",
+    "list_initiatives",
+    "create_initiative",
+    "update_initiative",
+    "delete_initiative",
+    "add_project_to_initiative",
+    "remove_project_from_initiative",
+    "add_initiative_update",
   ]) {
     assert.ok(names.includes(expected), `tools/list is missing ${expected}`);
   }
@@ -449,6 +460,34 @@ try {
   await call("delete_project", { name: "Smoke labelled project" });
   pass("project labels (create, list, apply)");
 
+  const states = await call("list_workflow_states");
+  assert.ok(states.workflow_states.some((w) => w.name === "Todo" && w.default), "Todo defaults");
+  const qa = await call("add_workflow_state", { name: "QA", group: "started" });
+  assert.equal(qa.group, "Started");
+  const qaIssue = await call("create_issue", {
+    title: "QA-state issue",
+    project: project.name,
+    team: team.name,
+    status: "QA",
+  });
+  assert.equal(qaIssue.status, "QA");
+  const renamed = await call("update_workflow_state", { name: "QA", rename: "Quality" });
+  assert.equal(renamed.name, "Quality");
+  await call("delete_workflow_state", { name: "Quality" });
+  pass("workflow states (create, use on an issue, rename, delete)");
+
+  const ini = await call("create_initiative", { name: "Smoke initiative", description: "d" });
+  assert.equal(ini.name, "Smoke initiative");
+  const withProject = await call("add_project_to_initiative", {
+    initiative: "Smoke initiative",
+    project: project.name,
+  });
+  assert.ok(withProject.projects.includes(project.name));
+  const upd = await call("add_initiative_update", { initiative: "Smoke initiative", body: "hi" });
+  assert.equal(upd.updates.at(-1).body, "hi");
+  await call("delete_initiative", { initiative: "Smoke initiative" });
+  pass("initiatives (create, add project, update, delete)");
+
   await call("add_comment", { key: child.key, body: "React to me" });
   const reacted = await call("toggle_reaction", { key: child.key, index: 0, emoji: "👍" });
   assert.equal(reacted.reactions[0].emoji, "👍");
@@ -461,7 +500,7 @@ try {
   const store = JSON.parse(fs.readFileSync(storeFile, "utf8"));
   const stored = store.issues.find((issue) => issue.number === created.number);
   assert.ok(stored, "the issue is not in store.json");
-  assert.equal(stored.status, "InProgress");
+  assert.equal(stored.status, "In Progress");
   assert.equal(stored.priority, "High");
   assert.equal(stored.comments.length, 1);
   pass("store.json on disk matches");

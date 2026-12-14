@@ -737,3 +737,148 @@
   font-size: 12px;
   padding: 3px 6px;
 }
+
+/* Initiatives: a card per initiative with progress and its project chips. */
+.initiatives-screen {
+  padding: 16px 20px;
+  overflow: auto;
+}
+
+.initiatives-bar {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 14px;
+}
+
+.initiatives-title {
+  font-weight: var(--fw-semibold);
+  color: var(--text-heading);
+  font-size: 14px;
+}
+
+.initiative-create {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-width: 520px;
+  margin-bottom: 14px;
+}
+
+.initiative-list {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  max-width: 760px;
+}
+
+.initiative-card {
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--bg-card);
+  padding: 12px 14px;
+}
+
+.initiative-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.initiative-name {
+  font-weight: var(--fw-semibold);
+  color: var(--text-heading);
+}
+
+.initiative-status {
+  font-size: 11px;
+  color: var(--text-muted);
+  border: 1px solid var(--line-strong);
+  border-radius: 4px;
+  padding: 0 5px;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+}
+
+.initiative-progress {
+  margin-left: auto;
+  color: var(--text-muted);
+  font-size: 12px;
+}
+
+.initiative-desc {
+  color: var(--text-body);
+  font-size: 13px;
+  margin: 8px 0 0;
+}
+
+.initiative-progress-bar {
+  height: 4px;
+  border-radius: 2px;
+  background: var(--bg-track);
+  margin: 10px 0;
+  overflow: hidden;
+}
+
+.initiative-progress-bar span {
+  display: block;
+  height: 100%;
+  background: var(--accent);
+}
+
+.initiative-projects {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.initiative-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  background: var(--bg-chip);
+  border-radius: 5px;
+  padding: 2px 4px 2px 8px;
+  font-size: 12px;
+  color: var(--text-body);
+}
+
+.initiative-chip button {
+  background: none;
+  border: none;
+  cursor: pointer;
+  display: flex;
+  padding: 0;
+}
+
+.initiative-empty {
+  color: var(--text-muted);
+  font-size: 12.5px;
+}
+
+.initiative-select {
+  background: var(--bg-input);
+  border: 1px solid var(--line-strong);
+  border-radius: 5px;
+  color: var(--text-body);
+  font-size: 12px;
+  padding: 3px 6px;
+}
+
+.initiative-updates {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: 10px;
+}
+
+.initiative-update {
+  color: var(--text-secondary);
+  font-size: 12.5px;
+  margin: 0;
+}
+
+.initiative-update-form {
+  max-width: 420px;
+}

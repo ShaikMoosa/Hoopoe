@@ -51,7 +51,7 @@ fn a_changed_workspace_comes_back_after_a_restart() {
         .store
         .issue_index(number)
         .expect("the edited issue is there");
-    assert_eq!(back.store.issues[i].status, Status::Done);
+    assert_eq!(back.store.issues[i].status, "Done");
     assert_eq!(back.store.issues[i].estimate, Some(8));
     assert_eq!(back.store.issues[i].title, "Edited before the restart");
     assert!(back.store.labels.iter().any(|l| l.name == "Motion"));
@@ -615,8 +615,7 @@ fn a_write_from_another_process_survives_the_next_save() {
     let i = back.store.issue_index(number).unwrap();
     assert_eq!(back.store.issues[i].title, "From the app");
     assert_eq!(
-        back.store.issues[i].status,
-        Status::Done,
+        back.store.issues[i].status, "Done",
         "the other process's change survived"
     );
     assert_eq!(back.store.issues[i].priority, hoopoe::model::Priority::High);

@@ -673,6 +673,141 @@ pub struct LabelsView {
     pub labels: Vec<LabelView>,
 }
 
+#[derive(Serialize, Debug)]
+pub struct InitiativeView {
+    pub name: String,
+    pub description: String,
+    pub owner: Option<String>,
+    pub status: String,
+    pub target: Option<String>,
+    pub projects: Vec<String>,
+    pub issues: usize,
+    pub completed: usize,
+    pub updates: Vec<UpdateView>,
+}
+
+#[derive(Serialize, Debug)]
+pub struct InitiativesView {
+    pub initiatives: Vec<InitiativeView>,
+}
+
+#[derive(Debug, Deserialize, JsonSchema)]
+pub struct CreateInitiativeArgs {
+    /// Initiative name.
+    pub name: String,
+    /// What outcome it is for.
+    #[serde(default)]
+    pub description: Option<String>,
+    /// Member name, initials or handle. "me" is the current person.
+    #[serde(default)]
+    pub owner: Option<String>,
+    /// Target date as YYYY-MM-DD.
+    #[serde(default)]
+    pub target: Option<String>,
+}
+
+#[derive(Debug, Deserialize, JsonSchema)]
+pub struct UpdateInitiativeArgs {
+    /// Current initiative name.
+    pub name: String,
+    /// New name. Its projects follow it.
+    #[serde(default)]
+    pub rename: Option<String>,
+    #[serde(default)]
+    pub description: Option<String>,
+    /// New owner. Null or clear removes it.
+    #[serde(default, deserialize_with = "some_or_null")]
+    pub owner: Option<Option<String>>,
+    /// New status.
+    #[serde(default)]
+    pub status: Option<String>,
+    /// Target date as YYYY-MM-DD. Null clears it.
+    #[serde(default, deserialize_with = "some_or_null")]
+    pub target: Option<Option<String>>,
+    /// Fields to empty: owner or target.
+    #[serde(default)]
+    pub clear: Option<Vec<String>>,
+}
+
+#[derive(Debug, Deserialize, JsonSchema)]
+pub struct InitiativeNameArgs {
+    /// Initiative name.
+    pub initiative: String,
+}
+
+#[derive(Debug, Deserialize, JsonSchema)]
+pub struct InitiativeProjectArgs {
+    /// Initiative name.
+    pub initiative: String,
+    /// Project name or key.
+    pub project: String,
+}
+
+#[derive(Debug, Deserialize, JsonSchema)]
+pub struct InitiativeUpdateArgs {
+    /// Initiative name.
+    pub initiative: String,
+    /// The update body, as Markdown.
+    pub body: String,
+}
+
+#[derive(Serialize, Debug)]
+pub struct DeletedInitiative {
+    pub name: String,
+}
+
+#[derive(Serialize, Debug)]
+pub struct WorkflowStateView {
+    pub name: String,
+    pub group: String,
+    pub rgb: Vec<u8>,
+    pub position: u32,
+    pub default: bool,
+}
+
+#[derive(Serialize, Debug)]
+pub struct WorkflowStatesView {
+    pub workflow_states: Vec<WorkflowStateView>,
+}
+
+#[derive(Debug, Deserialize, JsonSchema)]
+pub struct AddWorkflowStateArgs {
+    /// State name, e.g. QA.
+    pub name: String,
+    /// Group: backlog, unstarted, started, completed or canceled.
+    pub group: String,
+    /// Optional colour as RGB bytes.
+    #[serde(default)]
+    pub rgb: Option<Vec<u8>>,
+}
+
+#[derive(Debug, Deserialize, JsonSchema)]
+pub struct UpdateWorkflowStateArgs {
+    /// Current state name.
+    pub name: String,
+    /// New name. Issues, saved views and the default flag follow it.
+    #[serde(default)]
+    pub rename: Option<String>,
+    /// New group.
+    #[serde(default)]
+    pub group: Option<String>,
+    /// New colour as RGB bytes.
+    #[serde(default)]
+    pub rgb: Option<Vec<u8>>,
+    /// New board position.
+    #[serde(default)]
+    pub position: Option<u32>,
+    /// Make this the state a new issue starts in.
+    #[serde(default)]
+    pub default: Option<bool>,
+}
+
+#[derive(Debug, Deserialize, JsonSchema)]
+pub struct DeleteWorkflowStateArgs {
+    /// State name.
+    pub name: String,
+}
+
 #[derive(Debug, Deserialize, JsonSchema)]
 pub struct SaveProjectLabelArgs {
     /// Label name.

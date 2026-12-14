@@ -2,7 +2,7 @@
 //! client, and reading the names a person would type back into them.
 
 use crate::views::*;
-use hoopoe::model::{self, Cycle, Document, Issue, Member, Priority, Project, Status, Store, Team};
+use hoopoe::model::{self, Cycle, Document, Issue, Member, Priority, Project, Store, Team};
 
 /// Status and priority names are written the way the app shows them, so the
 /// same spelling works whether the space is there or not.
@@ -14,17 +14,21 @@ fn normalise(value: &str) -> String {
         .collect()
 }
 
-pub fn parse_status(value: &str) -> Result<Status, String> {
+/// A status name resolved against the workspace's own workflow states.
+pub fn resolve_status(store: &Store, value: &str) -> Result<String, String> {
     let wanted = normalise(value);
-    Status::ALL
-        .into_iter()
-        .find(|s| normalise(s.label()) == wanted)
+    store
+        .workflow_states
+        .iter()
+        .find(|s| normalise(&s.name) == wanted)
+        .map(|s| s.name.clone())
         .ok_or_else(|| {
             format!(
                 "Unknown status '{value}'. Use one of: {}.",
-                Status::ALL
+                store
+                    .workflow_states
                     .iter()
-                    .map(|s| s.label())
+                    .map(|s| s.name.as_str())
                     .collect::<Vec<_>>()
                     .join(", ")
             )
@@ -253,7 +257,7 @@ pub fn issue_summary(store: &Store, issue: &Issue) -> IssueSummary {
         number: issue.number,
         title: issue.title.clone(),
         description: issue.description.clone(),
-        status: issue.status.label().into(),
+        status: issue.status.clone(),
         priority: issue.priority.label().into(),
         team: issue.team.clone(),
         project: issue.project.clone(),
@@ -336,10 +340,18 @@ pub fn project_view(store: &Store, project: &Project) -> ProjectView {
     let completed = issues
         .iter()
         .filter(|i| {
-            matches!(
-                i.status,
-                Status::Done | Status::Canceled | Status::Duplicate
-            )
+            matches!(i.status.as_str(), "Done" | "Canceled" | "Duplicate")
+                || store
+                    .workflow_states
+                    .iter()
+                    .find(|s| s.name == i.status)
+                    .is_some_and(|s| {
+                        matches!(
+                            s.group,
+                            hoopoe::model::StatusGroup::Completed
+                                | hoopoe::model::StatusGroup::Canceled
+                        )
+                    })
         })
         .count();
     ProjectView {

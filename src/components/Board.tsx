@@ -2,13 +2,11 @@ import { useMemo, useRef, useState } from "react";
 import { PALETTE } from "../palette";
 import { useApp } from "../store";
 import {
-  BOARD_STATUS_ORDER,
-  STATUS_LABEL,
-  STATUS_ORDER,
-  STATUS_TYPE,
   STATUS_TYPE_REP,
   bucketOf,
   groupIssues,
+  orderedStates,
+  statusGroupOf,
 } from "../selectors";
 import "../styles/board.css";
 import type { DisplayOptions, Issue, Priority, Status } from "../backend/types";
@@ -165,7 +163,7 @@ export function Board({
   /** What dropping a card into a column changes, given the board's grouping. */
   const dropPatch = (
     issue: Issue,
-    group: { key: string; status: Status | null },
+    group: { key: string; status: string | null },
     from: string | undefined,
   ): Partial<Issue> | null => {
     switch (options.group) {
@@ -173,7 +171,7 @@ export function Board({
         return group.status && group.status !== issue.status ? { status: group.status } : null;
       case "Status type": {
         // Dropping a card back into its own type changes nothing.
-        if (STATUS_TYPE[issue.status] === group.key) return null;
+        if (statusGroupOf(store, issue.status) === group.key) return null;
         const next = STATUS_TYPE_REP[group.key];
         return next ? { status: next } : null;
       }
@@ -209,7 +207,7 @@ export function Board({
     if (next && (e.currentTarget as Node).contains(next)) return;
     setDropKey(null);
   };
-  const drop = (group: { key: string; status: Status | null }) => (e: React.DragEvent) => {
+  const drop = (group: { key: string; status: string | null }) => (e: React.DragEvent) => {
     e.preventDefault();
     setDropKey(null);
     const number = Number(e.dataTransfer.getData("text/plain"));
@@ -246,50 +244,53 @@ export function Board({
     store.teams.find((t) => t.name === issue.team)?.key ?? "ISS";
   const grouped = groupIssues(issues, { all: store.issues, options, team });
   const byStatus = options.group === "Status" || options.group === "No grouping";
+  const states = orderedStates(store);
+  const boardRank = (name: string | null) => {
+    const at = states.findIndex((s) => s.name === name);
+    return at >= 0 ? at : 99;
+  };
   const groups = byStatus
-    ? [...grouped].sort(
-        (a, b) =>
-          BOARD_STATUS_ORDER.indexOf(a.status ?? "Backlog") -
-          BOARD_STATUS_ORDER.indexOf(b.status ?? "Backlog"),
-      )
+    ? [...grouped].sort((a, b) => boardRank(a.status) - boardRank(b.status))
     : grouped;
 
   // With empty columns on, every status gets a column even when it has none.
   const withEmpty = useMemo(() => {
     if (!options.showEmptyColumns || !byStatus) return groups;
     const present = new Set(groups.map((g) => g.status));
-    const empty = STATUS_ORDER.filter((s) => !present.has(s)).map((s) => ({
-      key: s,
-      label: STATUS_LABEL[s],
-      status: s as Status | null,
-      kind: "status" as const,
-      rows: [],
-      issues: [] as Issue[],
-      count: 0,
-      subGroups: [],
-    }));
-    return [...groups, ...empty].sort(
-      (a, b) =>
-        BOARD_STATUS_ORDER.indexOf(a.status ?? "Backlog") -
-        BOARD_STATUS_ORDER.indexOf(b.status ?? "Backlog"),
-    );
-  }, [groups, options.showEmptyColumns, byStatus]);
+    const empty = states
+      .filter((s) => !present.has(s.name))
+      .map((s) => ({
+        key: s.name,
+        label: s.name,
+        status: s.name,
+        kind: "status" as const,
+        rows: [],
+        issues: [] as Issue[],
+        count: 0,
+        subGroups: [],
+      }));
+    return [...groups, ...empty].sort((a, b) => boardRank(a.status) - boardRank(b.status));
+  }, [groups, options.showEmptyColumns, byStatus, states]);
 
   // Columns the person hid from the header menu stay out of the board.
   const columns = withEmpty.filter((g) => !(options.hidden ?? []).includes(g.key));
   const shown = new Set(columns.map((g) => g.status));
   // What the hidden-columns panel lists: the statuses that have no column when
   // the board groups by status, plus whatever the person hid by hand.
-  const hiddenPanel: { key: string; label: string; status: Status | null }[] = byStatus
-    ? BOARD_STATUS_ORDER.filter(
-        (s) => (!shown.has(s) && !options.showEmptyColumns) || (options.hidden ?? []).includes(s),
-      ).map((s) => ({ key: s, label: STATUS_LABEL[s], status: s as Status }))
+  const hiddenPanel: { key: string; label: string; status: string | null }[] = byStatus
+    ? states
+        .filter(
+          (s) =>
+            (!shown.has(s.name) && !options.showEmptyColumns) ||
+            (options.hidden ?? []).includes(s.name),
+        )
+        .map((s) => ({ key: s.name, label: s.name, status: s.name }))
     : (options.hidden ?? []).map((k) => ({ key: k, label: k, status: null }));
 
   // A swimlane splits every column's cards by one more property.
   const lanes = useMemo(() => {
     if (options.subGroup === "No grouping") return null;
-    const map = new Map<string, { label: string; status: Status | null; issues: Issue[] }>();
+    const map = new Map<string, { label: string; status: string | null; issues: Issue[] }>();
     for (const issue of issues) {
       for (const b of bucketOf(issue, options.subGroup)) {
         const lane = map.get(b.key) ?? { label: b.label, status: b.status, issues: [] };
@@ -302,7 +303,7 @@ export function Board({
 
   const head = (group: {
     key: string;
-    status: Status | null;
+    status: string | null;
     label: string;
     count: number;
     kind: string;
