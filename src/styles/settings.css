@@ -822,3 +822,68 @@
 .set-form-foot {
   justify-content: flex-end;
 }
+
+/* A screen whose feature is out of scope. */
+
+.not-in-hoopoe {
+  max-width: 520px;
+  margin: 24px 0 0;
+  padding: 28px 24px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+  border: 1px dashed var(--line-strong);
+  border-radius: 8px;
+}
+
+.not-in-hoopoe-icon {
+  width: 36px;
+  height: 36px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 8px;
+  background: var(--bg-chip);
+}
+
+.not-in-hoopoe h2 {
+  margin: 4px 0 0;
+  color: var(--text-default);
+  font-size: 14px;
+  font-weight: var(--fw-semibold);
+}
+
+.not-in-hoopoe p {
+  margin: 0;
+  color: var(--text-secondary);
+  font-size: 13px;
+  line-height: 19px;
+}
+
+.not-in-hoopoe .btn-ghost {
+  margin-top: 6px;
+}
+
+.set-row.is-column {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 8px;
+  padding: 12px 10px;
+}
+
+.set-input {
+  height: 30px;
+  padding: 0 9px;
+  border: 1px solid var(--line-strong);
+  border-radius: 6px;
+  background: var(--bg-input);
+  color: var(--text-default);
+  font: inherit;
+  font-size: 12.5px;
+  outline: none;
+}
+
+.set-workspace-links {
+  gap: 16px;
+}
