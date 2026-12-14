@@ -1,4 +1,5 @@
 import { Fragment, useEffect, useMemo, useState } from "react";
+import { PALETTE } from "../palette";
 import { useApp, displayFor } from "../store";
 import { childProgress, PRIORITY_LABEL } from "../selectors";
 import "../styles/project.css";
@@ -78,7 +79,7 @@ function RailCard({
     <section className="rail-card">
       <div className="rail-card-head">
         <span className="rail-card-title">{title}</span>
-        <IconChevronDown size={12} color="#8a8f98" />
+        <IconChevronDown size={12} color={PALETTE.icon} />
         {action ? <span className="rail-card-action">{action}</span> : null}
       </div>
       {children}
@@ -289,7 +290,7 @@ export function ProjectRail({
 
   return (
     <aside className="project-rail">
-      <RailCard title="Properties" action={<IconPlus size={13} color="#8a8f98" />}>
+      <RailCard title="Properties" action={<IconPlus size={13} color={PALETTE.icon} />}>
         {row(
           "status",
           "Status",
@@ -310,7 +311,7 @@ export function ProjectRail({
           "lead",
           "Lead",
           <>
-            {lead ? <Avatar initials={lead.initials} rgb={lead.rgb} size={14} /> : <IconPerson size={14} color="#6b6b6b" />}
+            {lead ? <Avatar initials={lead.initials} rgb={lead.rgb} size={14} /> : <IconPerson size={14} color={PALETTE.dim} />}
             <span className={lead ? "" : "dim"}>{lead ? lead.name : "Add lead"}</span>
           </>,
         )}
@@ -322,7 +323,7 @@ export function ProjectRail({
               ))}
             </span>
           ) : (
-            <IconPerson size={14} color="#6b6b6b" />
+            <IconPerson size={14} color={PALETTE.dim} />
           )}
           <span className={members.length ? "" : "dim"}>
             {members.length ? `${members.length}` : "Add members"}
@@ -332,15 +333,15 @@ export function ProjectRail({
           "dates",
           "Dates",
           <>
-            <IconCalendar size={14} color="#8a8f98" />
+            <IconCalendar size={14} color={PALETTE.icon} />
             <span className={project.start === null ? "dim" : ""}>{fmt(project.start)}</span>
-            <IconArrowRight size={12} color="#6b6b6b" />
-            <IconCalendar size={14} color="#8a8f98" />
+            <IconArrowRight size={12} color={PALETTE.dim} />
+            <IconCalendar size={14} color={PALETTE.icon} />
             <span className={project.target === null ? "dim" : ""}>{fmt(project.target)}</span>
           </>,
         )}
         <PropRow label="Labels">
-          <IconTag size={14} color="#6b6b6b" />
+          <IconTag size={14} color={PALETTE.dim} />
           <span className="dim">No labels</span>
         </PropRow>
         <button className="prail-archive" onClick={() => patch({ archived: !project.archived })}>
@@ -359,7 +360,7 @@ export function ProjectRail({
               setMsForm({ name: "", target: "" });
             }}
           >
-            <IconPlus size={13} color="#8a8f98" />
+            <IconPlus size={13} color={PALETTE.icon} />
           </button>
         }
       >
@@ -519,7 +520,7 @@ export function ProjectRail({
                 ) : label ? (
                   <i className="chip-dot" style={{ background: `rgb(${label.rgb.join(",")})` }} />
                 ) : (
-                  <IconPerson size={16} color="#6b6b6b" />
+                  <IconPerson size={16} color={PALETTE.dim} />
                 )}
                 <span className={member || label ? "" : "dim"}>{name}</span>
                 <span className="count">{count}</span>
@@ -610,7 +611,7 @@ function Overview({ project }: { project: Project }) {
   return (
     <div className="project-overview">
       <span className="project-icon">
-        <IconCube size={18} color="#8a8f98" />
+        <IconCube size={18} color={PALETTE.icon} />
       </span>
       <h1>{project.name}</h1>
       <p className="project-summary">{project.description}</p>
@@ -627,7 +628,7 @@ function Overview({ project }: { project: Project }) {
           {lead ? (
             <Avatar initials={lead.initials} rgb={lead.rgb} size={14} />
           ) : (
-            <IconPerson size={13} color="#8a8f98" />
+            <IconPerson size={13} color={PALETTE.icon} />
           )}
           <span className={lead ? "" : "dim"}>{lead ? lead.name : "Lead"}</span>
         </span>
@@ -640,18 +641,18 @@ function Overview({ project }: { project: Project }) {
             </span>
           ) : (
             <>
-              <IconPerson size={13} color="#8a8f98" />
+              <IconPerson size={13} color={PALETTE.icon} />
               <span className="dim">Members</span>
             </>
           )}
         </span>
         <span className="chip">
-          <IconCalendar size={13} color="#8a8f98" />
+          <IconCalendar size={13} color={PALETTE.icon} />
           <span className={project.start !== null || project.target !== null ? "" : "dim"}>
             {datesText(project)}
           </span>
         </span>
-        <IconPlus size={14} color="#8a8f98" />
+        <IconPlus size={14} color={PALETTE.icon} />
       </div>
 
       {newest.length > 0 ? (
@@ -677,13 +678,13 @@ function Overview({ project }: { project: Project }) {
 
       <section className="project-section">
         <h3>
-          Resources <IconChevronDown size={12} color="#8a8f98" />
+          Resources <IconChevronDown size={12} color={PALETTE.icon} />
           <button
             className="section-add"
             title="Add resource"
             onClick={() => setAdding((v) => !v)}
           >
-            <IconPlus size={13} color="#8a8f98" />
+            <IconPlus size={13} color={PALETTE.icon} />
           </button>
         </h3>
         {adding ? (
@@ -714,9 +715,9 @@ function Overview({ project }: { project: Project }) {
           <div className="resources">
             {project.resources.map((r) => (
               <span className="resource" key={r.label}>
-                <IconCube size={13} color="#8a8f98" />
+                <IconCube size={13} color={PALETTE.icon} />
                 {r.label}
-                <IconArrowRight size={11} color="#6b6b6b" />
+                <IconArrowRight size={11} color={PALETTE.dim} />
                 <button
                   className="resource-remove"
                   title="Remove resource"
@@ -728,7 +729,7 @@ function Overview({ project }: { project: Project }) {
                     })
                   }
                 >
-                  <IconClose size={12} color="#8a8f98" />
+                  <IconClose size={12} color={PALETTE.icon} />
                 </button>
               </span>
             ))}
@@ -761,14 +762,14 @@ function Overview({ project }: { project: Project }) {
         </div>
       ) : (
         <button className="write-update" onClick={() => setWriting(true)}>
-          <IconCompose size={14} color="#8a8f98" />
+          <IconCompose size={14} color={PALETTE.icon} />
           {newest.length > 0 ? "Write project update" : "Write first project update"}
         </button>
       )}
 
       <section className="project-section">
         <h3>
-          Description <IconChevronDown size={12} color="#8a8f98" />
+          Description <IconChevronDown size={12} color={PALETTE.icon} />
         </h3>
         {editing ? (
           <textarea
@@ -946,7 +947,7 @@ function Activity({
       ))}
       {entries.length === 0 ? <p className="created-line">No activity yet</p> : null}
       <p className="created-line">
-        <IconCube size={13} color="#8a8f98" />
+        <IconCube size={13} color={PALETTE.icon} />
         <b>{store.me}</b> created the project
       </p>
     </div>
@@ -958,7 +959,7 @@ function IconPaperclip() {
     <svg width="15" height="15" viewBox="0 0 16 16" fill="none" aria-hidden="true">
       <path
         d="M13 7.5l-5.3 5.3a3.2 3.2 0 0 1-4.5-4.5l5.6-5.6a2.2 2.2 0 0 1 3.1 3.1L7.4 8.3a1.1 1.1 0 0 1-1.6-1.6l4.5-4.5"
-        stroke="#8a8f98"
+        stroke={PALETTE.icon}
         strokeWidth="1.4"
         strokeLinecap="round"
         strokeLinejoin="round"
@@ -997,15 +998,15 @@ export function ProjectTabs({
           </button>
         ))}
         <button className="viewtab-gear" title="View settings">
-          <IconSliders size={16} color="#8a8f98" />
+          <IconSliders size={16} color={PALETTE.icon} />
         </button>
       </div>
       <div className="viewtabs-right">
         <button className="round-btn" title="Filter">
-          <IconFilter size={15} color="#8a8f98" />
+          <IconFilter size={15} color={PALETTE.icon} />
         </button>
         <button className="round-btn" title="Group">
-          <IconSliders size={15} color="#8a8f98" />
+          <IconSliders size={15} color={PALETTE.icon} />
         </button>
         <button
           className={`round-btn${displayOpen ? " on" : ""}`}
@@ -1013,7 +1014,7 @@ export function ProjectTabs({
           data-dop-trigger
           onClick={onDisplay}
         >
-          <IconDisplay size={15} color="#c9c9c9" />
+          <IconDisplay size={15} color={PALETTE.body} />
         </button>
       </div>
     </div>
@@ -1095,12 +1096,12 @@ export function ProjectHeader({ project }: { project: Project }) {
           className="header-team-glyph"
           style={team ? { background: `rgb(${team.rgb.join(",")})` } : undefined}
         >
-          <IconPerson size={11} color="#fff" />
+          <IconPerson size={11} color={PALETTE.white} />
         </span>
         <span className="header-sep">
-          <IconArrowRight size={13} color="#6b6b6b" />
+          <IconArrowRight size={13} color={PALETTE.dim} />
         </span>
-        <IconCube size={15} color="#8a8f98" />
+        <IconCube size={15} color={PALETTE.icon} />
         <span className="header-title">{project.name}</span>
         <button
           className="header-icon"
@@ -1113,18 +1114,18 @@ export function ProjectHeader({ project }: { project: Project }) {
             })
           }
         >
-          {favourite ? <IconStarFilled size={15} /> : <IconStar size={15} color="#8a8f98" />}
+          {favourite ? <IconStarFilled size={15} /> : <IconStar size={15} color={PALETTE.icon} />}
         </button>
         <button className="header-icon">
-          <IconMore size={15} color="#8a8f98" />
+          <IconMore size={15} color={PALETTE.icon} />
         </button>
       </div>
       <div className="header-right">
         <span className="round-btn">
-          <IconArrowRight size={15} color="#8a8f98" />
+          <IconArrowRight size={15} color={PALETTE.icon} />
         </span>
         <span className="round-btn">
-          <IconCube size={15} color="#8a8f98" />
+          <IconCube size={15} color={PALETTE.icon} />
         </span>
       </div>
     </header>

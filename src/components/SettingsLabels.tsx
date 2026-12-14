@@ -1,4 +1,5 @@
 import { useMemo, useState } from "react";
+import { PALETTE } from "../palette";
 import { useApp } from "../store";
 import { IconFilter, IconSliders } from "./Icons";
 
@@ -111,10 +112,10 @@ export function SettingsLabels() {
         />
         <span className="labels-tools-icons">
           <span className="round-btn small">
-            <IconFilter size={14} color="#8a8f98" />
+            <IconFilter size={14} color={PALETTE.icon} />
           </span>
           <span className="round-btn small">
-            <IconSliders size={14} color="#8a8f98" />
+            <IconSliders size={14} color={PALETTE.icon} />
           </span>
         </span>
       </div>

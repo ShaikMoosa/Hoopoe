@@ -1,4 +1,6 @@
 import { useEffect, useState } from "react";
+import { arrowMenuKeys } from "../menus";
+import { PALETTE } from "../palette";
 import { activeTab, useApp } from "../store";
 import { inTauri } from "../backend";
 import type { Snapshot, Tab } from "../backend/types";
@@ -216,7 +218,8 @@ function Sidebar() {
       if (target?.closest("[data-side-menu]")) return;
       setOpenMenu(null);
     };
-    const onKey = (e: KeyboardEvent) => {
+      const onKey = (e: KeyboardEvent) => {
+      if (arrowMenuKeys(e, document.querySelector(".side-menu"))) return;
       if (e.key !== "Escape") return;
       e.preventDefault();
       setOpenMenu(null);
@@ -295,11 +298,11 @@ function Sidebar() {
         >
           {me ? <Avatar initials={me.initials} rgb={me.rgb} size={20} /> : null}
           <span className="switcher-name">{me?.handle ?? ""}</span>
-          <IconChevronDown size={13} color="#8a8f98" />
+          <IconChevronDown size={13} color={PALETTE.icon} />
           <span className="switcher-actions">
-            <IconSearch size={15} color="#8a8f98" />
+            <IconSearch size={15} color={PALETTE.icon} />
             <span className="compose">
-              <IconCompose size={15} color="#c9c9c9" />
+              <IconCompose size={15} color={PALETTE.body} />
             </span>
           </span>
         </button>
@@ -351,7 +354,7 @@ function Sidebar() {
                   go(item.id as Tab["kind"], item.id === "issues" ? "assigned" : "all", item.label, null)
                 }
               >
-                <Icon size={16} color={on ? "#ededed" : "#8a8f98"} />
+                <Icon size={16} color={on ? PALETTE.heading : PALETTE.icon} />
                 <span>{item.label}</span>
                 {count > 0 ? <span className="rail-count">{count}</span> : null}
               </button>
@@ -364,7 +367,7 @@ function Sidebar() {
         <>
           <div className="rail-section">
             <span>Workspace</span>
-            <IconChevronDown size={12} color="#6b6b6b" />
+            <IconChevronDown size={12} color={PALETTE.dim} />
           </div>
           <nav className="rail">
             {WORKSPACE.map((item) => {
@@ -379,7 +382,7 @@ function Sidebar() {
                       className={`rail-item${openMenu === "more" ? " on" : ""}`}
                       onClick={() => setOpenMenu((v) => (v === "more" ? null : "more"))}
                     >
-                      <Icon size={16} color={openMenu === "more" ? "#ededed" : "#8a8f98"} />
+                      <Icon size={16} color={openMenu === "more" ? PALETTE.heading : PALETTE.icon} />
                       <span>{item.label}</span>
                     </button>
                     {openMenu === "more" ? (
@@ -413,7 +416,7 @@ function Sidebar() {
                     go(item.id as Tab["kind"], null, item.label, null)
                   }
                 >
-                  <Icon size={16} color={on ? "#ededed" : "#8a8f98"} />
+                  <Icon size={16} color={on ? PALETTE.heading : PALETTE.icon} />
                   <span>{item.label}</span>
                 </button>
               );
@@ -426,7 +429,7 @@ function Sidebar() {
         <>
           <div className="rail-section">
             <span>Your teams</span>
-            <IconChevronDown size={12} color="#6b6b6b" />
+            <IconChevronDown size={12} color={PALETTE.dim} />
             <button
               className="section-plus"
               title="Add a team"
@@ -434,7 +437,7 @@ function Sidebar() {
                 setTeamForm(teamForm ? null : { name: "", key: "", keyTouched: false })
               }
             >
-              <IconPlus size={13} color="#8a8f98" />
+              <IconPlus size={13} color={PALETTE.icon} />
             </button>
           </div>
           {teamForm ? (() => {
@@ -495,10 +498,10 @@ function Sidebar() {
             <div key={team.name}>
               <div className={`team-head${tab?.team === team.name ? " on" : ""}`}>
                 <span className="team-glyph" style={{ background: `rgb(${team.rgb.join(",")})` }}>
-                  <IconIssues size={11} color="#fff" />
+                  <IconIssues size={11} color={PALETTE.white} />
                 </span>
                 <span className="team-name">{team.name}</span>
-                <IconChevronDown size={12} color="#6b6b6b" />
+                <IconChevronDown size={12} color={PALETTE.dim} />
               </div>
               <nav className="rail team-rail">
                 {TEAM.map((item) => {
@@ -510,7 +513,7 @@ function Sidebar() {
                       className={`rail-item${on ? " on" : ""}`}
                       onClick={() => go(item.id as Tab["kind"], item.view, item.label, team.name)}
                     >
-                      <Icon size={16} color={on ? "#ededed" : "#8a8f98"} />
+                      <Icon size={16} color={on ? PALETTE.heading : PALETTE.icon} />
                       <span>{item.label}</span>
                     </button>
                   );
@@ -572,27 +575,27 @@ export function Header({
           className="header-team-glyph"
           style={team ? { background: `rgb(${team.rgb.join(",")})` } : undefined}
         >
-          <IconIssues size={11} color="#fff" />
+          <IconIssues size={11} color={PALETTE.white} />
         </span>
         {context ? (
           <>
             <span className="header-context">{context}</span>
             <span className="header-sep">
-              <IconArrowRight size={13} color="#6b6b6b" />
+              <IconArrowRight size={13} color={PALETTE.dim} />
             </span>
           </>
         ) : null}
         <span className="header-title">{title}</span>
         <button className="header-icon">
-          <IconStar size={15} color="#8a8f98" />
+          <IconStar size={15} color={PALETTE.icon} />
         </button>
       </div>
       <div className="header-right">
         <button className="header-icon">
-          <IconBell size={15} color="#8a8f98" />
+          <IconBell size={15} color={PALETTE.icon} />
         </button>
         <button className="new-issue" onClick={onNewIssue}>
-          <IconPlus size={13} color="#8a8f98" />
+          <IconPlus size={13} color={PALETTE.icon} />
           <span>New issue</span>
         </button>
       </div>
@@ -629,10 +632,10 @@ export function ShellFrame({
         </div>
       </div>
       <div className="status-corner">
-        <IconAgent size={13} color="#8a8f98" />
+        <IconAgent size={13} color={PALETTE.icon} />
         <span>Agent</span>
         <button className="status-help" title="Keyboard shortcuts" onClick={onHelp}>
-          <IconHelp size={14} color="#8a8f98" />
+          <IconHelp size={14} color={PALETTE.icon} />
         </button>
       </div>
     </div>

@@ -188,6 +188,16 @@ workspace on disk (`persist.rs` — save, reopen, an old file, a damaged file, a
 picture run that never writes) and every command the window sends
 (`commands.rs`, one check per command through the same JSON the window uses).
 
+### Screenshot parity
+
+`npm run parity` renders the app at 1920×1032, screenshots nine screens into
+`parity/shots/`, and compares each with its capture in `../reference` using
+`reference/compare.py`. The run uses the browser build, whose workspace lives in
+memory, so it never touches your store, and Chromium runs headless, so it never
+takes focus. Scores are kept in `parity/baseline.json`; a screen that drops more
+than a point is named and the command exits non-zero. Chromium comes from
+`npx playwright install chromium` once.
+
 ### Project layout
 
 ```

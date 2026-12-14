@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { PALETTE } from "../palette";
 import type { JSX, ReactNode } from "react";
 import { useApp } from "../store";
 import { issueKey, visibleIssues } from "../selectors";
@@ -93,7 +94,7 @@ function Picker({
         onMouseDown={(e) => e.stopPropagation()}
       >
         <div className="cm-search">
-          <IconSearch size={16} color="#8a8f98" />
+          <IconSearch size={16} color={PALETTE.icon} />
           <input
             ref={inputRef}
             className="cm-input"
@@ -224,7 +225,7 @@ export function ViewPicker({
     key: v.name,
     label: v.name,
     suffix: "View",
-    icon: <IconViews size={16} color="#8a8f98" />,
+    icon: <IconViews size={16} color={PALETTE.icon} />,
   }));
   return (
     <Picker
@@ -278,14 +279,14 @@ export function FavouritePicker({
       label: project.name,
       suffix: "Project",
       search: `${project.name} project`,
-      icon: <IconCube size={16} color="#8a8f98" />,
+      icon: <IconCube size={16} color={PALETTE.icon} />,
     })),
     ...views.map<PickerItem>((view) => ({
       key: `view:${view.name}`,
       label: view.name,
       suffix: "View",
       search: `${view.name} view`,
-      icon: <IconViews size={16} color="#8a8f98" />,
+      icon: <IconViews size={16} color={PALETTE.icon} />,
     })),
   ];
   return (

@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { PALETTE } from "../palette";
 import { useApp } from "../store";
 import { IconPlus, IconTarget } from "./Icons";
 import type { Cycle } from "../backend/types";
@@ -68,7 +69,7 @@ export function CyclesScreen({ onOpenCycle }: { onOpenCycle: (name: string) => v
       <div className="cycles-bar">
         <span className="cycles-title">Cycles</span>
         <button className="btn-primary" onClick={openCreate}>
-          <IconPlus size={13} color="#fff" />
+          <IconPlus size={13} color={PALETTE.white} />
           New cycle
         </button>
       </div>
@@ -121,7 +122,7 @@ export function CyclesScreen({ onOpenCycle }: { onOpenCycle: (name: string) => v
           {creating ? null : (
             <div className="empty-actions">
               <button className="btn-primary" onClick={openCreate}>
-                <IconPlus size={13} color="#fff" />
+                <IconPlus size={13} color={PALETTE.white} />
                 New cycle
               </button>
             </div>
@@ -139,7 +140,7 @@ export function CyclesScreen({ onOpenCycle }: { onOpenCycle: (name: string) => v
                 key={c.name}
               >
                 <button className="cycle-main" onClick={() => onOpenCycle(c.name)}>
-                  <IconTarget size={15} color={state === "Current" ? "#5e6ad2" : "#8a8f98"} />
+                  <IconTarget size={15} color={state === "Current" ? PALETTE.accent : PALETTE.icon} />
                   <span className="cycle-name">{c.name}</span>
                   <span className="cycle-range">
                     {formatDay(c.start)} – {formatDay(c.end)}

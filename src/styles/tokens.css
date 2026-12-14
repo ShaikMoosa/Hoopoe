@@ -1,30 +1,73 @@
 /* Measured from reference/*.png with reference/measure.py. */
 
 :root {
-  /* Surfaces */
+  /* Surfaces (reference/SCREENS.md § Measurements) */
   --bg-sidebar: #090909;
-  --bg-tabstrip: #090909;
+  --bg-tabstrip: #06090e;
   --bg-header: #111111;
   --bg-content: #121212;
-  --bg-strip: #191919;
+  --bg-strip: #1a1a1a;
   --bg-raised: #1a1a1a;
+  --bg-card: #1c1c1c;
   --bg-popover: #212121;
+  --bg-input: #131314;
   --bg-selected: #232323;
   --bg-hover: #1c1c1c;
+  --bg-sunken: #161616;
+  --bg-menu-hover: #262628;
+  --bg-chip: #2a2a2c;
+  --bg-chip-on: #3c3d41;
+  --bg-track-off: #727375;
+  --bg-scrollbar: #5a5a5c;
+  --bg-cursor: #1d1d1d;
+  --bg-track: #3a3b3f;
+  --line-tree: #282828;
 
-  /* Lines */
-  --line: #1c1c1c;
+  /* Lines: hairlines about #1B1B1B, popovers a little brighter */
+  --line: #1b1b1b;
   --line-soft: #1b1b1b;
+  --line-strong: #2a2a2c;
+  --line-control: #4a4a4c;
+  --line-today: #3a3a3c;
+  --line-popover: #333333;
 
-  /* Text */
+  /* Text (reference/SCREENS.md § Measurements) */
   --text-primary: #ffffff;
   --text-heading: #ededed;
+  --text-default: #e6e6e6;
+  --text-body: #c9c9c9;
+  --text-label: #9e9e9e;
   --text-secondary: #9a9a9a;
   --text-muted: #8e8d95;
+  --text-count: #9d989e;
   --text-dim: #6b6b6b;
+  --text-disabled: #5f5f5f;
+  --text-icon: #8a8f98;
+  --text-id: #e9e9eb;
+  --text-side: #989898;
   --text-ancestor: #adadad;
 
-  /* Metrics */
+  /* Accents */
+  --accent: #5e6ad2;
+  --danger: #e5484d;
+  --warn: #f2c94c;
+  --success: #4cb782;
+  --purple: #a371f7;
+
+  --bg-titlebar: #1c202c;
+  --bg-panel: #1f1f1f;
+  --bg-fullscreen: #0d0d0e;
+  --bg-accent-dark: #171640;
+  --line-faint: #1f1f1f;
+  --line-danger: #3a2628;
+  --line-accent: #6d6f96;
+  --danger-soft: #eb5757;
+  --brand-pink: #e23d82;
+  --brand-violet: #7c6cff;
+  --text-accent-soft: #9aa0ea;
+  --text-accent-muted: #73729a;
+
+  /* Metrics (reference/SCREENS.md § Global shell) */
   --titlebar-h: 23px;
   --tabstrip-h: 42px;
   --header-h: 43px;

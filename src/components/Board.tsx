@@ -1,4 +1,5 @@
 import { useMemo, useRef, useState } from "react";
+import { PALETTE } from "../palette";
 import { useApp } from "../store";
 import {
   BOARD_STATUS_ORDER,
@@ -92,7 +93,7 @@ function BoardCard({
           assignee ? (
             <Avatar initials={assignee.initials} rgb={assignee.rgb} size={16} />
           ) : (
-            <IconPerson size={16} color="#6b6b6b" />
+            <IconPerson size={16} color={PALETTE.dim} />
           )
         ) : null}
       </div>
@@ -104,7 +105,7 @@ function BoardCard({
         {show("Priority") ? <PriorityIcon priority={issue.priority} size={14} /> : null}
         {show("Project") ? (
           <span className="chip project">
-            <IconCube size={13} color="#8a8f98" />
+            <IconCube size={13} color={PALETTE.icon} />
             {issue.project}
           </span>
         ) : null}
@@ -316,7 +317,7 @@ export function Board({
           title={`${group.label} actions`}
           onClick={() => setMenuFor(menuFor === group.key ? null : group.key)}
         >
-          <IconMore size={14} color="#8a8f98" />
+          <IconMore size={14} color={PALETTE.icon} />
         </button>
         {menuFor === group.key ? (
           <div className="column-menu">
@@ -337,7 +338,7 @@ export function Board({
         title={`New issue in ${group.label}`}
         onClick={() => onNewInColumn?.(options.group, group.key)}
       >
-        <IconPlus size={14} color="#8a8f98" />
+        <IconPlus size={14} color={PALETTE.icon} />
       </button>
     </header>
   );
@@ -444,7 +445,7 @@ export function Board({
             title={`New issue in ${group.label}`}
             onClick={() => onNewInColumn?.(options.group, group.key)}
           >
-            <IconPlus size={14} color="#8a8f98" />
+            <IconPlus size={14} color={PALETTE.icon} />
           </button>
         </section>
       ))}

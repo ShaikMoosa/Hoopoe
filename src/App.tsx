@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { PALETTE } from "./palette";
 import { activeTab, useApp } from "./store";
 import { Header, Shell } from "./components/Shell";
 import { IssueList } from "./components/IssueList";
@@ -561,7 +562,7 @@ export function App() {
   if (error && !snap) {
     return (
       <div className="app">
-        <p style={{ padding: 24, color: "#9a9a9a" }}>{error}</p>
+        <p style={{ padding: 24, color: PALETTE.secondary }}>{error}</p>
       </div>
     );
   }
@@ -665,7 +666,7 @@ export function App() {
               title="Close full screen"
               onClick={() => setFullscreenIssue(null)}
             >
-              <IconClose size={16} color="#8a8f98" />
+              <IconClose size={16} color={PALETTE.icon} />
             </button>
             <IssueHeader
               issue={fs}

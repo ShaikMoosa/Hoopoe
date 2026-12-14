@@ -1,4 +1,5 @@
 import type { Priority, Status } from "../backend/types";
+import { PALETTE } from "../palette";
 
 interface IconProps {
   size?: number;
@@ -38,7 +39,7 @@ export const StatusIcon = ({ status, size = 16 }: { status: Status; size?: numbe
             cx="8"
             cy="8"
             r="6"
-            stroke="#8A8F98"
+            stroke={PALETTE.icon}
             strokeWidth={stroke}
             strokeDasharray="2.2 2.2"
           />
@@ -47,31 +48,31 @@ export const StatusIcon = ({ status, size = 16 }: { status: Status; size?: numbe
     case "Todo":
       return (
         <svg width={size} height={size} viewBox="0 0 16 16" fill="none" aria-hidden="true">
-          <circle cx="8" cy="8" r="6" stroke="#8A8F98" strokeWidth={stroke} />
+          <circle cx="8" cy="8" r="6" stroke={PALETTE.icon} strokeWidth={stroke} />
         </svg>
       );
     case "InProgress":
       return (
         <svg width={size} height={size} viewBox="0 0 16 16" fill="none" aria-hidden="true">
-          <circle cx="8" cy="8" r="6" stroke="#F2C94C" strokeWidth={stroke} />
-          <path d="M8 2a6 6 0 0 1 0 12Z" fill="#F2C94C" />
+          <circle cx="8" cy="8" r="6" stroke={PALETTE.warn} strokeWidth={stroke} />
+          <path d="M8 2a6 6 0 0 1 0 12Z" fill={PALETTE.warn} />
         </svg>
       );
     case "InReview":
       return (
         <svg width={size} height={size} viewBox="0 0 16 16" fill="none" aria-hidden="true">
-          <circle cx="8" cy="8" r="6" stroke="#5AA8E6" strokeWidth={stroke} />
-          <path d="M8 2a6 6 0 0 1 0 12Z" fill="#5AA8E6" />
-          <circle cx="8" cy="8" r="1.6" fill="#121212" />
+          <circle cx="8" cy="8" r="6" stroke={PALETTE.info} strokeWidth={stroke} />
+          <path d="M8 2a6 6 0 0 1 0 12Z" fill={PALETTE.info} />
+          <circle cx="8" cy="8" r="1.6" fill={PALETTE.ink} />
         </svg>
       );
     case "Done":
       return (
         <svg width={size} height={size} viewBox="0 0 16 16" fill="none" aria-hidden="true">
-          <circle cx="8" cy="8" r="7" fill="#5E6AD2" />
+          <circle cx="8" cy="8" r="7" fill={PALETTE.accent} />
           <path
             d="M5 8.3l2.1 2.1L11 6.4"
-            stroke="#ffffff"
+            stroke={PALETTE.white}
             strokeWidth={1.6}
             strokeLinecap="round"
             strokeLinejoin="round"
@@ -81,15 +82,15 @@ export const StatusIcon = ({ status, size = 16 }: { status: Status; size?: numbe
     case "Canceled":
       return (
         <svg width={size} height={size} viewBox="0 0 16 16" fill="none" aria-hidden="true">
-          <circle cx="8" cy="8" r="6" stroke="#6E7076" strokeWidth={stroke} />
-          <path d="M5.8 5.8l4.4 4.4M10.2 5.8l-4.4 4.4" stroke="#6E7076" strokeWidth={stroke} strokeLinecap="round" />
+          <circle cx="8" cy="8" r="6" stroke={PALETTE.faint} strokeWidth={stroke} />
+          <path d="M5.8 5.8l4.4 4.4M10.2 5.8l-4.4 4.4" stroke={PALETTE.faint} strokeWidth={stroke} strokeLinecap="round" />
         </svg>
       );
     case "Duplicate":
       return (
         <svg width={size} height={size} viewBox="0 0 16 16" fill="none" aria-hidden="true">
-          <circle cx="8" cy="8" r="6" stroke="#6E7076" strokeWidth={stroke} />
-          <path d="M5.8 5.8l4.4 4.4M10.2 5.8l-4.4 4.4" stroke="#6E7076" strokeWidth={stroke} strokeLinecap="round" />
+          <circle cx="8" cy="8" r="6" stroke={PALETTE.faint} strokeWidth={stroke} />
+          <path d="M5.8 5.8l4.4 4.4M10.2 5.8l-4.4 4.4" stroke={PALETTE.faint} strokeWidth={stroke} strokeLinecap="round" />
         </svg>
       );
   }
@@ -101,9 +102,9 @@ export const PriorityIcon = ({ priority, size = 16 }: { priority: Priority; size
   if (priority === "Urgent") {
     return (
       <svg width={size} height={size} viewBox="0 0 16 16" fill="none" aria-hidden="true">
-        <rect x="1.5" y="1.5" width="13" height="13" rx="3" fill="#F0883E" />
-        <path d="M8 4.4v4.2" stroke="#121212" strokeWidth={1.8} strokeLinecap="round" />
-        <circle cx="8" cy="11.2" r="1" fill="#121212" />
+        <rect x="1.5" y="1.5" width="13" height="13" rx="3" fill={PALETTE.urgent} />
+        <path d="M8 4.4v4.2" stroke={PALETTE.ink} strokeWidth={1.8} strokeLinecap="round" />
+        <circle cx="8" cy="11.2" r="1" fill={PALETTE.ink} />
       </svg>
     );
   }
@@ -122,7 +123,7 @@ export const PriorityIcon = ({ priority, size = 16 }: { priority: Priority; size
             width="2.4"
             height={h}
             rx="0.8"
-            fill={on ? "#8A8F98" : "#3A3B3F"}
+            fill={on ? PALETTE.icon : PALETTE.track}
           />
         );
       })}
@@ -239,7 +240,7 @@ export const IconStar = (p: IconProps) => (
   </Svg>
 );
 
-export const IconStarFilled = ({ size = 16, color = "#F2C94C" }: IconProps) => (
+export const IconStarFilled = ({ size = 16, color = PALETTE.warn }: IconProps) => (
   <svg width={size} height={size} viewBox="0 0 16 16" fill="none" aria-hidden="true">
     <path
       d="M8 2.2l1.8 3.7 4 .6-2.9 2.8.7 4L8 11.4 4.4 13.3l.7-4-2.9-2.8 4-.6z"
@@ -482,13 +483,13 @@ export const ProgressRing = ({
   const ratio = total === 0 ? 0 : done / total;
   return (
     <svg width={size} height={size} viewBox="0 0 14 14" aria-hidden="true">
-      <circle cx="7" cy="7" r={r} fill="none" stroke="#3A3B3F" strokeWidth="1.6" />
+      <circle cx="7" cy="7" r={r} fill="none" stroke={PALETTE.track} strokeWidth="1.6" />
       <circle
         cx="7"
         cy="7"
         r={r}
         fill="none"
-        stroke={ratio >= 1 ? "#5E6AD2" : "#8A8F98"}
+        stroke={ratio >= 1 ? PALETTE.accent : PALETTE.icon}
         strokeWidth="1.6"
         strokeDasharray={`${c * ratio} ${c}`}
         transform="rotate(-90 7 7)"
