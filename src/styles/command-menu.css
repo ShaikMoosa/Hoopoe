@@ -24,7 +24,7 @@
 .cm-backdrop {
   position: fixed;
   inset: 0;
-  z-index: 100;
+  z-index: var(--z-palette);
   /* The captures show no dimming at all: outside the panel, 04 vs 01 differs by
      0.00 % of pixels and the mean colours are identical. The backdrop only
      catches clicks. */
@@ -66,7 +66,7 @@
   background: var(--bg-chip);
   color: var(--text-heading);
   font-size: 12px;
-  font-weight: 500;
+  font-weight: var(--fw-medium);
   line-height: 1;
   white-space: nowrap;
 }
@@ -122,9 +122,8 @@
   border: 1px solid var(--line-strong);
   border-radius: 4px;
   color: var(--text-count);
-  font-family: inherit;
   font-size: 11px;
-  font-weight: 500;
+  font-weight: var(--fw-medium);
   line-height: 1;
 }
 
@@ -171,7 +170,7 @@
   padding: 0 11px;
   color: var(--text-label);
   font-size: 12px;
-  font-weight: 500;
+  font-weight: var(--fw-medium);
 }
 
 .cm-row {
@@ -219,7 +218,7 @@
   min-width: 0;
   color: var(--text-heading);
   font-size: 13px;
-  font-weight: 500;
+  font-weight: var(--fw-medium);
 }
 
 .cm-row-id {
@@ -234,7 +233,7 @@
   min-width: 0;
   color: var(--text-heading);
   font-size: 13px;
-  font-weight: 500;
+  font-weight: var(--fw-medium);
 }
 
 .cm-mark {
@@ -242,7 +241,7 @@
   border-radius: 2px;
   background: transparent;
   color: var(--text-heading);
-  font-weight: 600;
+  font-weight: var(--fw-semibold);
   text-decoration: underline;
   text-decoration-color: var(--accent);
   text-underline-offset: 3px;
@@ -301,7 +300,7 @@
   flex: none;
   color: var(--text-heading);
   font-size: 12px;
-  font-weight: 500;
+  font-weight: var(--fw-medium);
   line-height: 1;
   white-space: nowrap;
 }
@@ -356,7 +355,7 @@
 .cm-preview-title {
   color: var(--text-heading);
   font-size: 13px;
-  font-weight: 600;
+  font-weight: var(--fw-semibold);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;

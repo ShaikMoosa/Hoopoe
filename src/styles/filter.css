@@ -4,7 +4,7 @@
   position: absolute;
   top: 44px;
   right: 88px;
-  z-index: 30;
+  z-index: var(--z-menu);
   width: 300px;
   max-height: min(520px, calc(100vh - 130px));
   overflow-y: auto;

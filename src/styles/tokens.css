@@ -79,19 +79,26 @@
   --side-item-pitch: 29px;
 
   /* Type */
-  --font: "Inter", "Segoe UI", system-ui, sans-serif;
+  --font: "Inter Variable", "Inter", "Segoe UI", system-ui, sans-serif;
   --fs-row: 13px;
   --fs-id: 13px;
   --fs-side: 13px;
   --fs-switcher: 14px;
   --fs-group: 13px;
   --fs-meta: 12px;
+  --fw-medium: 510;
+  --fw-semibold: 590;
+
+  /* Layers */
+  --z-raised: 20;
+  --z-menu: 30;
+  --z-overlay: 40;
+  --z-fullscreen: 60;
+  --z-palette: 100;
+  --z-top: 101;
 
   /* Shape */
   --radius-strip: 6px;
-  --radius-pill: 6px;
-  --radius-popover: 10px;
-  --radius-card: 8px;
 }
 
 * {
@@ -110,7 +117,7 @@ body {
   color: var(--text-primary);
   font-family: var(--font);
   font-size: var(--fs-row);
-  font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+  letter-spacing: -0.01em;
   -webkit-font-smoothing: antialiased;
   overflow: hidden;
   user-select: none;

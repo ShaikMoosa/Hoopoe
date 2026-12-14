@@ -53,7 +53,7 @@
   display: flex;
   align-items: center;
   gap: 9px;
-  font-weight: 500;
+  font-weight: var(--fw-medium);
   color: var(--text-primary);
 }
 
@@ -121,7 +121,7 @@
 .empty-state h2 {
   margin: 0;
   font-size: 15px;
-  font-weight: 600;
+  font-weight: var(--fw-semibold);
   color: var(--text-primary);
 }
 
@@ -150,7 +150,7 @@
   background: var(--accent);
   color: var(--text-primary);
   font-size: 12px;
-  font-weight: 500;
+  font-weight: var(--fw-medium);
 }
 
 .btn-ghost {
@@ -160,7 +160,7 @@
   border: 1px solid var(--line-soft);
   color: var(--text-body);
   font-size: 12px;
-  font-weight: 500;
+  font-weight: var(--fw-medium);
 }
 
 .views-list {
@@ -188,7 +188,7 @@
 }
 
 .view-row-name {
-  font-weight: 500;
+  font-weight: var(--fw-medium);
   color: var(--text-primary);
 }
 
@@ -326,7 +326,7 @@
 
 .inbox-text b {
   color: var(--text-body);
-  font-weight: 500;
+  font-weight: var(--fw-medium);
 }
 
 .inbox-when {
@@ -456,7 +456,7 @@
 .inbox-card h3 {
   margin: 0 0 8px;
   font-size: 15px;
-  font-weight: 600;
+  font-weight: var(--fw-semibold);
 }
 
 .inbox-card p {
@@ -483,7 +483,7 @@
 
 .inbox-head-title {
   font-size: 12px;
-  font-weight: 600;
+  font-weight: var(--fw-semibold);
   letter-spacing: 0.02em;
   color: var(--text-secondary);
   text-transform: uppercase;
@@ -533,7 +533,7 @@
   background: rgba(94, 106, 210, 0.16);
   color: var(--text-accent-soft);
   font-size: 10.5px;
-  font-weight: 500;
+  font-weight: var(--fw-medium);
   text-transform: uppercase;
   letter-spacing: 0.03em;
 }
@@ -573,7 +573,7 @@
   position: absolute;
   top: 30px;
   right: 0;
-  z-index: 30;
+  z-index: var(--z-menu);
   min-width: 168px;
   max-height: min(360px, calc(100vh - 140px));
   overflow-y: auto;

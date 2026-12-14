@@ -39,7 +39,7 @@
 
 .rail-card-title {
   font-size: 13px;
-  font-weight: 500;
+  font-weight: var(--fw-medium);
   color: var(--text-body);
 }
 
@@ -110,7 +110,7 @@
 
 .stat-value {
   font-size: 20px;
-  font-weight: 600;
+  font-weight: var(--fw-semibold);
   color: var(--text-primary);
   font-variant-numeric: tabular-nums;
 }
@@ -171,7 +171,7 @@
 
 .rail-activity b {
   color: var(--text-body);
-  font-weight: 500;
+  font-weight: var(--fw-medium);
 }
 
 /* Overview tab */
@@ -195,7 +195,7 @@
 .project-overview h1 {
   margin: 0 0 10px;
   font-size: 24px;
-  font-weight: 600;
+  font-weight: var(--fw-semibold);
   color: var(--text-primary);
   letter-spacing: -0.01em;
 }
@@ -224,7 +224,7 @@
   gap: 6px;
   margin: 0 0 12px;
   font-size: 13px;
-  font-weight: 500;
+  font-weight: var(--fw-medium);
   color: var(--text-icon);
 }
 
@@ -447,7 +447,7 @@
 
 .composer-tabs span.on {
   color: var(--text-primary);
-  font-weight: 500;
+  font-weight: var(--fw-medium);
 }
 
 .composer textarea {
@@ -480,13 +480,13 @@
   background: var(--bg-selected);
   color: var(--text-default);
   font-size: 12px;
-  font-weight: 500;
+  font-weight: var(--fw-medium);
 }
 
 .month {
   margin: 0 0 14px;
   font-size: 15px;
-  font-weight: 600;
+  font-weight: var(--fw-semibold);
   color: var(--text-primary);
 }
 
@@ -508,7 +508,7 @@
 
 .timeline-card header b {
   color: var(--text-default);
-  font-weight: 500;
+  font-weight: var(--fw-medium);
   letter-spacing: 0.02em;
 }
 
@@ -529,7 +529,7 @@
 
 .created-line b {
   color: var(--text-body);
-  font-weight: 500;
+  font-weight: var(--fw-medium);
 }
 
 .activity-chip {
@@ -582,7 +582,7 @@
   position: absolute;
   top: 100%;
   left: 0;
-  z-index: 30;
+  z-index: var(--z-menu);
   min-width: 190px;
   padding: 4px;
   border-radius: 8px;

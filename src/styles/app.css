@@ -76,7 +76,7 @@
 .tab.on {
   background: var(--bg-hover);
   color: var(--text-primary);
-  font-weight: 600;
+  font-weight: var(--fw-semibold);
 }
 
 .tab-icon {
@@ -164,7 +164,7 @@
 
 .switcher-name {
   font-size: var(--fs-switcher);
-  font-weight: 600;
+  font-weight: var(--fw-semibold);
   color: var(--text-heading);
 }
 
@@ -227,7 +227,7 @@
   padding: 0 12px;
   color: var(--text-secondary);
   font-size: 12px;
-  font-weight: 500;
+  font-weight: var(--fw-medium);
 }
 
 .section-plus {
@@ -243,7 +243,7 @@
   gap: 8px;
   color: var(--text-heading);
   font-size: var(--fs-side);
-  font-weight: 500;
+  font-weight: var(--fw-medium);
 }
 
 .team-glyph,
@@ -283,7 +283,7 @@
 
 .whats-new-title {
   font-size: 12px;
-  font-weight: 600;
+  font-weight: var(--fw-semibold);
   color: var(--text-heading);
 }
 
@@ -325,7 +325,7 @@
 .header-context,
 .header-title {
   font-size: 13px;
-  font-weight: 600;
+  font-weight: var(--fw-semibold);
   color: var(--text-heading);
 }
 
@@ -351,7 +351,7 @@
   text-overflow: ellipsis;
   white-space: nowrap;
   font-size: 13px;
-  font-weight: 600;
+  font-weight: var(--fw-semibold);
   color: var(--text-heading);
 }
 
@@ -368,7 +368,7 @@
   position: absolute;
   top: calc(100% + 6px);
   right: 0;
-  z-index: 40;
+  z-index: var(--z-overlay);
   min-width: 232px;
   max-height: min(420px, calc(100vh - 140px));
   overflow-y: auto;
@@ -404,7 +404,6 @@
 }
 
 .issue-menu-item kbd {
-  font: inherit;
   font-size: 11px;
   color: var(--text-icon);
 }
@@ -432,7 +431,7 @@
   border-radius: 6px;
   color: var(--text-body);
   font-size: 12px;
-  font-weight: 500;
+  font-weight: var(--fw-medium);
 }
 
 /* View tabs */
@@ -472,7 +471,7 @@
   padding: 0 11px;
   border-radius: 14px;
   font-size: 12px;
-  font-weight: 500;
+  font-weight: var(--fw-medium);
   color: var(--text-secondary);
   background: var(--bg-hover);
 }
@@ -547,7 +546,7 @@
 
 .group-name {
   font-size: var(--fs-group);
-  font-weight: 600;
+  font-weight: var(--fw-semibold);
   color: var(--text-heading);
 }
 
@@ -602,7 +601,7 @@
   text-overflow: ellipsis;
   white-space: nowrap;
   font-size: var(--fs-row);
-  font-weight: 500;
+  font-weight: var(--fw-medium);
   color: var(--text-primary);
 }
 
@@ -697,7 +696,7 @@
   align-items: center;
   justify-content: center;
   color: var(--text-primary);
-  font-weight: 600;
+  font-weight: var(--fw-semibold);
   flex: none;
 }
 
@@ -761,7 +760,7 @@
   position: absolute;
   top: 44px;
   left: 180px;
-  z-index: 30;
+  z-index: var(--z-menu);
   width: 220px;
   padding: 6px;
   border-radius: 8px;
@@ -876,7 +875,7 @@
   position: absolute;
   top: 28px;
   left: 0;
-  z-index: 30;
+  z-index: var(--z-menu);
   min-width: 160px;
   max-height: min(360px, calc(100vh - 160px));
   overflow-y: auto;
@@ -941,7 +940,7 @@
   position: absolute;
   top: 46px;
   left: 12px;
-  z-index: 40;
+  z-index: var(--z-overlay);
   min-width: 210px;
   max-height: min(360px, calc(100vh - 120px));
   overflow-y: auto;
@@ -1070,7 +1069,7 @@
 .list-empty-title {
   margin: 0;
   font-size: 14px;
-  font-weight: 600;
+  font-weight: var(--fw-semibold);
   color: var(--text-heading);
 }
 
@@ -1122,7 +1121,7 @@
 .blank-title {
   margin: 0 0 6px;
   font-size: 14px;
-  font-weight: 600;
+  font-weight: var(--fw-semibold);
   color: var(--text-heading);
 }
 
@@ -1130,4 +1129,17 @@
   margin: 0;
   font-size: 13px;
   color: var(--text-dim);
+}
+
+/* Issue IDs and keycaps use the system mono as a stand-in for the app's
+ * Berkeley Mono, which is not redistributable. */
+.row-id,
+.card-id,
+.cm-row-id,
+.adv-id,
+.rel-key,
+.inbox-issue-key,
+.cp-parent-key {
+  font-family: ui-monospace, "Cascadia Mono", Consolas, monospace;
+  letter-spacing: 0;
 }
