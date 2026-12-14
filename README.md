@@ -1,124 +1,212 @@
-# Hoopoe
+<p align="center">
+  <img src="assets/logo.png" alt="Hoopoe: an orange hoopoe bird with a fanned crest" width="150">
+</p>
 
-A desktop issue tracker: projects, cycles, sub-issues, an issue list grouped by
-status, priority or project, saved views and labels, an editable issue panel with
-comments, an inbox of recent comments, and a quick-search palette. Everything is
-stored on this machine.
+<h1 align="center">Hoopoe</h1>
 
-## Run it
+<p align="center">
+  A local-first desktop issue tracker for Windows.<br>
+  Projects, cycles, sub-issues, boards and saved views — everything stays on your machine.
+</p>
+
+<p align="center">
+  <a href="https://github.com/ShaikMoosa/Hoopoe/actions/workflows/checks.yml"><img alt="Checks" src="https://github.com/ShaikMoosa/Hoopoe/actions/workflows/checks.yml/badge.svg"></a>
+  <img alt="Platform: Windows" src="https://img.shields.io/badge/platform-Windows-0078D4">
+  <img alt="Shell: Tauri 2" src="https://img.shields.io/badge/shell-Tauri%202-24C8DB">
+  <img alt="Front end: React 19 and TypeScript" src="https://img.shields.io/badge/front%20end-React%2019%20%2B%20TypeScript-61DAFB">
+  <img alt="Core: Rust" src="https://img.shields.io/badge/core-Rust-000000">
+</p>
+
+![The Hoopoe issue list grouped by status, with labels, projects and assignees](assets/app-list.png)
+
+## About
+
+Hoopoe is an issue tracker you run yourself. There is no account, no server and
+no sync: open the app and your issues are there, on the same machine, in a JSON
+file you own. It is built for solo work and small teams where a hosted tracker
+is more ceremony than help — plan a few projects, commit issues to cycles, break
+work into sub-issues and watch the list move.
+
+Everything you would expect from a tracker is here: a grouped issue list, a
+board, saved views, labels, due dates, estimates, milestones, comments and an
+inbox. It is keyboard-first, and the shortcuts it advertises are the ones it
+answers.
+
+## Features
+
+**Issues**
+- A list grouped by status, priority or project, with tabs for all issues,
+  active work and the backlog.
+- Click a row to open it: edit the title and description in place, and change
+  status, priority, assignee, labels, project, cycle, due date, estimate and
+  milestone from the properties rail.
+- Sub-issues with a progress count, filed by typing; relations (blocked,
+  blocking, related, duplicate) and links to URLs.
+- Comments with activity history, and an inbox of every comment in the
+  workspace, newest first.
+
+**Planning**
+- Projects with short keys that prefix issue numbers (`GLY-101`), target dates,
+  milestones and progress.
+- Cycles: two-week time boxes, each with its own count, that issues are
+  committed to.
+- Due dates with quick choices and a month calendar; estimates of 1, 2, 3, 5
+  or 8 points.
+
+**Views**
+- A board layout with one column per group; drag a card onto another column to
+  change the property the board is grouped by.
+- Filter by label, status and assignee; display options hide completed issues,
+  collapse groups and switch between list and board.
+- Saved views remember the filters in force when you saved them.
+- A command menu (`Ctrl K`) finds issues by number or title, and starts new
+  ones.
+
+**Working in bulk**
+- `Ctrl`-click and `Shift`-click to pick several issues, then set status,
+  priority, assignee or cycle for all of them at once.
+
+**Local and durable**
+- Every save lands in a temp file first and is moved into place, so a crash
+  mid-write cannot leave a file that will not open.
+- A store that no longer parses is kept beside the workspace as
+  `store.damaged.json` rather than overwritten.
+
+## Screenshots
+
+![The issue view: properties rail, sub-issues, relations, links and activity](assets/app-issue.png)
+
+## Tech stack
+
+| Layer | What it is |
+| --- | --- |
+| Shell | [Tauri 2](https://tauri.app) — a native window around the web UI |
+| Front end | React 19, TypeScript, Vite 8, Zustand |
+| Core | `hoopoe-core`, a Rust crate with the domain model, store and command layer |
+| Storage | JSON on disk under `%LOCALAPPDATA%` |
+
+## Architecture
+
+The window is a React app; the rules are Rust. Every change goes through one
+command layer in `hoopoe-core`, so the same validation and the same persistence
+apply whether the change comes from the bundled app or from the dev server.
 
 ```
-cargo run
+React UI (src/)  ──invoke──▶  Tauri shell (src-tauri/)  ──▶  hoopoe-core
+                                                              ├─ model   (statuses, issues, projects, cycles)
+                                                              ├─ store   (the workspace in memory)
+                                                              └─ persist (store.json, ui.json)
 ```
 
-Or build once and start the program directly:
+In a plain browser, with no Tauri shell around it, `src/backend/fixture.ts`
+answers the same commands in memory against the sample workspace in `seed/`.
+That is how a screen can be drawn and measured without building the app.
 
-```
-cargo build
-target\debug\hoopoe.exe
-```
+## Getting started
 
-## What it does
+You need:
 
-- **Issue list** grouped by status (or priority, or project), with the columns
-  Issue, Labels, Status, Due and Who. Tabs narrow the list to everything, active
-  work, or the backlog. Click a row to open it on the right.
-- **Board** — the same issues as columns of cards, one column per group, chosen
-  with the List / Board switch next to the tabs. Drag a card onto another column
-  to change it: status, priority or project, whichever the board is grouped by.
-  A card you only click opens its issue instead of moving it.
-- **Issue panel**: edit the title and description in place, and change status,
-  priority, assignee, labels, project, cycle, due date and estimate from the
-  menus on each row. The bin at the top right deletes the issue after asking
-  once — and takes its sub-issues with it.
-- **Sub-issues**: the panel lists what sits under an issue, with a `0 of 2`
-  progress count, and a field at the bottom files another one as you type.
-  Clicking one opens it; a small crumb at the top jumps back to the parent. In
-  the list, a sub-issue steps in under its parent and the parent's chevron folds
-  the whole run away.
-- **Cycles**: time boxes in the sidebar, each with its own count and a `+` to
-  start another (two weeks from today). Click one to see only what was committed
-  to it; the panel's Cycle row moves an issue between them. Right-click a cycle
-  to open or delete it.
-- **Picking several issues**: Ctrl-click adds a row to the set, Shift-click takes
-  a run from the last row you clicked. While more than one is picked the toolbar
-  becomes the set's toolbar: set status, priority, assignee or cycle for all of
-  them at once, or clear the set.
-- **Due dates**: the menu has quick choices (today, tomorrow, in three days, in
-  a week, in two weeks) and a month calendar for any other day.
-- **New issue** (`C`, or the purple button): title, description, project,
-  status, priority and labels. It lands in the project you are looking at.
-- **Projects, views and labels** each have a `+` beside their heading. A project
-  has a short key that prefixes its issue numbers (`GLY-101`). Right-click a
-  project, view or label to rename or delete it; deleting a project moves its
-  issues to another project rather than losing them.
-- **Views** remember the filters in force when you saved them: a project, a
-  label, a set of statuses, "assigned to me", and the text in the filter box.
-- **Filter** narrows by label, status and who; the chips under the tabs show
-  what is on and clear it with one click. **Display** hides completed issues,
-  collapses or expands every group, and saves the current list as a view.
-- **Inbox** lists every comment in the workspace, newest first, with a count of
-  what arrived since you last looked. Click a line to open its issue.
-- **Search** (`Ctrl+K`) finds an issue by number or words in its title, or starts
-  a new one.
-- **The workspace menu** (top left) jumps to all issues, your issues or the
-  inbox, and can start over from the sample workspace after asking first.
+- **Windows 10 or 11** with the WebView2 runtime (included with Windows 11).
+- **Node.js 24** — the version CI uses.
+- **Rust** with the MSVC toolchain, installed through [rustup](https://rustup.rs).
+  The exact compiler version is pinned in `rust-toolchain.toml`.
 
-## Take a picture of the window
+Clone, install and run:
 
-```
-target\debug\hoopoe.exe --screenshot
+```sh
+git clone https://github.com/ShaikMoosa/Hoopoe.git
+cd Hoopoe
+npm ci
+npm run tauri dev
 ```
 
-The window opens on the sample workspace and writes nothing, so a picture run
-cannot change your own issues. The picture itself is taken by the screenshot
-tool — Playwright against the browser build, or a window capture — because the
-Tauri shell has no capture command of its own. Started without the option the
-app opens your own workspace normally.
+The app opens on a sample workspace. Change anything you like — it is yours from
+that point on.
 
-`HOOPOE_SIZE=1920x1009` opens the window at a given size, so a picture can be
-compared with a capture taken at that size.
+To build an installer:
+
+```sh
+npm run tauri build
+```
+
+The NSIS setup and the executable land under `target/release/bundle/`.
 
 ## Where your issues are kept
 
 `%LOCALAPPDATA%\Hoopoe Workspace\store.json` holds your issues, and `ui.json`
 beside it holds the open tabs and the display options of each view.
 
-Delete the folder to go back to the starting sample workspace, or use the
-workspace menu. Picture runs read the sample workspace and never write, so
-taking a screenshot cannot change your own issues. Each save lands in a temp
-file first and is moved into place, so a crash mid-write cannot leave a file
-that will not open; a file that no longer parses is kept beside the workspace
-as `store.damaged.json` rather than overwritten.
+Delete the folder to go back to the starting sample workspace. A picture run
+(`hoopoe.exe --screenshot`) shows the sample workspace and writes nothing, so it
+cannot change your own issues.
 
 ## Keyboard
+
+Hoopoe is built to be driven from the keyboard. Press `Ctrl /` in the app for
+the full list.
 
 | Key | Action |
 | --- | --- |
 | `C` | New issue |
-| `Ctrl+K` | Search issues / commands |
-| `↑` `↓` or `J` `K` | Move through the list |
-| `/` | Jump to the text filter |
-| `Enter` | Send the comment, or file the sub-issue, you are typing |
-| `Esc` | Close the menu, dialog or issue panel |
-| `Ctrl+Enter` | Create the issue from the dialog |
+| `Ctrl K` | Command menu |
+| `/` | Search |
+| `?` | Help menu |
+| `Ctrl /` | Keyboard shortcuts |
+| `O` then `I` | Open an issue |
+| `G` then `I` | Go to the inbox |
+| `G` then `M` | Go to issues |
+| `G` then `A` / `G` then `B` | Go to active issues / backlog |
+| `G` then `P` | Go to projects |
+| `[` / `]` | Toggle the left / right sidebar |
+| `V` | Open the issue in a full-screen view |
+| `Shift V` | Display options |
+| `A` / `I` | Assign the issue / assign it to me |
+| `L` / `S` / `P` | Change labels / status / priority |
+| `Shift E` / `Shift D` | Change estimate / set due date |
+| `Shift C` / `Shift P` / `Shift M` | Add to a cycle / project / milestone |
+| `M` then `B` / `M` then `X` | Mark as blocked / blocking |
+| `Ctrl .` | Copy the issue ID |
+| `Ctrl Delete` | Delete the issue |
+| `Esc` | Back, or close the open panel |
 
-## Tests
+## Development
+
+CI runs six gates on every pull request and on `main`. Run the same ones before
+you open a PR:
+
+| Check | Command |
+| --- | --- |
+| Formatting | `cargo fmt --all --check` |
+| Lint the core | `cargo clippy -p hoopoe-core --all-targets -- -D warnings` |
+| Rust tests | `cargo test --locked -p hoopoe-core` |
+| Front-end types | `npx tsc --noEmit` |
+| Front-end tests | `node --test "tests/*.test.mjs"` |
+| Bundle the UI | `npm run build` |
+
+The Rust tests cover the domain rules (`crates/core/tests/store.rs`), the
+workspace on disk (`persist.rs` — save, reopen, an old file, a damaged file, a
+picture run that never writes) and every command the window sends
+(`commands.rs`, one check per command through the same JSON the window uses).
+
+### Project layout
 
 ```
-cargo test
-cargo fmt --all --check
-cargo clippy -p hoopoe-core --all-targets -- -D warnings
-npx tsc --noEmit
-node --test "tests/*.test.mjs"
-npm run build
+crates/core/    hoopoe-core — domain model, store, persistence, commands
+src/            React + TypeScript UI
+src/backend/    the Tauri bridge, and the browser fixture that stands in for it
+src-tauri/      the Tauri shell: window, commands, bundling
+seed/           the sample workspace the app starts on
+tests/          front-end unit tests
+assets/         logo and screenshots
 ```
 
-CI runs the same six gates on every pull request and on `main`, with the Rust
-version taken from `rust-toolchain.toml`. `cargo test` runs four groups: the
-domain rules (`tests/store.rs`), the workspace on disk
-(`tests/persist.rs` — save, reopen, an old file, a damaged file, a picture run
-that never writes), every command the window sends (`tests/commands.rs`, one
-check per command through the same JSON the window uses), and the PNG helper.
-A test that drives the real window end to end is still to come.
+## Contributing
 
+Issues and pull requests are welcome. Keep a change focused, add a test for the
+rule or the command you touched, and make the six checks above pass — CI runs
+exactly those.
+
+## License
+
+No license file is included yet, so the default copyright applies: all rights
+reserved.
