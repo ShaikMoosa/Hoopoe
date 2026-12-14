@@ -5,6 +5,17 @@
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
+/// An argument that was left out and one sent as `null` both deserialize to
+/// `None` by default; this tells them apart, so an explicit `null` can clear a
+/// field while an omitted one leaves it alone.
+fn some_or_null<'de, D, T>(d: D) -> Result<Option<Option<T>>, D::Error>
+where
+    D: serde::Deserializer<'de>,
+    T: Deserialize<'de>,
+{
+    Option::<T>::deserialize(d).map(Some)
+}
+
 // ---------- arguments ----------
 
 #[derive(Debug, Deserialize, JsonSchema)]
@@ -138,6 +149,9 @@ pub struct UpdateIssueArgs {
     /// Move the issue to this project (name or key).
     #[serde(default)]
     pub project: Option<String>,
+    /// Move the issue to this team (name or key).
+    #[serde(default)]
+    pub team: Option<String>,
     /// Due date as YYYY-MM-DD. Use clear to remove it.
     #[serde(default)]
     pub due: Option<String>,
@@ -203,21 +217,21 @@ pub struct UpdateProjectArgs {
     /// New description.
     #[serde(default)]
     pub description: Option<String>,
-    /// New lead. Use clear to remove one.
-    #[serde(default)]
-    pub lead: Option<String>,
-    /// Start date as YYYY-MM-DD. Use clear to remove it.
-    #[serde(default)]
-    pub start: Option<String>,
-    /// Target date as YYYY-MM-DD. Use clear to remove it.
-    #[serde(default)]
-    pub target: Option<String>,
+    /// New lead. Null or clear removes one.
+    #[serde(default, deserialize_with = "some_or_null")]
+    pub lead: Option<Option<String>>,
+    /// Start date as YYYY-MM-DD. Null or clear removes it.
+    #[serde(default, deserialize_with = "some_or_null")]
+    pub start: Option<Option<String>>,
+    /// Target date as YYYY-MM-DD. Null or clear removes it.
+    #[serde(default, deserialize_with = "some_or_null")]
+    pub target: Option<Option<String>>,
     /// Project status name from Settings, e.g. In Progress.
     #[serde(default)]
     pub status: Option<String>,
-    /// Health: On track, At risk or Off track. Use clear to remove it.
-    #[serde(default)]
-    pub health: Option<String>,
+    /// Health: On track, At risk or Off track. Null or clear removes it.
+    #[serde(default, deserialize_with = "some_or_null")]
+    pub health: Option<Option<String>>,
     /// Priority name.
     #[serde(default)]
     pub priority: Option<String>,
@@ -248,6 +262,180 @@ pub struct RestoreIssueArgs {
 pub struct DeleteProjectArgs {
     /// Project name or key.
     pub name: String,
+}
+
+#[derive(Debug, Deserialize, JsonSchema)]
+pub struct CreateCycleArgs {
+    /// Cycle name, e.g. Sprint 12.
+    pub name: String,
+    /// First day as YYYY-MM-DD.
+    pub start: String,
+    /// Last day as YYYY-MM-DD.
+    pub end: String,
+}
+
+#[derive(Debug, Deserialize, JsonSchema)]
+pub struct UpdateCycleArgs {
+    /// Current cycle name.
+    pub name: String,
+    /// New name. The issues in the cycle follow it.
+    #[serde(default)]
+    pub rename: Option<String>,
+    /// New first day as YYYY-MM-DD.
+    #[serde(default)]
+    pub start: Option<String>,
+    /// New last day as YYYY-MM-DD.
+    #[serde(default)]
+    pub end: Option<String>,
+    /// Whether the cycle is closed.
+    #[serde(default)]
+    pub closed: Option<bool>,
+}
+
+#[derive(Debug, Deserialize, JsonSchema)]
+pub struct DeleteCycleArgs {
+    /// Cycle name.
+    pub name: String,
+}
+
+#[derive(Debug, Deserialize, JsonSchema)]
+pub struct CreateDocumentArgs {
+    /// Document title.
+    pub title: String,
+    /// Document body, as Markdown.
+    #[serde(default)]
+    pub body: Option<String>,
+    /// Team name or key the document belongs to. Omit for none.
+    #[serde(default)]
+    pub team: Option<String>,
+}
+
+#[derive(Debug, Deserialize, JsonSchema)]
+pub struct UpdateDocumentArgs {
+    /// Document id.
+    pub id: u32,
+    /// New title.
+    #[serde(default)]
+    pub title: Option<String>,
+    /// New body, as Markdown.
+    #[serde(default)]
+    pub body: Option<String>,
+    /// Whether the document is pinned.
+    #[serde(default)]
+    pub pinned: Option<bool>,
+    /// Team name or key. Null or clear removes it.
+    #[serde(default, deserialize_with = "some_or_null")]
+    pub team: Option<Option<String>>,
+}
+
+#[derive(Debug, Deserialize, JsonSchema)]
+pub struct DeleteDocumentArgs {
+    /// Document id.
+    pub id: u32,
+}
+
+#[derive(Debug, Deserialize, JsonSchema)]
+pub struct LinkDocumentArgs {
+    /// Document id.
+    pub document: u32,
+    /// Issue key such as DSN-2.
+    pub key: String,
+}
+
+#[derive(Debug, Deserialize, JsonSchema)]
+pub struct CreateMilestoneArgs {
+    /// Project name or key.
+    pub project: String,
+    /// Milestone name.
+    pub name: String,
+    /// Target date as YYYY-MM-DD. Omit for none.
+    #[serde(default)]
+    pub target: Option<String>,
+}
+
+#[derive(Debug, Deserialize, JsonSchema)]
+pub struct UpdateMilestoneArgs {
+    /// Project name or key.
+    pub project: String,
+    /// Current milestone name.
+    pub name: String,
+    /// New target date as YYYY-MM-DD. Null clears it.
+    #[serde(default, deserialize_with = "some_or_null")]
+    pub target: Option<Option<String>>,
+}
+
+#[derive(Debug, Deserialize, JsonSchema)]
+pub struct DeleteMilestoneArgs {
+    /// Project name or key.
+    pub project: String,
+    /// Milestone name.
+    pub name: String,
+}
+
+#[derive(Debug, Deserialize, JsonSchema)]
+pub struct AddProjectUpdateArgs {
+    /// Project name or key.
+    pub project: String,
+    /// The update body, as Markdown.
+    pub body: String,
+    /// What the update was made through, when not this app.
+    #[serde(default)]
+    pub via: Option<String>,
+}
+
+#[derive(Debug, Deserialize, JsonSchema)]
+pub struct AddProjectResourceArgs {
+    /// Project name or key.
+    pub project: String,
+    /// What the resource is called.
+    pub label: String,
+    /// Where it points.
+    #[serde(default)]
+    pub url: Option<String>,
+}
+
+#[derive(Debug, Deserialize, JsonSchema)]
+pub struct RemoveProjectResourceArgs {
+    /// Project name or key.
+    pub project: String,
+    /// The resource's label.
+    pub label: String,
+}
+
+#[derive(Debug, Deserialize, JsonSchema)]
+pub struct IssueRelationArgs {
+    /// Issue key such as DSN-2.
+    pub key: String,
+    /// Relation kind: blocks, blocked_by, related or duplicate_of. A duplicate
+    /// is also moved to the Duplicate status.
+    pub kind: String,
+    /// The other issue's key.
+    pub other: String,
+}
+
+#[derive(Debug, Deserialize, JsonSchema)]
+pub struct AddIssueLinkArgs {
+    /// Issue key such as DSN-2.
+    pub key: String,
+    /// What the link is called.
+    pub label: String,
+    /// Where it points.
+    pub url: String,
+    /// Link kind: pull_request, url or document. url by default.
+    #[serde(default)]
+    pub kind: Option<String>,
+    /// For a pull request: open, merged or closed. A merged pull request also
+    /// moves the issue to Done.
+    #[serde(default)]
+    pub state: Option<String>,
+}
+
+#[derive(Debug, Deserialize, JsonSchema)]
+pub struct RemoveIssueLinkArgs {
+    /// Issue key such as DSN-2.
+    pub key: String,
+    /// The link's label.
+    pub label: String,
 }
 
 // ---------- results ----------
@@ -349,10 +537,48 @@ pub struct RelationView {
 
 #[derive(Serialize, Debug)]
 pub struct CommentView {
+    /// Position in the issue's comment list, oldest first; used to edit or
+    /// delete the comment.
+    pub index: usize,
     pub author: String,
     pub body: String,
     pub day: String,
     pub attachment: Option<String>,
+    pub reactions: Vec<ReactionView>,
+}
+
+#[derive(Serialize, Debug)]
+pub struct ReactionView {
+    pub emoji: String,
+    pub people: Vec<String>,
+}
+
+#[derive(Debug, Deserialize, JsonSchema)]
+pub struct ToggleReactionArgs {
+    /// Issue key such as DSN-2.
+    pub key: String,
+    /// Comment position from list_comments, oldest first starting at 0.
+    pub index: u32,
+    /// The emoji to toggle, e.g. 👍.
+    pub emoji: String,
+}
+
+#[derive(Debug, Deserialize, JsonSchema)]
+pub struct EditCommentArgs {
+    /// Issue key such as DSN-2.
+    pub key: String,
+    /// Comment position from list_comments, oldest first starting at 0.
+    pub index: u32,
+    /// New comment body, as Markdown.
+    pub body: String,
+}
+
+#[derive(Debug, Deserialize, JsonSchema)]
+pub struct DeleteCommentArgs {
+    /// Issue key such as DSN-2.
+    pub key: String,
+    /// Comment position from list_comments, oldest first starting at 0.
+    pub index: u32,
 }
 
 #[derive(Serialize, Debug)]
@@ -462,4 +688,22 @@ pub struct DeletedIssue {
     pub key: String,
     /// How many issues went to the trash: the issue and its sub-issues.
     pub issues_deleted: usize,
+}
+
+#[derive(Serialize, Debug)]
+pub struct DeletedCycle {
+    pub name: String,
+    /// How many issues were taken out of the cycle.
+    pub issues_cleared: usize,
+}
+
+#[derive(Serialize, Debug)]
+pub struct DeletedDocument {
+    pub id: u32,
+}
+
+#[derive(Serialize, Debug)]
+pub struct DeletedMilestone {
+    pub project: String,
+    pub name: String,
 }

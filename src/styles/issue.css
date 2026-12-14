@@ -235,6 +235,75 @@
   color: var(--text-default);
 }
 
+.activity-item .markdown.comment-body {
+  margin-top: 6px;
+  font-size: 15px;
+  line-height: 24px;
+  color: var(--text-default);
+}
+
+.comment-tools {
+  display: none;
+  gap: 8px;
+  margin-left: 10px;
+}.activity-item:hover .comment-tools {
+  display: inline-flex;
+}
+
+.comment-tools button {
+  background: none;
+  border: none;
+  color: var(--text-muted);
+  cursor: pointer;
+  font-size: 12px;
+  padding: 0;
+}
+
+.comment-tools button:hover {
+  color: var(--text-body);
+}
+
+.comment-edit {
+  margin-top: 6px;
+}
+
+.comment-edit textarea {
+  width: 100%;
+  min-height: 64px;
+  resize: vertical;
+  background: var(--bg-input);
+  border: 1px solid var(--line-strong);
+  border-radius: 6px;
+  color: var(--text-default);
+  font: inherit;
+  font-size: 14px;
+  line-height: 22px;
+  padding: 8px 10px;
+}
+
+.comment-edit-actions {
+  display: flex;
+  gap: 8px;
+  justify-content: flex-end;
+  margin-top: 6px;
+}
+
+.comment-edit-actions button {
+  background: var(--bg-chip);
+  border: 1px solid var(--line-strong);
+  border-radius: 5px;
+  color: var(--text-body);
+  cursor: pointer;
+  font-size: 12px;
+  padding: 3px 10px;
+}
+
+.comment-edit-actions button.primary {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--text-primary);
+}
+
 .comment-box {
   width: 790px;
   min-height: 80px;
@@ -1023,4 +1092,75 @@
 .tpl-desc {
   color: var(--text-dim);
   font-size: 12px;
+}
+
+.issue-pager {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  margin-right: 10px;
+}
+
+.issue-pager .pager-count {
+  color: var(--text-muted);
+  font-size: 12px;
+  margin-right: 4px;
+}
+
+.issue-pager .header-icon:disabled {
+  cursor: default;
+  opacity: 0.35;
+}
+
+.menu-dim {
+  color: var(--text-muted);
+}
+
+.reactions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px;
+  margin-top: 8px;
+}
+
+.reaction {
+  background: var(--bg-chip);
+  border: 1px solid var(--line-strong);
+  border-radius: 12px;
+  color: var(--text-body);
+  cursor: pointer;
+  font-size: 12px;
+  padding: 1px 8px;
+}
+
+.reaction.on {
+  border-color: var(--accent);
+  background: var(--bg-accent-dark);
+}
+
+.reaction-add {
+  background: none;
+  border: 1px dashed var(--line-strong);
+  border-radius: 12px;
+  color: var(--text-muted);
+  cursor: pointer;
+  font-size: 12px;
+  height: 20px;
+  line-height: 1;
+  width: 24px;
+}
+
+.reaction-picker {
+  display: none;
+  gap: 2px;
+}
+
+.reaction-picker button {
+  background: var(--bg-popover);
+  border: 1px solid var(--line-popover);
+  border-radius: 5px;
+  cursor: pointer;
+  font-size: 13px;
+  padding: 1px 4px;
 }

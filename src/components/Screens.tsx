@@ -2,7 +2,14 @@ import { useEffect, useRef, useState } from "react";
 import { arrowMenuKeys } from "../menus";
 import { PALETTE } from "../palette";
 import { useApp } from "../store";
-import { describeView, issuesForSavedView, visibleIssues, PRIORITY_ORDER, STATUS_LABEL } from "../selectors";
+import {
+  describeView,
+  issuesForSavedView,
+  issueKey,
+  visibleIssues,
+  PRIORITY_ORDER,
+  STATUS_LABEL,
+} from "../selectors";
 import "../styles/screens.css";
 import type { Issue, Project, SavedView, Status } from "../backend/types";
 import {
@@ -10,11 +17,13 @@ import {
   IconAt,
   IconComment,
   IconCube,
+  IconDocuments,
   IconGear,
   IconInbox,
   IconMore,
   IconPerson,
   IconPlus,
+  IconProjects,
   IconReview,
   IconStar,
   IconStarFilled,
@@ -552,20 +561,24 @@ export function InboxScreen({ onOpenIssue }: { onOpenIssue: (issue: Issue) => vo
   const run = useApp((s) => s.run);
   const { store } = snap;
   const [selected, setSelected] = useState<number | null>(null);
+  const setUi = useApp((s) => s.setUi);
+  const filter = snap.ui.inboxFilter ?? "all";
 
   // A notification is read by one person; a file written before it carried a
-  // recipient counts as the current person's.
-  const mine = (n: { to: string }) => n.to === "" || n.to === store.me;
-  const rows = [...store.notifications]
+  // recipient counts as the current person's. Archived ones leave the inbox.
+  const mine = (n: { to: string; archived: boolean }) => (n.to === "" || n.to === store.me) && !n.archived;
+  const live = [...store.notifications]
     .filter((n) => mine(n))
     .filter((n) => {
       const issue = store.issues.find((i) => i.number === n.issue);
       return !issue || !issue.deleted;
     })
     .sort((a, b) => b.day - a.day || b.id - a.id);
+  const rows = filter === "unread" ? live.filter((n) => !n.read) : live;
   const current = rows.find((n) => n.id === selected) ?? null;
   const issueOf = (n: { issue: number }) => store.issues.find((i) => i.number === n.issue);
-  const unread = rows.filter((n) => !n.read).length;
+  const unread = live.filter((n) => !n.read).length;
+  const anyArchivable = live.some((n) => n.read);
   const kindIcon = (kind: string, size = 15) =>
     kind === "Mention" ? (
       <IconAt size={size} color={PALETTE.icon} />
@@ -595,9 +608,31 @@ export function InboxScreen({ onOpenIssue }: { onOpenIssue: (issue: Issue) => vo
       <div className="inbox-list">
         <div className="inbox-head">
           <span className="inbox-head-title">Inbox</span>
+          <div className="inbox-filters">
+            <button
+              className={filter === "all" ? "inbox-filter on" : "inbox-filter"}
+              onClick={() => void setUi({ inboxFilter: "all" })}
+            >
+              All
+            </button>
+            <button
+              className={filter === "unread" ? "inbox-filter on" : "inbox-filter"}
+              onClick={() => void setUi({ inboxFilter: "unread" })}
+            >
+              Unread{unread > 0 ? ` ${unread}` : ""}
+            </button>
+          </div>
           {unread > 0 ? (
             <button className="inbox-mark" onClick={() => void run({ type: "MarkNotificationsRead" })}>
               Mark all as read
+            </button>
+          ) : null}
+          {anyArchivable ? (
+            <button
+              className="inbox-mark"
+              onClick={() => void run({ type: "ArchiveReadNotifications" })}
+            >
+              Archive read
             </button>
           ) : null}
         </div>
@@ -607,10 +642,19 @@ export function InboxScreen({ onOpenIssue }: { onOpenIssue: (issue: Issue) => vo
             ? `${store.teams.find((t) => t.name === issue.team)?.key ?? store.teams[0]?.key ?? "ISS"}-${issue.number}`
             : "an issue";
           return (
-            <button
+            <div
               key={n.id}
+              role="button"
+              tabIndex={0}
+              aria-pressed={selected === n.id}
               className={`inbox-row${selected === n.id ? " on" : ""}${n.read ? "" : " unread"}`}
               onClick={() => {
+                setSelected(n.id);
+                if (!n.read) void run({ type: "SetNotificationRead", id: n.id });
+              }}
+              onKeyDown={(e) => {
+                if (e.key !== "Enter" && e.key !== " ") return;
+                e.preventDefault();
                 setSelected(n.id);
                 if (!n.read) void run({ type: "SetNotificationRead", id: n.id });
               }}
@@ -625,10 +669,24 @@ export function InboxScreen({ onOpenIssue }: { onOpenIssue: (issue: Issue) => vo
                 </span>
                 <span className="inbox-when">{daysAgo(n.day)}</span>
               </span>
-            </button>
+              <button
+                className="inbox-archive"
+                title="Archive"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  void run({ type: "ArchiveNotification", id: n.id, archived: true });
+                }}
+              >
+                Archive
+              </button>
+            </div>
           );
         })}
-        {rows.length === 0 ? <div className="inbox-empty">You are all caught up</div> : null}
+        {rows.length === 0 ? (
+          <div className="inbox-empty">
+            {filter === "unread" ? "Nothing unread" : "You are all caught up"}
+          </div>
+        ) : null}
       </div>
       <div className="inbox-detail">
         {current ? (
@@ -670,6 +728,105 @@ export function InboxScreen({ onOpenIssue }: { onOpenIssue: (issue: Issue) => vo
           </div>
         )}
       </div>
+    </div>
+  );
+}
+
+/** Team › Archive: the issues, projects and documents a team has put away,
+ *  each with a way back. */
+export function ArchiveScreen({
+  team,
+  onOpenIssue,
+}: {
+  team: string;
+  onOpenIssue: (issue: Issue) => void;
+}) {
+  const snap = useApp((s) => s.snap)!;
+  const run = useApp((s) => s.run);
+  const { store } = snap;
+  const [tab, setTab] = useState<"issues" | "projects" | "documents">("issues");
+
+  const issues = store.issues.filter((i) => i.team === team && i.deleted);
+  const projects = store.projects.filter((p) => p.team === team && p.archived);
+  const documents = store.documents.filter((d) => d.team === team);
+
+  return (
+    <div className="archive-screen">
+      <div className="screen-tabs">
+        {(
+          [
+            ["issues", `Issues ${issues.length}`],
+            ["projects", `Projects ${projects.length}`],
+            ["documents", `Documents ${documents.length}`],
+          ] as const
+        ).map(([id, label]) => (
+          <button
+            key={id}
+            className={`screen-tab${tab === id ? " on" : ""}`}
+            onClick={() => setTab(id)}
+          >
+            {label}
+          </button>
+        ))}
+      </div>
+      {tab === "issues" ? (
+        issues.length > 0 ? (
+          <div className="archive-list">
+            {issues.map((i) => (
+              <div className="archive-row" key={i.number}>
+                <StatusIcon status={i.status} size={14} />
+                <span className="archive-key">{issueKey(i, store.teams)}</span>
+                <span className="archive-title">{i.title}</span>
+                <button className="btn-ghost" onClick={() => onOpenIssue(i)}>
+                  View
+                </button>
+                <button
+                  className="btn-ghost"
+                  onClick={() => void run({ type: "RestoreIssue", number: i.number })}
+                >
+                  Restore
+                </button>
+              </div>
+            ))}
+          </div>
+        ) : (
+          <p className="archive-empty">No deleted issues for this team.</p>
+        )
+      ) : tab === "projects" ? (
+        projects.length > 0 ? (
+          <div className="archive-list">
+            {projects.map((p) => (
+              <div className="archive-row" key={p.name}>
+                <IconProjects size={14} />
+                <span className="archive-title">{p.name}</span>
+                <span className="archive-key">{p.key}</span>
+                <button
+                  className="btn-ghost"
+                  onClick={() =>
+                    void run({ type: "UpdateProject", name: p.name, patch: { archived: false } })
+                  }
+                >
+                  Unarchive
+                </button>
+              </div>
+            ))}
+          </div>
+        ) : (
+          <p className="archive-empty">No archived projects for this team.</p>
+        )
+      ) : documents.length > 0 ? (
+        <div className="archive-list">
+          {documents.map((d) => (
+            <div className="archive-row" key={d.id}>
+              <IconDocuments size={14} />
+              <span className="archive-title">{d.title}</span>
+              <span className="archive-key">{d.author}</span>
+            </div>
+          ))}
+        </div>
+      ) : (
+        <p className="archive-empty">No documents for this team.</p>
+      )}
     </div>
   );
 }

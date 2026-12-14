@@ -39,11 +39,14 @@ answers.
   active work and the backlog.
 - Click a row to open it: edit the title and description in place, and change
   status, priority, assignee, labels, project, cycle, due date, estimate and
-  milestone from the properties rail.
+  milestone from the properties rail. The header steps to the previous or
+  next issue with a position counter, and moves the issue to another team.
+- Descriptions and comments are Markdown: headings, lists, task items, code,
+  quotes, links and emphasis render as text, never as HTML.
 - Sub-issues with a progress count, filed by typing; relations (blocked,
   blocking, related, duplicate) and links to URLs.
-- Comments with activity history, and an inbox of every comment in the
-  workspace, newest first.
+- Comments with activity history; the author can edit or delete their own,
+  and the inbox filters All / Unread and archives what is done.
 
 **Documents and templates**
 - Long-form documents with a pinned strip, a table by month and an editor;
@@ -171,13 +174,20 @@ network service or account.
 
 It offers read tools (`workspace_info`, `list_teams`, `list_issues`,
 `get_issue`, `list_comments`, `list_projects`, `get_project`, `list_cycles`,
-`list_documents`, `get_document`, `search`) and write tools (`create_issue`,
-`update_issue`, `delete_issue`, `restore_issue`, `add_comment`, `create_project`,
-`update_project`, `delete_project`). Issues can be deleted into the trash and
-restored, and triaged issues can be listed and worked. Writes go through the
-same commands as the app and are saved to `store.json` atomically. Both the app
-and the server take a lock on the workspace folder for the whole
-read-modify-write, so an edit made in either one is kept.
+`list_documents`, `get_document`, `search`) and write tools for issues
+(`create_issue`, `update_issue`, `delete_issue`, `restore_issue`,
+`add_comment`), projects (`create_project`, `update_project`, `delete_project`,
+`add_project_update`, `add_project_resource`, `remove_project_resource`),
+cycles (`create_cycle`, `update_cycle`, `delete_cycle`), documents
+(`create_document`, `update_document`, `delete_document`, `link_document`,
+`unlink_document`), milestones (`create_milestone`, `update_milestone`,
+`delete_milestone`) and issue relations and links (`add_issue_relation`,
+`remove_issue_relation`, `add_issue_link`, `remove_issue_link`). Issues can be
+deleted into the trash and restored, and triaged issues can be listed and
+worked. Writes go through the same commands as the app and are saved to
+`store.json` atomically. Both the app and the server take a lock on the
+workspace folder for the whole read-modify-write, so an edit made in either one
+is kept.
 
 Building from source also produces a standalone `hoopoe-mcp` binary for
 development, and `npm run mcp:smoke` builds it and drives it end to end over

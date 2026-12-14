@@ -34,12 +34,18 @@ export interface Attachment {
   size: number;
 }
 
+export interface Reaction {
+  emoji: string;
+  people: string[];
+}
+
 export interface Comment {
   author: string;
   body: string;
   day: number;
   /** The file attached to the comment: its name and size, not its bytes. */
   attachment: Attachment | null;
+  reactions: Reaction[];
 }
 
 export type IssueEventKind =
@@ -242,6 +248,7 @@ export interface Notification {
   /** Who it is for; empty in a file written before this field existed. */
   to: string;
   read: boolean;
+  archived: boolean;
 }
 
 export interface Store {
@@ -290,6 +297,10 @@ export type ScreenKind =
   | "reviews"
   | "agent"
   | "automations"
+  | "initiatives"
+  | "archive"
+  | "dashboards"
+  | "customers"
   | "triage"
   | "drafts"
   | "members"
@@ -351,6 +362,8 @@ export interface UiState {
   filters: Record<string, ViewFilter>;
   /** The view each screen opens first, keyed "issues" or "projects". */
   defaultView: Record<string, string>;
+  /** Which inbox filter is in force: "all" or "unread". */
+  inboxFilter: "all" | "unread";
 }
 
 export interface Snapshot {
@@ -493,8 +506,18 @@ export type Command =
   | { type: "SetProjectFavourite"; name: string; favourite: boolean }
   | { type: "SetViewFavourite"; name: string; favourite: boolean }
   | { type: "CreateCycle"; name: string; start: number; end: number }
+  | {
+      type: "UpdateCycle";
+      name: string;
+      patch: { name?: string; start?: number; end?: number; closed?: boolean };
+    }
   | { type: "CloseCycle"; name: string; closed: boolean }
   | { type: "DeleteCycle"; name: string }
   | { type: "MarkNotificationsRead" }
   | { type: "SetNotificationRead"; id: number }
+  | { type: "ArchiveNotification"; id: number; archived: boolean }
+  | { type: "ArchiveReadNotifications" }
+  | { type: "EditComment"; number: number; index: number; body: string }
+  | { type: "DeleteComment"; number: number; index: number }
+  | { type: "ToggleReaction"; number: number; index: number; emoji: string }
   | { type: "SetUi"; patch: Partial<UiState> };

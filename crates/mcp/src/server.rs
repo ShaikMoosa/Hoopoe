@@ -4,11 +4,12 @@
 
 use crate::util::{
     cycle_view, document_detail, document_summary, issue_detail, issue_key, issue_summary,
-    parse_day, parse_health, parse_priority, parse_status, project_detail, project_view,
-    resolve_cycle, resolve_issue, resolve_member, resolve_project, resolve_team,
+    milestone_view, parse_day, parse_health, parse_link_kind, parse_link_state, parse_priority,
+    parse_relation_kind, parse_status, project_detail, project_view, resolve_cycle, resolve_issue,
+    resolve_member, resolve_project, resolve_team,
 };
 use crate::views::*;
-use hoopoe::commands::{Command, IssuePatch, ProjectPatch, Workspace};
+use hoopoe::commands::{Command, CyclePatch, DocumentPatch, IssuePatch, ProjectPatch, Workspace};
 use hoopoe::model::{self, Issue, Priority, Status, Store};
 use rmcp::handler::server::wrapper::Parameters;
 use rmcp::model::{CallToolResult, ContentBlock, ErrorData};
@@ -62,6 +63,25 @@ fn label_names(store: &Store, labels: Vec<String>) -> Result<Vec<String>, String
         names.push(found.name.clone());
     }
     Ok(names)
+}
+
+/// The comment at a position, shaped for the client.
+fn comment_view(index: usize, comment: &model::Comment) -> CommentView {
+    CommentView {
+        index,
+        author: comment.author.clone(),
+        body: comment.body.clone(),
+        day: model::iso_day(comment.day),
+        attachment: comment.attachment.as_ref().map(|a| a.name.clone()),
+        reactions: comment
+            .reactions
+            .iter()
+            .map(|r| ReactionView {
+                emoji: r.emoji.clone(),
+                people: r.people.clone(),
+            })
+            .collect(),
+    }
 }
 
 /// The issue a patch would put under itself, if any: walking up from the new
@@ -387,6 +407,9 @@ impl HoopoeServer {
             if let Some(project) = args.project.as_deref() {
                 patch.project = Some(resolve_project(store, project)?.name.clone());
             }
+            if let Some(team) = args.team.as_deref() {
+                patch.team = Some(resolve_team(store, team)?.name.clone());
+            }
             if let Some(due) = args.due.as_deref() {
                 patch.due = Some(Some(parse_day(due)?));
             }
@@ -528,12 +551,89 @@ impl HoopoeServer {
                 .comments
                 .last()
                 .ok_or_else(|| "The comment was not added.".to_string())?;
-            Ok(CommentView {
-                author: comment.author.clone(),
-                body: comment.body.clone(),
-                day: model::iso_day(comment.day),
-                attachment: None,
-            })
+            Ok(comment_view(issue.comments.len() - 1, comment))
+        })
+    }
+
+    fn do_edit_comment(&self, args: EditCommentArgs) -> Result<CommentView, String> {
+        let body = args.body.trim().to_string();
+        if body.is_empty() {
+            return Err("A comment needs a body.".into());
+        }
+        self.write(|workspace| {
+            let number = resolve_issue(&workspace.store, &args.key)?.number;
+            let at = workspace
+                .store
+                .issue_index(number)
+                .ok_or_else(|| format!("There is no issue #{number}."))?;
+            let comment = workspace.store.issues[at]
+                .comments
+                .get(args.index as usize)
+                .ok_or_else(|| format!("There is no comment {} on {}.", args.index, args.key))?;
+            if comment.author != workspace.store.me {
+                return Err("Only the author can edit this comment.".into());
+            }
+            workspace.apply(Command::EditComment {
+                number,
+                index: args.index,
+                body,
+            });
+            let comment = &workspace.store.issues[at].comments[args.index as usize];
+            Ok(comment_view(args.index as usize, comment))
+        })
+    }
+
+    fn do_delete_comment(&self, args: DeleteCommentArgs) -> Result<CommentView, String> {
+        self.write(|workspace| {
+            let number = resolve_issue(&workspace.store, &args.key)?.number;
+            let at = workspace
+                .store
+                .issue_index(number)
+                .ok_or_else(|| format!("There is no issue #{number}."))?;
+            let comment = workspace.store.issues[at]
+                .comments
+                .get(args.index as usize)
+                .ok_or_else(|| format!("There is no comment {} on {}.", args.index, args.key))?;
+            if comment.author != workspace.store.me {
+                return Err("Only the author can delete this comment.".into());
+            }
+            let removed = comment_view(args.index as usize, comment);
+            workspace.apply(Command::DeleteComment {
+                number,
+                index: args.index,
+            });
+            Ok(removed)
+        })
+    }
+
+    fn do_toggle_reaction(&self, args: ToggleReactionArgs) -> Result<CommentView, String> {
+        let emoji = args.emoji.trim().to_string();
+        if emoji.is_empty() {
+            return Err("A reaction needs an emoji.".into());
+        }
+        self.write(|workspace| {
+            let number = resolve_issue(&workspace.store, &args.key)?.number;
+            let at = workspace
+                .store
+                .issue_index(number)
+                .ok_or_else(|| format!("There is no issue #{number}."))?;
+            if workspace.store.issues[at]
+                .comments
+                .get(args.index as usize)
+                .is_none()
+            {
+                return Err(format!(
+                    "There is no comment {} on {}.",
+                    args.index, args.key
+                ));
+            }
+            workspace.apply(Command::ToggleReaction {
+                number,
+                index: args.index,
+                emoji,
+            });
+            let comment = &workspace.store.issues[at].comments[args.index as usize];
+            Ok(comment_view(args.index as usize, comment))
         })
     }
 
@@ -590,14 +690,23 @@ impl HoopoeServer {
             if let Some(description) = args.description {
                 patch.description = Some(description);
             }
-            if let Some(lead) = args.lead.as_deref() {
-                patch.lead = Some(Some(resolve_member(store, lead)?.name.clone()));
+            if let Some(lead) = args.lead {
+                patch.lead = Some(match lead {
+                    Some(v) => Some(resolve_member(store, &v)?.name.clone()),
+                    None => None,
+                });
             }
-            if let Some(start) = args.start.as_deref() {
-                patch.start = Some(Some(parse_day(start)?));
+            if let Some(start) = args.start {
+                patch.start = Some(match start {
+                    Some(v) => Some(parse_day(&v)?),
+                    None => None,
+                });
             }
-            if let Some(target) = args.target.as_deref() {
-                patch.target = Some(Some(parse_day(target)?));
+            if let Some(target) = args.target {
+                patch.target = Some(match target {
+                    Some(v) => Some(parse_day(&v)?),
+                    None => None,
+                });
             }
             if let Some(status) = args.status.as_deref() {
                 if !store.project_statuses.iter().any(|s| s.name == status) {
@@ -613,8 +722,11 @@ impl HoopoeServer {
                 }
                 patch.status = Some(status.to_string());
             }
-            if let Some(health) = args.health.as_deref() {
-                patch.health = Some(Some(parse_health(health)?));
+            if let Some(health) = args.health {
+                patch.health = Some(match health {
+                    Some(v) => Some(parse_health(&v)?),
+                    None => None,
+                });
             }
             if let Some(priority) = args.priority.as_deref() {
                 patch.priority = Some(parse_priority(priority)?);
@@ -668,13 +780,589 @@ impl HoopoeServer {
                 .find(|p| p.name != name)
                 .map(|p| p.name.clone())
                 .unwrap_or_default();
-            let moved = store.issues.iter().filter(|i| i.project == name).count();
+            let moved = store
+                .issues
+                .iter()
+                .filter(|i| i.project == name && !i.deleted)
+                .count();
             workspace.apply(Command::DeleteProject { name: name.clone() });
             Ok(DeletedProject {
                 name,
                 issues_moved_to: fallback,
                 issues_moved: moved,
             })
+        })
+    }
+
+    // ---------- cycles ----------
+
+    fn do_create_cycle(&self, args: CreateCycleArgs) -> Result<CycleView, String> {
+        let name = args.name.trim().to_string();
+        if name.is_empty() {
+            return Err("A cycle needs a name.".into());
+        }
+        let start = parse_day(&args.start)?;
+        let end = parse_day(&args.end)?;
+        if end < start {
+            return Err("A cycle cannot end before it starts.".into());
+        }
+        self.write(|workspace| {
+            if workspace.store.cycles.iter().any(|c| c.name == name) {
+                return Err(format!("A cycle named '{name}' already exists."));
+            }
+            workspace.apply(Command::CreateCycle {
+                name: name.clone(),
+                start,
+                end,
+            });
+            let cycle = workspace
+                .store
+                .cycles
+                .iter()
+                .find(|c| c.name == name)
+                .ok_or_else(|| "The cycle was not created.".to_string())?;
+            Ok(cycle_view(&workspace.store, cycle))
+        })
+    }
+
+    fn do_update_cycle(&self, args: UpdateCycleArgs) -> Result<CycleView, String> {
+        self.write(|workspace| {
+            let store = &workspace.store;
+            let cycle = resolve_cycle(store, &args.name)?;
+            let current = cycle.name.clone();
+            let start = match args.start.as_deref() {
+                Some(v) => parse_day(v)?,
+                None => cycle.start,
+            };
+            let end = match args.end.as_deref() {
+                Some(v) => parse_day(v)?,
+                None => cycle.end,
+            };
+            if end < start {
+                return Err("A cycle cannot end before it starts.".into());
+            }
+            let mut patch = CyclePatch::default();
+            if let Some(rename) = args.rename {
+                let rename = rename.trim().to_string();
+                if rename.is_empty() {
+                    return Err("A cycle needs a name.".into());
+                }
+                if rename != current && store.cycles.iter().any(|c| c.name == rename) {
+                    return Err(format!("A cycle named '{rename}' already exists."));
+                }
+                patch.name = Some(rename);
+            }
+            if args.start.is_some() {
+                patch.start = Some(start);
+            }
+            if args.end.is_some() {
+                patch.end = Some(end);
+            }
+            if let Some(closed) = args.closed {
+                patch.closed = Some(closed);
+            }
+            let next = patch.name.clone().unwrap_or_else(|| current.clone());
+            workspace.apply(Command::UpdateCycle {
+                name: current,
+                patch,
+            });
+            let cycle = workspace
+                .store
+                .cycles
+                .iter()
+                .find(|c| c.name == next)
+                .ok_or_else(|| format!("There is no cycle '{next}'."))?;
+            Ok(cycle_view(&workspace.store, cycle))
+        })
+    }
+
+    fn do_delete_cycle(&self, args: DeleteCycleArgs) -> Result<DeletedCycle, String> {
+        self.write(|workspace| {
+            let name = resolve_cycle(&workspace.store, &args.name)?.name.clone();
+            let issues_cleared = workspace
+                .store
+                .issues
+                .iter()
+                .filter(|i| i.cycle.as_deref() == Some(name.as_str()) && !i.deleted)
+                .count();
+            workspace.apply(Command::DeleteCycle { name: name.clone() });
+            Ok(DeletedCycle {
+                name,
+                issues_cleared,
+            })
+        })
+    }
+
+    // ---------- documents ----------
+
+    fn do_create_document(&self, args: CreateDocumentArgs) -> Result<DocumentDetail, String> {
+        let title = args.title.trim().to_string();
+        if title.is_empty() {
+            return Err("A document needs a title.".into());
+        }
+        self.write(|workspace| {
+            let team = args
+                .team
+                .as_deref()
+                .map(|v| resolve_team(&workspace.store, v).map(|t| t.name.clone()))
+                .transpose()?;
+            workspace.apply(Command::CreateDocument {
+                title,
+                body: args.body.unwrap_or_default(),
+                team,
+            });
+            let document = workspace
+                .store
+                .documents
+                .last()
+                .ok_or_else(|| "The document was not created.".to_string())?;
+            Ok(document_detail(&workspace.store, document))
+        })
+    }
+
+    fn do_update_document(&self, args: UpdateDocumentArgs) -> Result<DocumentDetail, String> {
+        self.write(|workspace| {
+            let store = &workspace.store;
+            if store.document(args.id).is_none() {
+                return Err(format!("There is no document with id {}.", args.id));
+            }
+            let mut patch = DocumentPatch::default();
+            if let Some(title) = args.title {
+                if title.trim().is_empty() {
+                    return Err("A document needs a title.".into());
+                }
+                patch.title = Some(title);
+            }
+            if let Some(body) = args.body {
+                patch.body = Some(body);
+            }
+            if let Some(pinned) = args.pinned {
+                patch.pinned = Some(pinned);
+            }
+            if let Some(team) = args.team {
+                patch.team = Some(match team {
+                    Some(v) => Some(resolve_team(store, &v)?.name.clone()),
+                    None => None,
+                });
+            }
+            workspace.apply(Command::UpdateDocument { id: args.id, patch });
+            let document = workspace
+                .store
+                .document(args.id)
+                .ok_or_else(|| format!("There is no document with id {}.", args.id))?;
+            Ok(document_detail(&workspace.store, document))
+        })
+    }
+
+    fn do_delete_document(&self, args: DeleteDocumentArgs) -> Result<DeletedDocument, String> {
+        self.write(|workspace| {
+            if workspace.store.document(args.id).is_none() {
+                return Err(format!("There is no document with id {}.", args.id));
+            }
+            workspace.apply(Command::DeleteDocument { id: args.id });
+            Ok(DeletedDocument { id: args.id })
+        })
+    }
+
+    fn do_link_document(&self, args: LinkDocumentArgs) -> Result<DocumentDetail, String> {
+        self.write(|workspace| {
+            let store = &workspace.store;
+            if store.document(args.document).is_none() {
+                return Err(format!("There is no document with id {}.", args.document));
+            }
+            let issue = resolve_issue(store, &args.key)?;
+            if issue.deleted {
+                return Err(format!(
+                    "{} is deleted. Restore it first.",
+                    issue_key(store, issue)
+                ));
+            }
+            let number = issue.number;
+            workspace.apply(Command::LinkDocument {
+                document: args.document,
+                number,
+            });
+            let document = workspace
+                .store
+                .document(args.document)
+                .ok_or_else(|| format!("There is no document with id {}.", args.document))?;
+            Ok(document_detail(&workspace.store, document))
+        })
+    }
+
+    fn do_unlink_document(&self, args: LinkDocumentArgs) -> Result<DocumentDetail, String> {
+        self.write(|workspace| {
+            let store = &workspace.store;
+            let document = store
+                .document(args.document)
+                .ok_or_else(|| format!("There is no document with id {}.", args.document))?;
+            let issue = resolve_issue(store, &args.key)?;
+            let key = issue_key(store, issue);
+            let number = issue.number;
+            if !document.issues.contains(&number) {
+                return Err(format!(
+                    "{key} is not linked to document {}.",
+                    args.document
+                ));
+            }
+            workspace.apply(Command::UnlinkDocument {
+                document: args.document,
+                number,
+            });
+            let document = workspace
+                .store
+                .document(args.document)
+                .ok_or_else(|| format!("There is no document with id {}.", args.document))?;
+            Ok(document_detail(&workspace.store, document))
+        })
+    }
+
+    // ---------- milestones ----------
+
+    fn do_create_milestone(&self, args: CreateMilestoneArgs) -> Result<MilestoneView, String> {
+        let name = args.name.trim().to_string();
+        if name.is_empty() {
+            return Err("A milestone needs a name.".into());
+        }
+        let target = args.target.as_deref().map(parse_day).transpose()?;
+        self.write(|workspace| {
+            let project = resolve_project(&workspace.store, &args.project)?
+                .name
+                .clone();
+            if workspace
+                .store
+                .milestones
+                .iter()
+                .any(|m| m.project == project && m.name == name)
+            {
+                return Err(format!(
+                    "Project {project} already has a milestone '{name}'."
+                ));
+            }
+            workspace.apply(Command::CreateMilestone {
+                project: project.clone(),
+                name: name.clone(),
+                target,
+            });
+            let milestone = workspace
+                .store
+                .milestones
+                .iter()
+                .find(|m| m.project == project && m.name == name)
+                .ok_or_else(|| "The milestone was not created.".to_string())?;
+            Ok(milestone_view(milestone))
+        })
+    }
+
+    fn do_update_milestone(&self, args: UpdateMilestoneArgs) -> Result<MilestoneView, String> {
+        self.write(|workspace| {
+            let store = &workspace.store;
+            let project = resolve_project(store, &args.project)?.name.clone();
+            let current = store
+                .milestones
+                .iter()
+                .find(|m| m.project == project && m.name == args.name)
+                .ok_or_else(|| {
+                    format!(
+                        "There is no milestone '{}' in project {project}.",
+                        args.name
+                    )
+                })?;
+            let target = match args.target {
+                Some(Some(v)) => Some(parse_day(&v)?),
+                Some(None) => None,
+                None => current.target,
+            };
+            workspace.apply(Command::UpdateMilestone {
+                project: project.clone(),
+                name: args.name.clone(),
+                target,
+            });
+            let milestone = workspace
+                .store
+                .milestones
+                .iter()
+                .find(|m| m.project == project && m.name == args.name)
+                .ok_or_else(|| "The milestone was not found.".to_string())?;
+            Ok(milestone_view(milestone))
+        })
+    }
+
+    fn do_delete_milestone(&self, args: DeleteMilestoneArgs) -> Result<DeletedMilestone, String> {
+        self.write(|workspace| {
+            let project = resolve_project(&workspace.store, &args.project)?
+                .name
+                .clone();
+            if !workspace
+                .store
+                .milestones
+                .iter()
+                .any(|m| m.project == project && m.name == args.name)
+            {
+                return Err(format!(
+                    "There is no milestone '{}' in project {project}.",
+                    args.name
+                ));
+            }
+            workspace.apply(Command::DeleteMilestone {
+                project: project.clone(),
+                name: args.name.clone(),
+            });
+            Ok(DeletedMilestone {
+                project,
+                name: args.name,
+            })
+        })
+    }
+
+    // ---------- project updates and resources ----------
+
+    fn do_add_project_update(&self, args: AddProjectUpdateArgs) -> Result<ProjectDetail, String> {
+        let body = args.body.trim().to_string();
+        if body.is_empty() {
+            return Err("An update needs a body.".into());
+        }
+        self.write(|workspace| {
+            let project = resolve_project(&workspace.store, &args.project)?
+                .name
+                .clone();
+            workspace.apply(Command::AddProjectUpdate {
+                project: project.clone(),
+                body,
+                via: args.via,
+            });
+            let project = workspace
+                .store
+                .project(&project)
+                .ok_or_else(|| format!("There is no project '{project}'."))?;
+            Ok(project_detail(&workspace.store, project))
+        })
+    }
+
+    fn do_add_project_resource(
+        &self,
+        args: AddProjectResourceArgs,
+    ) -> Result<ProjectDetail, String> {
+        let label = args.label.trim().to_string();
+        if label.is_empty() {
+            return Err("A resource needs a label.".into());
+        }
+        self.write(|workspace| {
+            let project = resolve_project(&workspace.store, &args.project)?
+                .name
+                .clone();
+            let taken = workspace
+                .store
+                .project(&project)
+                .is_some_and(|p| p.resources.iter().any(|r| r.label == label));
+            if taken {
+                return Err(format!(
+                    "Project {project} already has a resource '{label}'."
+                ));
+            }
+            workspace.apply(Command::AddProjectResource {
+                project: project.clone(),
+                label,
+                url: args.url.unwrap_or_default(),
+            });
+            let project = workspace
+                .store
+                .project(&project)
+                .ok_or_else(|| format!("There is no project '{project}'."))?;
+            Ok(project_detail(&workspace.store, project))
+        })
+    }
+
+    fn do_remove_project_resource(
+        &self,
+        args: RemoveProjectResourceArgs,
+    ) -> Result<ProjectDetail, String> {
+        self.write(|workspace| {
+            let project = resolve_project(&workspace.store, &args.project)?
+                .name
+                .clone();
+            let known = workspace
+                .store
+                .project(&project)
+                .is_some_and(|p| p.resources.iter().any(|r| r.label == args.label));
+            if !known {
+                return Err(format!(
+                    "Project {project} has no resource '{}'.",
+                    args.label
+                ));
+            }
+            workspace.apply(Command::RemoveProjectResource {
+                project: project.clone(),
+                label: args.label,
+            });
+            let project = workspace
+                .store
+                .project(&project)
+                .ok_or_else(|| format!("There is no project '{project}'."))?;
+            Ok(project_detail(&workspace.store, project))
+        })
+    }
+
+    // ---------- issue relations and links ----------
+
+    fn do_add_issue_relation(&self, args: IssueRelationArgs) -> Result<IssueDetail, String> {
+        let kind = parse_relation_kind(&args.kind)?;
+        self.write(|workspace| {
+            let store = &workspace.store;
+            let issue = resolve_issue(store, &args.key)?;
+            if issue.deleted {
+                return Err(format!(
+                    "{} is deleted. Restore it first.",
+                    issue_key(store, issue)
+                ));
+            }
+            let number = issue.number;
+            let other = resolve_issue(store, &args.other)?.number;
+            if other == number {
+                return Err("An issue cannot relate to itself.".into());
+            }
+            let index = store
+                .issue_index(number)
+                .ok_or_else(|| format!("There is no issue #{number}."))?;
+            if store.issues[index]
+                .relations
+                .iter()
+                .any(|r| r.kind == kind && r.other == other)
+            {
+                return Err(format!(
+                    "{} already has that relation to {}.",
+                    args.key, args.other
+                ));
+            }
+            workspace.apply(Command::AddRelation {
+                number,
+                kind,
+                other,
+            });
+            let index = workspace
+                .store
+                .issue_index(number)
+                .ok_or_else(|| format!("There is no issue #{number}."))?;
+            Ok(issue_detail(
+                &workspace.store,
+                &workspace.store.issues[index],
+            ))
+        })
+    }
+
+    fn do_remove_issue_relation(&self, args: IssueRelationArgs) -> Result<IssueDetail, String> {
+        let kind = parse_relation_kind(&args.kind)?;
+        self.write(|workspace| {
+            let store = &workspace.store;
+            let issue = resolve_issue(store, &args.key)?;
+            let number = issue.number;
+            let other = resolve_issue(store, &args.other)?.number;
+            let index = store
+                .issue_index(number)
+                .ok_or_else(|| format!("There is no issue #{number}."))?;
+            if !store.issues[index]
+                .relations
+                .iter()
+                .any(|r| r.kind == kind && r.other == other)
+            {
+                return Err(format!(
+                    "{} has no such relation to {}.",
+                    args.key, args.other
+                ));
+            }
+            workspace.apply(Command::RemoveRelation {
+                number,
+                kind,
+                other,
+            });
+            let index = workspace
+                .store
+                .issue_index(number)
+                .ok_or_else(|| format!("There is no issue #{number}."))?;
+            Ok(issue_detail(
+                &workspace.store,
+                &workspace.store.issues[index],
+            ))
+        })
+    }
+
+    fn do_add_issue_link(&self, args: AddIssueLinkArgs) -> Result<IssueDetail, String> {
+        let label = args.label.trim().to_string();
+        if label.is_empty() {
+            return Err("A link needs a label.".into());
+        }
+        let url = args.url.trim().to_string();
+        if url.is_empty() {
+            return Err("A link needs a URL.".into());
+        }
+        let kind = match args.kind.as_deref() {
+            Some(v) => parse_link_kind(v)?,
+            None => model::LinkKind::Url,
+        };
+        let state = args.state.as_deref().map(parse_link_state).transpose()?;
+        self.write(|workspace| {
+            let store = &workspace.store;
+            let issue = resolve_issue(store, &args.key)?;
+            if issue.deleted {
+                return Err(format!(
+                    "{} is deleted. Restore it first.",
+                    issue_key(store, issue)
+                ));
+            }
+            let number = issue.number;
+            let index = store
+                .issue_index(number)
+                .ok_or_else(|| format!("There is no issue #{number}."))?;
+            if store.issues[index].links.iter().any(|l| l.label == label) {
+                return Err(format!("{} already has a link '{label}'.", args.key));
+            }
+            workspace.apply(Command::AddIssueLink {
+                number,
+                link: model::IssueLink {
+                    kind,
+                    label,
+                    url,
+                    state,
+                },
+            });
+            let index = workspace
+                .store
+                .issue_index(number)
+                .ok_or_else(|| format!("There is no issue #{number}."))?;
+            Ok(issue_detail(
+                &workspace.store,
+                &workspace.store.issues[index],
+            ))
+        })
+    }
+
+    fn do_remove_issue_link(&self, args: RemoveIssueLinkArgs) -> Result<IssueDetail, String> {
+        self.write(|workspace| {
+            let store = &workspace.store;
+            let issue = resolve_issue(store, &args.key)?;
+            let number = issue.number;
+            let index = store
+                .issue_index(number)
+                .ok_or_else(|| format!("There is no issue #{number}."))?;
+            if !store.issues[index]
+                .links
+                .iter()
+                .any(|l| l.label == args.label)
+            {
+                return Err(format!("{} has no link '{}'.", args.key, args.label));
+            }
+            workspace.apply(Command::RemoveIssueLink {
+                number,
+                label: args.label,
+            });
+            let index = workspace
+                .store
+                .issue_index(number)
+                .ok_or_else(|| format!("There is no issue #{number}."))?;
+            Ok(issue_detail(
+                &workspace.store,
+                &workspace.store.issues[index],
+            ))
         })
     }
 
@@ -782,7 +1470,7 @@ impl HoopoeServer {
     }
 
     #[tool(
-        description = "Change an issue's properties, title or description. Pass clear to empty assignee, due, estimate, labels, parent, cycle or milestone. Returns the issue as it now is."
+        description = "Change an issue's properties, title or description. Pass clear to empty assignee, due, estimate, labels, parent, cycle or milestone. A team argument moves the issue to that team. Returns the issue as it now is."
     )]
     fn update_issue(
         &self,
@@ -820,6 +1508,36 @@ impl HoopoeServer {
     }
 
     #[tool(
+        description = "Rewrite one of your own comments on an issue. The index is its position in list_comments, oldest first. Returns the comment."
+    )]
+    fn edit_comment(
+        &self,
+        Parameters(args): Parameters<EditCommentArgs>,
+    ) -> Result<CallToolResult, ErrorData> {
+        run(self.do_edit_comment(args))
+    }
+
+    #[tool(
+        description = "Delete one of your own comments from an issue. The index is its position in list_comments, oldest first. Returns the removed comment."
+    )]
+    fn delete_comment(
+        &self,
+        Parameters(args): Parameters<DeleteCommentArgs>,
+    ) -> Result<CallToolResult, ErrorData> {
+        run(self.do_delete_comment(args))
+    }
+
+    #[tool(
+        description = "Add or remove your own emoji reaction on a comment. Returns the comment."
+    )]
+    fn toggle_reaction(
+        &self,
+        Parameters(args): Parameters<ToggleReactionArgs>,
+    ) -> Result<CallToolResult, ErrorData> {
+        run(self.do_toggle_reaction(args))
+    }
+
+    #[tool(
         description = "Create a project in a team. Needs a name and team; the key is generated from the name when empty. Returns the project."
     )]
     fn create_project(
@@ -847,6 +1565,178 @@ impl HoopoeServer {
         Parameters(args): Parameters<DeleteProjectArgs>,
     ) -> Result<CallToolResult, ErrorData> {
         run(self.do_delete_project(args))
+    }
+
+    #[tool(
+        description = "Create a cycle with a name, a first day and a last day (YYYY-MM-DD). Returns the cycle."
+    )]
+    fn create_cycle(
+        &self,
+        Parameters(args): Parameters<CreateCycleArgs>,
+    ) -> Result<CallToolResult, ErrorData> {
+        run(self.do_create_cycle(args))
+    }
+
+    #[tool(
+        description = "Change a cycle's name, dates or closed state. A rename moves the cycle on every issue in it. Returns the cycle."
+    )]
+    fn update_cycle(
+        &self,
+        Parameters(args): Parameters<UpdateCycleArgs>,
+    ) -> Result<CallToolResult, ErrorData> {
+        run(self.do_update_cycle(args))
+    }
+
+    #[tool(
+        description = "Delete a cycle. Its issues stay, without a cycle. Returns how many were taken out."
+    )]
+    fn delete_cycle(
+        &self,
+        Parameters(args): Parameters<DeleteCycleArgs>,
+    ) -> Result<CallToolResult, ErrorData> {
+        run(self.do_delete_cycle(args))
+    }
+
+    #[tool(
+        description = "Create a document with a title, an optional Markdown body and an optional team. Returns the document."
+    )]
+    fn create_document(
+        &self,
+        Parameters(args): Parameters<CreateDocumentArgs>,
+    ) -> Result<CallToolResult, ErrorData> {
+        run(self.do_create_document(args))
+    }
+
+    #[tool(
+        description = "Change a document's title, body, pinned flag or team. A null team removes it. Returns the document."
+    )]
+    fn update_document(
+        &self,
+        Parameters(args): Parameters<UpdateDocumentArgs>,
+    ) -> Result<CallToolResult, ErrorData> {
+        run(self.do_update_document(args))
+    }
+
+    #[tool(description = "Delete a document and the links to it on its issues.")]
+    fn delete_document(
+        &self,
+        Parameters(args): Parameters<DeleteDocumentArgs>,
+    ) -> Result<CallToolResult, ErrorData> {
+        run(self.do_delete_document(args))
+    }
+
+    #[tool(
+        description = "Link a document to an issue. The issue gains a link to it and the document lists it. Returns the document."
+    )]
+    fn link_document(
+        &self,
+        Parameters(args): Parameters<LinkDocumentArgs>,
+    ) -> Result<CallToolResult, ErrorData> {
+        run(self.do_link_document(args))
+    }
+
+    #[tool(description = "Remove a document's link to an issue. Returns the document.")]
+    fn unlink_document(
+        &self,
+        Parameters(args): Parameters<LinkDocumentArgs>,
+    ) -> Result<CallToolResult, ErrorData> {
+        run(self.do_unlink_document(args))
+    }
+
+    #[tool(
+        description = "Create a milestone in a project, with an optional target date (YYYY-MM-DD). Returns the milestone."
+    )]
+    fn create_milestone(
+        &self,
+        Parameters(args): Parameters<CreateMilestoneArgs>,
+    ) -> Result<CallToolResult, ErrorData> {
+        run(self.do_create_milestone(args))
+    }
+
+    #[tool(
+        description = "Change a milestone's target date. A null target removes it. Returns the milestone."
+    )]
+    fn update_milestone(
+        &self,
+        Parameters(args): Parameters<UpdateMilestoneArgs>,
+    ) -> Result<CallToolResult, ErrorData> {
+        run(self.do_update_milestone(args))
+    }
+
+    #[tool(
+        description = "Delete a milestone. Issues that named it lose it. Returns the milestone."
+    )]
+    fn delete_milestone(
+        &self,
+        Parameters(args): Parameters<DeleteMilestoneArgs>,
+    ) -> Result<CallToolResult, ErrorData> {
+        run(self.do_delete_milestone(args))
+    }
+
+    #[tool(description = "Post a project status update. Returns the project with its updates.")]
+    fn add_project_update(
+        &self,
+        Parameters(args): Parameters<AddProjectUpdateArgs>,
+    ) -> Result<CallToolResult, ErrorData> {
+        run(self.do_add_project_update(args))
+    }
+
+    #[tool(
+        description = "Add a resource link to a project. Returns the project with its resources."
+    )]
+    fn add_project_resource(
+        &self,
+        Parameters(args): Parameters<AddProjectResourceArgs>,
+    ) -> Result<CallToolResult, ErrorData> {
+        run(self.do_add_project_resource(args))
+    }
+
+    #[tool(
+        description = "Remove a resource link from a project. Returns the project with its resources."
+    )]
+    fn remove_project_resource(
+        &self,
+        Parameters(args): Parameters<RemoveProjectResourceArgs>,
+    ) -> Result<CallToolResult, ErrorData> {
+        run(self.do_remove_project_resource(args))
+    }
+
+    #[tool(
+        description = "Relate two issues: blocks, blocked_by, related or duplicate_of. The other issue says it back, and duplicate_of also moves the issue to Duplicate. Returns the issue."
+    )]
+    fn add_issue_relation(
+        &self,
+        Parameters(args): Parameters<IssueRelationArgs>,
+    ) -> Result<CallToolResult, ErrorData> {
+        run(self.do_add_issue_relation(args))
+    }
+
+    #[tool(
+        description = "Remove a relation between two issues, in both directions. Returns the issue."
+    )]
+    fn remove_issue_relation(
+        &self,
+        Parameters(args): Parameters<IssueRelationArgs>,
+    ) -> Result<CallToolResult, ErrorData> {
+        run(self.do_remove_issue_relation(args))
+    }
+
+    #[tool(
+        description = "Add a link to an issue: a pull request, a URL or a document. A merged pull request also moves the issue to Done. Returns the issue."
+    )]
+    fn add_issue_link(
+        &self,
+        Parameters(args): Parameters<AddIssueLinkArgs>,
+    ) -> Result<CallToolResult, ErrorData> {
+        run(self.do_add_issue_link(args))
+    }
+
+    #[tool(description = "Remove a link from an issue. Returns the issue.")]
+    fn remove_issue_link(
+        &self,
+        Parameters(args): Parameters<RemoveIssueLinkArgs>,
+    ) -> Result<CallToolResult, ErrorData> {
+        run(self.do_remove_issue_link(args))
     }
 }
 
@@ -894,6 +1784,7 @@ mod tests {
             assignee: None,
             labels: None,
             project: None,
+            team: None,
             due: None,
             estimate: None,
             parent: None,
@@ -1089,5 +1980,483 @@ mod tests {
             })
             .unwrap_err();
         assert!(err.contains("is deleted"), "unexpected error: {err}");
+    }
+
+    fn project_args(name: &str) -> UpdateProjectArgs {
+        UpdateProjectArgs {
+            name: name.into(),
+            rename: None,
+            description: None,
+            lead: None,
+            start: None,
+            target: None,
+            status: None,
+            health: None,
+            priority: None,
+            members: None,
+            archived: None,
+            clear: None,
+        }
+    }
+
+    fn issue_in(server: &HoopoeServer, project: &str, title: &str) -> IssueDetail {
+        let store = server.store();
+        server
+            .do_create_issue(CreateIssueArgs {
+                title: title.into(),
+                description: None,
+                project: project.into(),
+                team: store.teams[0].name.clone(),
+                status: None,
+                priority: None,
+                labels: None,
+                assignee: None,
+                parent: None,
+                triage: None,
+            })
+            .unwrap()
+    }
+
+    #[test]
+    fn a_null_health_clears_it() {
+        let server = scratch("health-null");
+        let name = server.store().projects[0].name.clone();
+
+        let mut args = project_args(&name);
+        args.health = Some(Some("At risk".into()));
+        let set = server.do_update_project(args).unwrap();
+        assert_eq!(set.view.health.as_deref(), Some("AtRisk"));
+
+        let mut args = project_args(&name);
+        args.health = Some(None);
+        let cleared = server.do_update_project(args).unwrap();
+        assert_eq!(cleared.view.health, None, "a null health clears it");
+
+        let mut args = project_args(&name);
+        args.health = Some(Some("On track".into()));
+        server.do_update_project(args).unwrap();
+        let mut args = project_args(&name);
+        args.description = Some("Still here".into());
+        let kept = server.do_update_project(args).unwrap();
+        assert_eq!(
+            kept.view.health.as_deref(),
+            Some("OnTrack"),
+            "an omitted health leaves it alone"
+        );
+    }
+
+    #[test]
+    fn delete_project_counts_only_live_issues() {
+        let server = scratch("delete-count");
+        let team = server.store().teams[0].name.clone();
+        let project = server
+            .do_create_project(CreateProjectArgs {
+                name: "Doomed".into(),
+                key: Some("DMD".into()),
+                team,
+                description: None,
+                lead: None,
+                start: None,
+                target: None,
+            })
+            .unwrap();
+        issue_in(&server, &project.view.name, "Live issue");
+        let dead = issue_in(&server, &project.view.name, "Trashed issue");
+        server
+            .do_delete_issue(DeleteIssueArgs {
+                key: dead.summary.key,
+            })
+            .unwrap();
+
+        let deleted = server
+            .do_delete_project(DeleteProjectArgs {
+                name: project.view.name.clone(),
+            })
+            .unwrap();
+        assert_eq!(deleted.issues_moved, 1, "trashed issues are not counted");
+    }
+
+    #[test]
+    fn cycles_are_created_edited_and_deleted() {
+        let server = scratch("cycles");
+        let created = server
+            .do_create_cycle(CreateCycleArgs {
+                name: "Sprint 1".into(),
+                start: "2026-12-01".into(),
+                end: "2026-12-14".into(),
+            })
+            .unwrap();
+        assert_eq!(created.name, "Sprint 1");
+        assert!(!created.closed);
+
+        let issue = create(&server, "Cycle issue");
+        let mut args = update_args(&issue.summary.key);
+        args.cycle = Some("Sprint 1".into());
+        let scheduled = server.do_update_issue(args).unwrap();
+        assert_eq!(scheduled.summary.cycle.as_deref(), Some("Sprint 1"));
+
+        let updated = server
+            .do_update_cycle(UpdateCycleArgs {
+                name: "Sprint 1".into(),
+                rename: Some("Sprint 1b".into()),
+                start: None,
+                end: Some("2026-12-20".into()),
+                closed: Some(true),
+            })
+            .unwrap();
+        assert_eq!(updated.name, "Sprint 1b");
+        assert_eq!(updated.end, "2026-12-20");
+        assert!(updated.closed);
+        assert_eq!(updated.issues, 1, "the issue followed the rename");
+        let read = server
+            .do_get_issue(GetIssueArgs {
+                key: issue.summary.key.clone(),
+            })
+            .unwrap();
+        assert_eq!(read.summary.cycle.as_deref(), Some("Sprint 1b"));
+
+        let deleted = server
+            .do_delete_cycle(DeleteCycleArgs {
+                name: "Sprint 1b".into(),
+            })
+            .unwrap();
+        assert_eq!(deleted.issues_cleared, 1);
+        let read = server
+            .do_get_issue(GetIssueArgs {
+                key: issue.summary.key,
+            })
+            .unwrap();
+        assert_eq!(read.summary.cycle, None);
+
+        let err = server
+            .do_create_cycle(CreateCycleArgs {
+                name: "Backwards".into(),
+                start: "2026-12-20".into(),
+                end: "2026-12-01".into(),
+            })
+            .unwrap_err();
+        assert!(err.contains("end before it starts"), "unexpected: {err}");
+    }
+
+    #[test]
+    fn documents_are_created_linked_and_deleted() {
+        let server = scratch("documents");
+        let team = server.store().teams[0].name.clone();
+        let document = server
+            .do_create_document(CreateDocumentArgs {
+                title: "Runbook".into(),
+                body: Some("# Runbook".into()),
+                team: Some(team.clone()),
+            })
+            .unwrap();
+        assert_eq!(document.summary.title, "Runbook");
+        assert_eq!(document.summary.team.as_deref(), Some(team.as_str()));
+
+        let issue = create(&server, "Documented issue");
+        let linked = server
+            .do_link_document(LinkDocumentArgs {
+                document: document.summary.id,
+                key: issue.summary.key.clone(),
+            })
+            .unwrap();
+        assert_eq!(linked.summary.issues, vec![issue.summary.key.clone()]);
+        let read = server
+            .do_get_issue(GetIssueArgs {
+                key: issue.summary.key.clone(),
+            })
+            .unwrap();
+        assert!(read.links.iter().any(|l| l.label == "Runbook"));
+
+        let updated = server
+            .do_update_document(UpdateDocumentArgs {
+                id: document.summary.id,
+                title: Some("Runbook v2".into()),
+                body: None,
+                pinned: Some(true),
+                team: Some(None),
+            })
+            .unwrap();
+        assert_eq!(updated.summary.title, "Runbook v2");
+        assert!(updated.summary.pinned);
+        assert_eq!(updated.summary.team, None);
+
+        let unlinked = server
+            .do_unlink_document(LinkDocumentArgs {
+                document: document.summary.id,
+                key: issue.summary.key.clone(),
+            })
+            .unwrap();
+        assert!(unlinked.summary.issues.is_empty());
+        let read = server
+            .do_get_issue(GetIssueArgs {
+                key: issue.summary.key,
+            })
+            .unwrap();
+        assert!(read.links.is_empty());
+
+        server
+            .do_delete_document(DeleteDocumentArgs {
+                id: document.summary.id,
+            })
+            .unwrap();
+        let err = server
+            .do_get_document(GetDocumentArgs {
+                id: Some(document.summary.id),
+                title: None,
+            })
+            .unwrap_err();
+        assert!(err.contains("no document"), "unexpected: {err}");
+    }
+
+    #[test]
+    fn milestones_are_created_edited_and_deleted() {
+        let server = scratch("milestones");
+        let project = server.store().projects[0].name.clone();
+        let created = server
+            .do_create_milestone(CreateMilestoneArgs {
+                project: project.clone(),
+                name: "Launch".into(),
+                target: Some("2027-01-15".into()),
+            })
+            .unwrap();
+        assert_eq!(created.target.as_deref(), Some("2027-01-15"));
+
+        let issue = create(&server, "Milestoned issue");
+        let mut args = update_args(&issue.summary.key);
+        args.milestone = Some("Launch".into());
+        let set = server.do_update_issue(args).unwrap();
+        assert_eq!(set.summary.milestone.as_deref(), Some("Launch"));
+
+        let moved = server
+            .do_update_milestone(UpdateMilestoneArgs {
+                project: project.clone(),
+                name: "Launch".into(),
+                target: Some(Some("2027-02-01".into())),
+            })
+            .unwrap();
+        assert_eq!(moved.target.as_deref(), Some("2027-02-01"));
+        let cleared = server
+            .do_update_milestone(UpdateMilestoneArgs {
+                project: project.clone(),
+                name: "Launch".into(),
+                target: Some(None),
+            })
+            .unwrap();
+        assert_eq!(cleared.target, None);
+
+        server
+            .do_delete_milestone(DeleteMilestoneArgs {
+                project,
+                name: "Launch".into(),
+            })
+            .unwrap();
+        let read = server
+            .do_get_issue(GetIssueArgs {
+                key: issue.summary.key,
+            })
+            .unwrap();
+        assert_eq!(
+            read.summary.milestone, None,
+            "a deleted milestone leaves the issue"
+        );
+    }
+
+    #[test]
+    fn relations_and_links_round_trip() {
+        let server = scratch("relations");
+        let a = create(&server, "Blocker");
+        let b = create(&server, "Blocked");
+
+        let related = server
+            .do_add_issue_relation(IssueRelationArgs {
+                key: a.summary.key.clone(),
+                kind: "blocks".into(),
+                other: b.summary.key.clone(),
+            })
+            .unwrap();
+        assert!(related
+            .relations
+            .iter()
+            .any(|r| r.kind == "Blocks" && r.issue == b.summary.key));
+        let back = server
+            .do_get_issue(GetIssueArgs {
+                key: b.summary.key.clone(),
+            })
+            .unwrap();
+        assert!(back
+            .relations
+            .iter()
+            .any(|r| r.kind == "BlockedBy" && r.issue == a.summary.key));
+
+        let removed = server
+            .do_remove_issue_relation(IssueRelationArgs {
+                key: a.summary.key.clone(),
+                kind: "blocks".into(),
+                other: b.summary.key.clone(),
+            })
+            .unwrap();
+        assert!(removed.relations.is_empty());
+        let back = server
+            .do_get_issue(GetIssueArgs {
+                key: b.summary.key.clone(),
+            })
+            .unwrap();
+        assert!(back.relations.is_empty());
+
+        let linked = server
+            .do_add_issue_link(AddIssueLinkArgs {
+                key: b.summary.key.clone(),
+                label: "PR #12".into(),
+                url: "https://example.com/pr/12".into(),
+                kind: Some("pull_request".into()),
+                state: Some("merged".into()),
+            })
+            .unwrap();
+        assert!(linked.links.iter().any(|l| l.label == "PR #12"));
+        assert_eq!(
+            linked.summary.status, "Done",
+            "a merged pull request closes the issue"
+        );
+
+        let unlinked = server
+            .do_remove_issue_link(RemoveIssueLinkArgs {
+                key: b.summary.key,
+                label: "PR #12".into(),
+            })
+            .unwrap();
+        assert!(unlinked.links.is_empty());
+    }
+
+    #[test]
+    fn an_issue_moves_to_another_team() {
+        let server = scratch("move-team");
+        server
+            .write(|workspace| {
+                workspace.apply(Command::CreateTeam {
+                    name: "Platform".into(),
+                    key: "PLT".into(),
+                    rgb: Some((120, 90, 200)),
+                });
+                Ok(())
+            })
+            .unwrap();
+        let issue = create(&server, "Movable issue");
+        assert!(issue.summary.key.starts_with("DSN-") || !issue.summary.key.contains("-"));
+        let mut args = update_args(&issue.summary.key);
+        args.team = Some("Platform".into());
+        let moved = server.do_update_issue(args).unwrap();
+        assert_eq!(moved.summary.team, "Platform");
+        assert_eq!(
+            moved.summary.key,
+            format!("PLT-{}", moved.summary.number),
+            "the key takes the new team's prefix"
+        );
+
+        let err = server
+            .do_update_issue(UpdateIssueArgs {
+                team: Some("No Such Team".into()),
+                ..update_args(&moved.summary.key)
+            })
+            .unwrap_err();
+        assert!(err.contains("Unknown team"), "unexpected: {err}");
+    }
+
+    #[test]
+    fn a_comment_is_edited_and_deleted() {
+        let server = scratch("edit-comment");
+        let issue = create(&server, "Commented issue");
+        let added = server
+            .do_add_comment(AddCommentArgs {
+                key: issue.summary.key.clone(),
+                body: "First".into(),
+            })
+            .unwrap();
+        assert_eq!(added.index, 0);
+
+        let edited = server
+            .do_edit_comment(EditCommentArgs {
+                key: issue.summary.key.clone(),
+                index: 0,
+                body: "Rewritten".into(),
+            })
+            .unwrap();
+        assert_eq!(edited.body, "Rewritten");
+
+        let listed = server
+            .do_list_comments(ListCommentsArgs {
+                key: issue.summary.key.clone(),
+            })
+            .unwrap();
+        assert_eq!(listed.len(), 1);
+        assert_eq!(listed[0].body, "Rewritten");
+
+        let key = issue.summary.key.clone();
+        server
+            .do_delete_comment(DeleteCommentArgs {
+                key: key.clone(),
+                index: 0,
+            })
+            .unwrap();
+        let listed = server
+            .do_list_comments(ListCommentsArgs { key: key.clone() })
+            .unwrap();
+        assert!(listed.is_empty());
+
+        let err = server
+            .do_edit_comment(EditCommentArgs {
+                key,
+                index: 0,
+                body: "Gone".into(),
+            })
+            .unwrap_err();
+        assert!(err.contains("no comment"), "unexpected: {err}");
+    }
+
+    #[test]
+    fn project_updates_and_resources_round_trip() {
+        let server = scratch("project-detail");
+        let project = server.store().projects[0].name.clone();
+
+        let updated = server
+            .do_add_project_update(AddProjectUpdateArgs {
+                project: project.clone(),
+                body: "First update".into(),
+                via: Some("MCP".into()),
+            })
+            .unwrap();
+        assert_eq!(
+            updated.updates.last().map(|u| u.body.as_str()),
+            Some("First update")
+        );
+        assert_eq!(
+            updated.updates.last().and_then(|u| u.via.as_deref()),
+            Some("MCP")
+        );
+
+        let with_resource = server
+            .do_add_project_resource(AddProjectResourceArgs {
+                project: project.clone(),
+                label: "Figma".into(),
+                url: Some("https://figma.com/x".into()),
+            })
+            .unwrap();
+        assert!(with_resource.resources.iter().any(|r| r.label == "Figma"));
+
+        let err = server
+            .do_add_project_resource(AddProjectResourceArgs {
+                project: project.clone(),
+                label: "Figma".into(),
+                url: None,
+            })
+            .unwrap_err();
+        assert!(err.contains("already has a resource"), "unexpected: {err}");
+
+        let removed = server
+            .do_remove_project_resource(RemoveProjectResourceArgs {
+                project,
+                label: "Figma".into(),
+            })
+            .unwrap();
+        assert!(!removed.resources.iter().any(|r| r.label == "Figma"));
     }
 }

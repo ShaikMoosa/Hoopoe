@@ -59,6 +59,40 @@ pub fn parse_health(value: &str) -> Result<model::ProjectHealth, String> {
     }
 }
 
+pub fn parse_relation_kind(value: &str) -> Result<model::RelationKind, String> {
+    match normalise(value).as_str() {
+        "blocks" => Ok(model::RelationKind::Blocks),
+        "blockedby" => Ok(model::RelationKind::BlockedBy),
+        "related" => Ok(model::RelationKind::Related),
+        "duplicateof" | "duplicate" => Ok(model::RelationKind::DuplicateOf),
+        _ => Err(format!(
+            "Unknown relation kind '{value}'. Use blocks, blocked_by, related or duplicate_of."
+        )),
+    }
+}
+
+pub fn parse_link_kind(value: &str) -> Result<model::LinkKind, String> {
+    match normalise(value).as_str() {
+        "pullrequest" | "pr" | "pull" => Ok(model::LinkKind::PullRequest),
+        "url" | "link" | "web" => Ok(model::LinkKind::Url),
+        "document" | "doc" => Ok(model::LinkKind::Document),
+        _ => Err(format!(
+            "Unknown link kind '{value}'. Use pull_request, url or document."
+        )),
+    }
+}
+
+pub fn parse_link_state(value: &str) -> Result<model::LinkState, String> {
+    match normalise(value).as_str() {
+        "open" => Ok(model::LinkState::Open),
+        "merged" => Ok(model::LinkState::Merged),
+        "closed" => Ok(model::LinkState::Closed),
+        _ => Err(format!(
+            "Unknown link state '{value}'. Use open, merged or closed."
+        )),
+    }
+}
+
 /// A due date as `YYYY-MM-DD`, or the day number the store uses.
 pub fn parse_day(value: &str) -> Result<i64, String> {
     let text = value.trim();
@@ -272,11 +306,21 @@ pub fn issue_detail(store: &Store, issue: &Issue) -> IssueDetail {
         comments: issue
             .comments
             .iter()
-            .map(|c| CommentView {
+            .enumerate()
+            .map(|(index, c)| CommentView {
+                index,
                 author: c.author.clone(),
                 body: c.body.clone(),
                 day: iso(c.day),
                 attachment: c.attachment.as_ref().map(|a| a.name.clone()),
+                reactions: c
+                    .reactions
+                    .iter()
+                    .map(|r| ReactionView {
+                        emoji: r.emoji.clone(),
+                        people: r.people.clone(),
+                    })
+                    .collect(),
             })
             .collect(),
     }
@@ -345,6 +389,13 @@ pub fn project_detail(store: &Store, project: &Project) -> ProjectDetail {
                 via: u.via.clone(),
             })
             .collect(),
+    }
+}
+
+pub fn milestone_view(milestone: &model::Milestone) -> MilestoneView {
+    MilestoneView {
+        name: milestone.name.clone(),
+        target: milestone.target.map(iso),
     }
 }
 

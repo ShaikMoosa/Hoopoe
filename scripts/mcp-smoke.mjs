@@ -128,6 +128,27 @@ try {
     "create_project",
     "update_project",
     "delete_project",
+    "create_cycle",
+    "update_cycle",
+    "delete_cycle",
+    "create_document",
+    "update_document",
+    "delete_document",
+    "link_document",
+    "unlink_document",
+    "create_milestone",
+    "update_milestone",
+    "delete_milestone",
+    "add_project_update",
+    "add_project_resource",
+    "remove_project_resource",
+    "add_issue_relation",
+    "remove_issue_relation",
+    "add_issue_link",
+    "remove_issue_link",
+    "edit_comment",
+    "delete_comment",
+    "toggle_reaction",
   ]) {
     assert.ok(names.includes(expected), `tools/list is missing ${expected}`);
   }
@@ -273,6 +294,152 @@ try {
   const back = await call("list_issues", { project: project.name });
   assert.ok(back.issues.some((issue) => issue.key === child.key), "the child should come back");
   pass("delete_issue and restore_issue (with a sub-issue)");
+
+  const unhealthy = await call("update_project", { name: project.name, health: "On track" });
+  assert.ok(unhealthy.health, "health was not set");
+  const healthy = await call("update_project", { name: project.name, health: null });
+  assert.equal(healthy.health, null, "a null health should clear it");
+  pass("update_project (null health clears it)");
+
+  const cycle = await call("create_cycle", {
+    name: "Smoke cycle",
+    start: "2026-12-01",
+    end: "2026-12-14",
+  });
+  assert.equal(cycle.name, "Smoke cycle");
+  const scheduled = await call("update_issue", { key: created.key, cycle: "Smoke cycle" });
+  assert.equal(scheduled.cycle, "Smoke cycle");
+  const cycleEdited = await call("update_cycle", {
+    name: "Smoke cycle",
+    rename: "Smoke cycle renamed",
+    closed: true,
+  });
+  assert.equal(cycleEdited.name, "Smoke cycle renamed");
+  assert.equal(cycleEdited.closed, true);
+  assert.equal(cycleEdited.issues, 1, "the issue should follow the rename");
+  const cycleDeleted = await call("delete_cycle", { name: "Smoke cycle renamed" });
+  assert.equal(cycleDeleted.issues_cleared, 1);
+  const unscheduled = await call("get_issue", { key: created.key });
+  assert.equal(unscheduled.cycle, null);
+  pass("cycles (create, assign, rename, close, delete)");
+
+  const document = await call("create_document", {
+    title: "Smoke doc",
+    body: "# Smoke doc",
+    team: team.name,
+  });
+  assert.equal(document.title, "Smoke doc");
+  const linkedDoc = await call("link_document", { document: document.id, key: created.key });
+  assert.ok(linkedDoc.issues.includes(created.key), "the document should list the issue");
+  const editedDoc = await call("update_document", {
+    id: document.id,
+    title: "Smoke doc v2",
+    pinned: true,
+    team: null,
+  });
+  assert.equal(editedDoc.title, "Smoke doc v2");
+  assert.equal(editedDoc.team, null);
+  const unlinkedDoc = await call("unlink_document", { document: document.id, key: created.key });
+  assert.equal(unlinkedDoc.issues.length, 0);
+  await call("delete_document", { id: document.id });
+  const docErr = await toolError("get_document", { id: document.id });
+  assert.ok(docErr.includes("no document"), `unexpected error text: ${docErr}`);
+  pass("documents (create, link, edit, unlink, delete)");
+
+  const milestone = await call("create_milestone", {
+    project: project.name,
+    name: "Smoke milestone",
+    target: "2027-01-15",
+  });
+  assert.equal(milestone.target, "2027-01-15");
+  const movedMilestone = await call("update_milestone", {
+    project: project.name,
+    name: "Smoke milestone",
+    target: "2027-02-01",
+  });
+  assert.equal(movedMilestone.target, "2027-02-01");
+  const withMilestone = await call("update_issue", {
+    key: created.key,
+    milestone: "Smoke milestone",
+  });
+  assert.equal(withMilestone.milestone, "Smoke milestone");
+  await call("delete_milestone", { project: project.name, name: "Smoke milestone" });
+  const stripped = await call("get_issue", { key: created.key });
+  assert.equal(stripped.milestone, null, "a deleted milestone should leave the issue");
+  pass("milestones (create, move, assign, delete)");
+
+  const related = await call("add_issue_relation", {
+    key: created.key,
+    kind: "blocks",
+    other: child.key,
+  });
+  assert.ok(
+    related.relations.some((r) => r.kind === "Blocks" && r.issue === child.key),
+    "the relation should be on the issue",
+  );
+  const backRelated = await call("get_issue", { key: child.key });
+  assert.ok(
+    backRelated.relations.some((r) => r.kind === "BlockedBy" && r.issue === created.key),
+    "the other issue should say it back",
+  );
+  const unlinked = await call("remove_issue_relation", {
+    key: created.key,
+    kind: "blocks",
+    other: child.key,
+  });
+  assert.equal(unlinked.relations.length, 0);
+  pass("relations (blocks, reverse, remove)");
+
+  const linked = await call("add_issue_link", {
+    key: child.key,
+    label: "PR #99",
+    url: "https://example.com/pr/99",
+    kind: "pull_request",
+    state: "merged",
+  });
+  assert.ok(linked.links.some((l) => l.label === "PR #99"), "the link should be on the issue");
+  assert.equal(linked.status, "Done", "a merged pull request should close the issue");
+  const linkless = await call("remove_issue_link", { key: child.key, label: "PR #99" });
+  assert.equal(linkless.links.length, 0);
+  pass("issue links (add merged PR, remove)");
+
+  const projectUpdate = await call("add_project_update", {
+    project: project.name,
+    body: "Smoke update",
+    via: "smoke test",
+  });
+  assert.equal(projectUpdate.updates.at(-1).body, "Smoke update");
+  const withResource = await call("add_project_resource", {
+    project: project.name,
+    label: "Smoke resource",
+    url: "https://example.com",
+  });
+  assert.ok(withResource.resources.some((r) => r.label === "Smoke resource"));
+  const withoutResource = await call("remove_project_resource", {
+    project: project.name,
+    label: "Smoke resource",
+  });
+  assert.ok(!withoutResource.resources.some((r) => r.label === "Smoke resource"));
+  pass("project updates and resources");
+
+  const toEdit = await call("add_comment", { key: child.key, body: "Draft comment" });
+  assert.equal(toEdit.index, 0);
+  const edited = await call("edit_comment", { key: child.key, index: 0, body: "Edited comment" });
+  assert.equal(edited.body, "Edited comment");
+  const comments = await call("list_comments", { key: child.key });
+  assert.equal(comments.comments[0].body, "Edited comment");
+  await call("delete_comment", { key: child.key, index: 0 });
+  const after = await call("list_comments", { key: child.key });
+  assert.equal(after.comments.length, 0);
+  pass("comments (edit, delete)");
+
+  await call("add_comment", { key: child.key, body: "React to me" });
+  const reacted = await call("toggle_reaction", { key: child.key, index: 0, emoji: "👍" });
+  assert.equal(reacted.reactions[0].emoji, "👍");
+  assert.equal(reacted.reactions[0].people.length, 1);
+  const unreacted = await call("toggle_reaction", { key: child.key, index: 0, emoji: "👍" });
+  assert.equal(unreacted.reactions.length, 0, "toggling the same emoji removes it");
+  pass("comment reactions (toggle on and off)");
 
   const storeFile = path.join(local, "Hoopoe Workspace", "store.json");
   const store = JSON.parse(fs.readFileSync(storeFile, "utf8"));

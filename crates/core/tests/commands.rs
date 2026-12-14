@@ -960,6 +960,7 @@ fn set_notification_read_marks_one_as_read() {
             day: 20800,
             to: "Avery Quinn".into(),
             read: false,
+            archived: false,
         },
         Notification {
             id: 2,
@@ -970,6 +971,7 @@ fn set_notification_read_marks_one_as_read() {
             day: 20801,
             to: "Avery Quinn".into(),
             read: false,
+            archived: false,
         },
     ];
     run(&mut w, json!({ "type": "SetNotificationRead", "id": 2 }));
@@ -990,6 +992,7 @@ fn mark_notifications_read_marks_them_all_and_stamps_the_inbox() {
             day: 20800,
             to: "Avery Quinn".into(),
             read: false,
+            archived: false,
         },
         Notification {
             id: 2,
@@ -1000,6 +1003,7 @@ fn mark_notifications_read_marks_them_all_and_stamps_the_inbox() {
             day: 20801,
             to: "Avery Quinn".into(),
             read: false,
+            archived: false,
         },
     ];
     run(&mut w, json!({ "type": "MarkNotificationsRead" }));
@@ -2033,4 +2037,163 @@ fn features_and_setup_progress_are_kept() {
         json!({ "type": "SetSetupDone", "id": "triage", "done": false }),
     );
     assert!(!w.store.setup_done.iter().any(|s| s == "triage"));
+}
+
+#[test]
+fn a_comment_is_edited_and_deleted_by_its_author() {
+    let mut w = ws();
+    let number = w.store.issues[0].number;
+    let me = w.store.me.clone();
+    run(
+        &mut w,
+        json!({ "type": "AddComment", "number": number, "body": "First draft" }),
+    );
+    let before = issue(&w, number).comments.len();
+    assert!(before >= 1);
+    let index = (before - 1) as u32;
+
+    run(
+        &mut w,
+        json!({ "type": "EditComment", "number": number, "index": index, "body": "Second draft" }),
+    );
+    assert_eq!(
+        issue(&w, number).comments[index as usize].body,
+        "Second draft"
+    );
+    assert_eq!(issue(&w, number).comments[index as usize].author, me);
+
+    run(
+        &mut w,
+        json!({ "type": "DeleteComment", "number": number, "index": index }),
+    );
+    assert_eq!(issue(&w, number).comments.len(), before - 1);
+}
+
+#[test]
+fn another_authors_comment_is_left_alone() {
+    let mut w = ws();
+    let number = w.store.issues[0].number;
+    w.store.issues[0].comments.push(model::Comment {
+        author: "Someone Else".into(),
+        body: "Theirs".into(),
+        day: 20000,
+        attachment: None,
+        reactions: Vec::new(),
+    });
+    let index = (issue(&w, number).comments.len() - 1) as u32;
+    run(
+        &mut w,
+        json!({ "type": "EditComment", "number": number, "index": index, "body": "Rewritten" }),
+    );
+    assert_eq!(issue(&w, number).comments[index as usize].body, "Theirs");
+    run(
+        &mut w,
+        json!({ "type": "DeleteComment", "number": number, "index": index }),
+    );
+    assert_eq!(
+        issue(&w, number).comments[index as usize].body,
+        "Theirs",
+        "someone else's comment is not deleted"
+    );
+}
+
+#[test]
+fn notifications_are_archived_one_at_a_time_and_in_bulk() {
+    let mut w = ws();
+    let me = w.store.me.clone();
+    w.store.notifications = vec![
+        Notification {
+            id: 1,
+            kind: NotificationKind::Comment,
+            issue: w.store.issues[0].number,
+            actor: "Avery Quinn".into(),
+            body: "Read one".into(),
+            day: 20000,
+            to: me.clone(),
+            read: true,
+            archived: false,
+        },
+        Notification {
+            id: 2,
+            kind: NotificationKind::Comment,
+            issue: w.store.issues[0].number,
+            actor: "Avery Quinn".into(),
+            body: "Unread one".into(),
+            day: 20000,
+            to: me.clone(),
+            read: false,
+            archived: false,
+        },
+    ];
+
+    run(
+        &mut w,
+        json!({ "type": "ArchiveNotification", "id": 1, "archived": true }),
+    );
+    assert!(
+        w.store
+            .notifications
+            .iter()
+            .find(|n| n.id == 1)
+            .unwrap()
+            .archived
+    );
+    assert!(
+        !w.store
+            .notifications
+            .iter()
+            .find(|n| n.id == 2)
+            .unwrap()
+            .archived
+    );
+
+    run(&mut w, json!({ "type": "ArchiveReadNotifications" }));
+    assert!(
+        w.store
+            .notifications
+            .iter()
+            .find(|n| n.id == 1)
+            .unwrap()
+            .archived
+    );
+    assert!(
+        !w.store
+            .notifications
+            .iter()
+            .find(|n| n.id == 2)
+            .unwrap()
+            .archived,
+        "an unread notification is not archived in bulk"
+    );
+}
+
+#[test]
+fn a_reaction_is_toggled_on_and_off() {
+    let mut w = ws();
+    let number = w.store.issues[0].number;
+    run(
+        &mut w,
+        json!({ "type": "AddComment", "number": number, "body": "Nice" }),
+    );
+    let index = (issue(&w, number).comments.len() - 1) as u32;
+
+    run(
+        &mut w,
+        json!({ "type": "ToggleReaction", "number": number, "index": index, "emoji": "👍" }),
+    );
+    let comment = &issue(&w, number).comments[index as usize];
+    assert_eq!(comment.reactions.len(), 1);
+    assert_eq!(comment.reactions[0].emoji, "👍");
+    assert_eq!(comment.reactions[0].people.len(), 1);
+
+    run(
+        &mut w,
+        json!({ "type": "ToggleReaction", "number": number, "index": index, "emoji": "👍" }),
+    );
+    assert!(
+        issue(&w, number).comments[index as usize]
+            .reactions
+            .is_empty(),
+        "toggling the same emoji removes it"
+    );
 }

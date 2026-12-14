@@ -1,3 +1,53 @@
+# Hoopoe 0.8.0
+
+A second parity batch: comments react, cycles chart, documents read, teams archive.
+
+Comments take emoji reactions (a chip per emoji with a count, toggled per person,
+also over MCP `toggle_reaction`). Each cycle opens a page with scope, completed
+count, a progress bar and a burndown drawn from the issues' own activity; it is
+the current cycle that `G V` reaches. Documents read as Markdown with Edit
+switching to the textarea, matching issue pages. `G X` opens a team archive
+with deleted issues (restore), archived projects (unarchive) and documents.
+
+# Hoopoe 0.7.0
+
+Markdown, issue stepping, comment editing, inbox filters and a shortcut sweep.
+
+Issue descriptions and comments now render as Markdown — headings, lists,
+task items, fenced code, quotes, links and inline emphasis — from React
+elements, so stored HTML never runs. The issue page gains a position counter
+with previous/next buttons that step through the team's issues newest first,
+skipping the trash. Comments can be edited and deleted by their author, in the
+page and over MCP (`edit_comment`, `delete_comment`). The inbox filters All /
+Unread and archives a notification or every read one; archived notifications
+leave the count. Issues can move to another team from the header (`Ctrl ⇧ M`)
+or the issue menu, taking the new team's key and clearing a project that
+belonged to the old team; MCP `update_issue` gains a `team` argument.
+
+Every shortcut in the drawer now does something: `G R`, `G S`, `G J`, `G L`,
+`G N`, `G -` and `G Q` route to their screens (initiatives, dashboards and
+customers say plainly they are not part of Hoopoe), and `O D`, `O T`, `O C`
+and `O U` open document, team, cycle and user pickers. Shortcuts that cannot
+work in a single local workspace — switch workspace, log out, split view,
+toasts, reminders — are no longer listed.
+
+# Hoopoe 0.6.0
+
+MCP coverage for the rest of the workspace, and two fixes found by testing.
+
+An agent can now create, edit and delete cycles; create, edit, link and delete
+documents; create, move and delete milestones; post project updates and manage
+project resources; and relate issues (blocks, blocked by, related, duplicate)
+and link them to pull requests, URLs and documents. That is 18 new tools, 37 in
+all, each running the same commands as the window. Cycles gain an `UpdateCycle`
+command so their dates, closed state and name can change; a rename moves the
+cycle on every issue in it.
+
+Two fixes: `update_project` now treats an explicit `null` as clearing the
+field, so `"health": null` empties it instead of silently doing nothing (the
+`clear` list still works); and `delete_project` counts only live issues in
+`issues_moved`, leaving trashed ones out of the tally.
+
 # Hoopoe 0.5.0
 
 MCP issue lifecycle, triage and a clear-labels fix.

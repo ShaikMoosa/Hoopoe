@@ -37,6 +37,13 @@ pub struct UiState {
     /// The view each screen opens first, keyed "issues" or "projects".
     #[serde(default, rename = "defaultView")]
     pub default_view: BTreeMap<String, String>,
+    /// Which inbox filter is in force: "all" or "unread".
+    #[serde(default = "inbox_all", rename = "inboxFilter")]
+    pub inbox_filter: String,
+}
+
+fn inbox_all() -> String {
+    "all".into()
 }
 
 /// The filters a view can narrow its issues with. Every field is optional, so
@@ -94,6 +101,7 @@ impl UiState {
             display_defaults: BTreeMap::new(),
             filters: BTreeMap::new(),
             default_view: BTreeMap::new(),
+            inbox_filter: "all".into(),
         }
     }
 }
@@ -281,6 +289,19 @@ pub struct DocumentPatch {
     pub team: Option<Option<String>>,
 }
 
+/// What can change about a cycle. A rename moves the cycle on every issue.
+#[derive(Deserialize, Clone, Default, Debug)]
+pub struct CyclePatch {
+    #[serde(default)]
+    pub name: Option<String>,
+    #[serde(default)]
+    pub start: Option<i64>,
+    #[serde(default)]
+    pub end: Option<i64>,
+    #[serde(default)]
+    pub closed: Option<bool>,
+}
+
 /// What can change about a label. A rename moves the label on every issue.
 #[derive(Deserialize, Default, Debug)]
 pub struct LabelPatch {
@@ -394,6 +415,8 @@ pub struct UiPatch {
     pub filters: Option<BTreeMap<String, ViewFilter>>,
     #[serde(default, rename = "defaultView")]
     pub default_view: Option<BTreeMap<String, String>>,
+    #[serde(default, rename = "inboxFilter")]
+    pub inbox_filter: Option<String>,
 }
 
 /// What the window can ask for. A command the core does not know fails to
@@ -685,6 +708,11 @@ pub enum Command {
         start: i64,
         end: i64,
     },
+    UpdateCycle {
+        name: String,
+        #[serde(default)]
+        patch: CyclePatch,
+    },
     CloseCycle {
         name: String,
         closed: bool,
@@ -696,6 +724,25 @@ pub enum Command {
         id: u32,
     },
     MarkNotificationsRead,
+    ArchiveNotification {
+        id: u32,
+        archived: bool,
+    },
+    ArchiveReadNotifications,
+    EditComment {
+        number: u32,
+        index: u32,
+        body: String,
+    },
+    DeleteComment {
+        number: u32,
+        index: u32,
+    },
+    ToggleReaction {
+        number: u32,
+        index: u32,
+        emoji: String,
+    },
     SetUi {
         patch: UiPatch,
     },
@@ -759,6 +806,7 @@ fn notify(
             day,
             to: person.clone(),
             read: false,
+            archived: false,
         });
     }
 }
@@ -1261,6 +1309,7 @@ pub fn apply(store: &mut Store, ui: &mut UiState, command: Command) {
                     body: body.clone(),
                     day: today,
                     attachment,
+                    reactions: Vec::new(),
                 });
                 store.issues[i].updated = today;
                 let subscribers = store.issues[i].subscribers.clone();
@@ -1803,6 +1852,34 @@ pub fn apply(store: &mut Store, ui: &mut UiState, command: Command) {
         Command::CreateCycle { name, start, end } => {
             store.add_cycle(&name, start, end);
         }
+        Command::UpdateCycle { name, patch } => {
+            let rename = patch
+                .name
+                .map(|r| r.trim().to_string())
+                .filter(|r| !r.is_empty() && *r != name)
+                .filter(|r| !store.cycles.iter().any(|c| c.name == *r));
+            let Some(c) = store.cycles.iter_mut().find(|c| c.name == name) else {
+                return;
+            };
+            if let Some(start) = patch.start {
+                c.start = start;
+            }
+            if let Some(end) = patch.end {
+                c.end = end;
+            }
+            if let Some(closed) = patch.closed {
+                c.closed = closed;
+            }
+            if let Some(rename) = rename {
+                // The issues in the cycle follow the new name.
+                for issue in &mut store.issues {
+                    if issue.cycle.as_deref() == Some(name.as_str()) {
+                        issue.cycle = Some(rename.clone());
+                    }
+                }
+                c.name = rename;
+            }
+        }
         Command::CloseCycle { name, closed } => {
             if let Some(c) = store.cycles.iter_mut().find(|c| c.name == name) {
                 c.closed = closed;
@@ -1814,6 +1891,74 @@ pub fn apply(store: &mut Store, ui: &mut UiState, command: Command) {
         Command::SetNotificationRead { id } => {
             if let Some(n) = store.notifications.iter_mut().find(|n| n.id == id) {
                 n.read = true;
+            }
+        }
+        Command::ArchiveNotification { id, archived } => {
+            if let Some(n) = store.notifications.iter_mut().find(|n| n.id == id) {
+                n.archived = archived;
+            }
+        }
+        Command::ArchiveReadNotifications => {
+            for n in store.notifications.iter_mut() {
+                if (n.to.is_empty() || n.to == me) && n.read {
+                    n.archived = true;
+                }
+            }
+        }
+        Command::EditComment {
+            number,
+            index,
+            body,
+        } => {
+            if let Some(i) = store.issue_index(number) {
+                if let Some(comment) = store.issues[i].comments.get_mut(index as usize) {
+                    // Only the author may rewrite their own comment.
+                    if comment.author == me {
+                        comment.body = body;
+                        store.issues[i].updated = today;
+                    }
+                }
+            }
+        }
+        Command::DeleteComment { number, index } => {
+            if let Some(i) = store.issue_index(number) {
+                let own = store.issues[i]
+                    .comments
+                    .get(index as usize)
+                    .is_some_and(|c| c.author == me);
+                if own {
+                    store.issues[i].comments.remove(index as usize);
+                    store.issues[i].updated = today;
+                }
+            }
+        }
+        Command::ToggleReaction {
+            number,
+            index,
+            emoji,
+        } => {
+            let emoji = emoji.trim().to_string();
+            if emoji.is_empty() {
+                return;
+            }
+            if let Some(i) = store.issue_index(number) {
+                if let Some(comment) = store.issues[i].comments.get_mut(index as usize) {
+                    match comment.reactions.iter_mut().find(|r| r.emoji == emoji) {
+                        Some(reaction) => {
+                            if let Some(at) = reaction.people.iter().position(|p| p == &me) {
+                                reaction.people.remove(at);
+                            } else {
+                                reaction.people.push(me.clone());
+                            }
+                        }
+                        None => comment.reactions.push(model::Reaction {
+                            emoji,
+                            people: vec![me.clone()],
+                        }),
+                    }
+                    // An emoji nobody picked any more is dropped.
+                    comment.reactions.retain(|r| !r.people.is_empty());
+                }
             }
         }
         Command::MarkNotificationsRead => {
@@ -1845,6 +1990,9 @@ pub fn apply(store: &mut Store, ui: &mut UiState, command: Command) {
             }
             if let Some(v) = patch.sidebar_hidden {
                 ui.sidebar_hidden = v;
+            }
+            if let Some(v) = patch.inbox_filter {
+                ui.inbox_filter = v;
             }
             if let Some(display) = patch.display {
                 ui.display = display;
