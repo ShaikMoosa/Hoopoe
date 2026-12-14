@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useApp } from "../store";
 import { PALETTE } from "../palette";
 import type { Priority, ProjectStatus, Status, Template } from "../backend/types";
@@ -117,6 +117,17 @@ export function SettingsOverview() {
   const run = useApp((s) => s.run);
   const openInNewTab = useApp((s) => s.openInNewTab);
   const { store } = snap;
+  const [name, setName] = useState(store.workspace);
+  const [description, setDescription] = useState(store.workspace_description ?? "");
+  useEffect(() => {
+    setName(store.workspace);
+    setDescription(store.workspace_description ?? "");
+  }, [store.workspace, store.workspace_description]);
+  const saveWorkspace = (nextName: string, nextDescription: string) => {
+    void run({ type: "UpdateWorkspace", name: nextName, description: nextDescription });
+  };
+  const openScreen = (kind: "members" | "teams" | "customize", title: string) =>
+    openInNewTab({ id: `${kind}::all`, kind, team: null, target: null, view: "all", title });
   const [showCompleted, setShowCompleted] = useState(false);
   const [allChanges, setAllChanges] = useState(false);
   const [allIntegrations, setAllIntegrations] = useState(false);
@@ -175,6 +186,71 @@ export function SettingsOverview() {
     <div className="set-page">
       <h1>Overview</h1>
       <p className="set-blurb">Manage your workspace and make the most of it</p>
+
+      <section className="set-section">
+        <div className="set-section-head">
+          <h2>Workspace</h2>
+        </div>
+        <div className="set-card set-rows">
+          <div className="set-row is-column">
+            <input
+              className="set-input"
+              aria-label="Workspace name"
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+              onBlur={() => saveWorkspace(name, description)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter") {
+                  e.preventDefault();
+                  saveWorkspace(name, description);
+                  (e.target as HTMLInputElement).blur();
+                }
+              }}
+            />
+            <input
+              className="set-input"
+              aria-label="Workspace description"
+              placeholder="Add a description..."
+              value={description}
+              onChange={(e) => setDescription(e.target.value)}
+              onBlur={() => saveWorkspace(name, description)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter") {
+                  e.preventDefault();
+                  saveWorkspace(name, description);
+                  (e.target as HTMLInputElement).blur();
+                }
+              }}
+            />
+          </div>
+          <div className="set-row set-workspace-links">
+            <button className="set-link" onClick={() => openScreen("members", "Members")}>
+              Members
+            </button>
+            <button className="set-link" onClick={() => openScreen("teams", "Teams")}>
+              Teams
+            </button>
+            <button className="set-link" onClick={() => openScreen("customize", "Customize sidebar")}>
+              Customize sidebar
+            </button>
+            <button
+              className="set-link"
+              onClick={() =>
+                openInNewTab({
+                  id: "settings:issue-labels",
+                  kind: "settings",
+                  team: null,
+                  target: "issue-labels",
+                  view: null,
+                  title: "Settings › Labels",
+                })
+              }
+            >
+              Issue labels
+            </button>
+          </div>
+        </div>
+      </section>
 
       <section className="set-section">
         <div className="set-section-head">

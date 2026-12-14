@@ -13,6 +13,7 @@ import { TeamHome, WorkspaceHome } from "./components/Homes";
 import { ReviewsScreen } from "./components/Reviews";
 import { DraftsScreen, TriageScreen } from "./components/Triage";
 import { CustomizeScreen, MembersScreen, TeamsScreen } from "./components/People";
+import { NotInHoopoe } from "./components/NotInHoopoe";
 import { CommandMenu } from "./components/CommandMenu";
 import { ShortcutsDrawer } from "./components/ShortcutsDrawer";
 import { IssueComposer } from "./components/Composer";
@@ -1069,6 +1070,34 @@ export function App() {
               title: name,
             })
           }
+        />
+      </>
+    );
+  } else if (tab.kind === "agent") {
+    body = (
+      <>
+        <Header
+          title="Agent"
+          context={null}
+          onNewIssue={() => setComposer({ open: true, fullscreen: false, preset: null })}
+        />
+        <NotInHoopoe
+          title="The agent is not part of Hoopoe"
+          reason="An agent needs a hosted model, an environment and a key. Hoopoe runs locally and talks to nothing."
+        />
+      </>
+    );
+  } else if (tab.kind === "automations") {
+    body = (
+      <>
+        <Header
+          title="Automations"
+          context={null}
+          onNewIssue={() => setComposer({ open: true, fullscreen: false, preset: null })}
+        />
+        <NotInHoopoe
+          title="Automations are not part of Hoopoe"
+          reason="Automations need a scheduler that keeps running when the window is closed. Hoopoe has none; nothing runs on its own."
         />
       </>
     );

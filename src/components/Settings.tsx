@@ -4,6 +4,7 @@ import { useApp } from "../store";
 import { ShellFrame } from "./Shell";
 import { IconSearch } from "./Icons";
 import { SettingsLabels } from "./SettingsLabels";
+import { NotInHoopoe } from "./NotInHoopoe";
 import {
   SettingsInitiatives,
   SettingsOverview,
@@ -95,6 +96,98 @@ export function SettingsScreen({
     </aside>
   );
 
+  const openTab = useApp((s) => s.openTab);
+  // Pages whose feature is descoped say why, instead of pretending to have
+  // settings; a built feature that needs none says where it lives.
+  const deferred: Record<
+    string,
+    { reason: string; action?: { label: string; run: () => void } }
+  > = {
+    "issue-slas": {
+      reason:
+        "SLAs need a policy engine and a clock that keeps running. Hoopoe has neither, so it does not track time targets.",
+    },
+    "project-labels": {
+      reason: "Projects use the same labels as issues, so a second list would only duplicate them.",
+      action: { label: "Open issue labels", run: () => onPage("issue-labels") },
+    },
+    "project-templates": {
+      reason:
+        "Templates cover issues. Project templates would need a project body model the workspace does not have.",
+    },
+    "ai-agents": {
+      reason: "An agent needs a hosted model and an environment. Hoopoe runs locally and talks to nothing.",
+    },
+    code: {
+      reason:
+        "Pull requests and branches are links on issues. Hoopoe does not connect to a code host.",
+    },
+    automations: {
+      reason:
+        "Automations need a scheduler that runs when the window is closed. Hoopoe has none; nothing runs on its own.",
+    },
+    reviews: {
+      reason:
+        "Reviews are the pull-request links on issues, shown in the Reviews screen. There is nothing to configure.",
+      action: {
+        label: "Open Reviews",
+        run: () =>
+          openTab({
+            id: "reviews::all",
+            kind: "reviews",
+            team: null,
+            target: null,
+            view: "all",
+            title: "Reviews",
+          }),
+      },
+    },
+    documents: {
+      reason: "Documents are created from the Documents screen. There is nothing to configure.",
+      action: {
+        label: "Open Documents",
+        run: () =>
+          openTab({
+            id: "documents::all",
+            kind: "documents",
+            team: null,
+            target: null,
+            view: "all",
+            title: "Documents",
+          }),
+      },
+    },
+    "customer-requests": {
+      reason:
+        "Customer requests need a hosted inbox for customers to write to. Hoopoe has none.",
+    },
+    releases: {
+      reason: "Releases need a code host to know what shipped. Hoopoe has none.",
+    },
+    pulse: {
+      reason:
+        "Pulse is a hosted digest. The Inbox and each project's Activity already show what changed.",
+    },
+    asks: { reason: "Asks are a hosted question-and-answer surface. Hoopoe has none." },
+    emojis: { reason: "Custom emoji are not part of Hoopoe." },
+  };
+  const notBuilt = deferred[current.id];
+  if (notBuilt) {
+    return (
+      <ShellFrame title={`Settings › ${current.label}`} sidebar={sidebar}>
+        <div className="set-page">
+          <h1>{current.label}</h1>
+          <p className="set-blurb">{current.blurb}</p>
+          <NotInHoopoe
+            title={`${current.label} is not part of Hoopoe`}
+            reason={notBuilt.reason}
+            action={notBuilt.action}
+          />
+        </div>
+      </ShellFrame>
+    );
+  }
+
   const pageBody =
     current.id === "issue-labels" ? (
       <SettingsLabels />
@@ -148,6 +241,11 @@ function SettingsBody({ page: current }: { page: SettingsPage }) {
         p.updates.map((u) => ({ project: p.name, ...u })),
       );
       return (
+        <>
+        <p className="set-note">
+          The reference configures update reminders here. Hoopoe has no reminders; this lists the
+          updates already written on each project.
+        </p>
         <section className="set-card">
           <h2>Project updates</h2>
           <ul className="set-rows">
@@ -163,6 +261,7 @@ function SettingsBody({ page: current }: { page: SettingsPage }) {
             ) : null}
           </ul>
         </section>
+        </>
       );
     }
     default:

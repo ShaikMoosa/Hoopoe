@@ -322,9 +322,6 @@ function Sidebar() {
         </button>
         {openMenu === "switcher" ? (
           <div className="side-menu">
-            <button className="side-menu-item" disabled title="Not in Hoopoe yet">
-              Preferences
-            </button>
             <button className="side-menu-item" onClick={openSettings}>
               Workspace settings
             </button>
@@ -337,7 +334,20 @@ function Sidebar() {
             >
               Customize sidebar
             </button>
-            <button className="side-menu-item" disabled title="Not in Hoopoe yet">
+            <button
+              className="side-menu-item"
+              onClick={() => {
+                setOpenMenu(null);
+                openInNewTab({
+                  id: "members::all",
+                  kind: "members",
+                  team: null,
+                  target: null,
+                  view: "all",
+                  title: "Members",
+                });
+              }}
+            >
               Invite and manage members
             </button>
             <span className="side-menu-note">One local workspace, no account.</span>

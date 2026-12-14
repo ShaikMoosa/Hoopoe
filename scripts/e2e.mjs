@@ -100,6 +100,36 @@ const scenarios = [
     },
   },
   {
+    name: "explains every settings page",
+    async run(page) {
+      await chord(page, "g", "k");
+      await page.waitForSelector(".set-list");
+      const items = page.locator(".set-list button");
+      const count = await items.count();
+      if (count < 10) fail(this.name, `only ${count} settings entries`);
+      for (let i = 0; i < count; i += 1) {
+        const label = (await items.nth(i).innerText()).trim();
+        await items.nth(i).click();
+        await page.waitForTimeout(120);
+        const text = (await page.locator("main.content").innerText()).trim();
+        if (text.length < 20) fail(this.name, `${label} has no content`);
+      }
+    },
+  },
+  {
+    name: "says what is not in Hoopoe",
+    async run(page) {
+      await page.locator(".rail-item", { hasText: "Agent" }).first().click();
+      await page.waitForSelector(".not-in-hoopoe");
+      const agent = await page.locator(".not-in-hoopoe").innerText();
+      if (!/hosted model/i.test(agent)) fail(this.name, "the agent screen does not say why");
+      await page.locator(".rail-item", { hasText: "Automations" }).first().click();
+      await page.waitForSelector(".not-in-hoopoe");
+      const automations = await page.locator(".not-in-hoopoe").innerText();
+      if (!/scheduler/i.test(automations)) fail(this.name, "automations do not say why");
+    },
+  },
+  {
     name: "marks the inbox read",
     async run(page) {
       await chord(page, "g", "i");

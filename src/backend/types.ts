@@ -288,6 +288,8 @@ export type ScreenKind =
   | "documents"
   | "document"
   | "reviews"
+  | "agent"
+  | "automations"
   | "triage"
   | "drafts"
   | "members"
