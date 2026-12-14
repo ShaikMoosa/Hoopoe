@@ -181,8 +181,10 @@ pub struct IssuePatch {
     pub title: Option<String>,
     #[serde(default)]
     pub description: Option<String>,
+    /// A workflow-state name. Accepts either the stored name ("In Progress")
+    /// or the built-in enum spelling ("InProgress") the UI has always sent.
     #[serde(default)]
-    pub status: Option<Status>,
+    pub status: Option<String>,
     #[serde(default)]
     pub priority: Option<Priority>,
     #[serde(default, deserialize_with = "some_or_null")]
@@ -230,9 +232,16 @@ impl IssuePatch {
         if let Some(v) = &self.description {
             issue.description = v.clone();
         }
-        if let Some(v) = self.status {
-            if issue.status != v {
-                issue.status = v;
+        if let Some(v) = &self.status {
+            // The UI still sends "InProgress"/"InReview"; store the label form
+            // the workflow states use, or the raw name for a custom state.
+            let name = Status::ALL
+                .iter()
+                .find(|s| format!("{s:?}") == *v || s.label() == v)
+                .map(|s| s.label().to_string())
+                .unwrap_or_else(|| v.clone());
+            if issue.status != name {
+                issue.status = name;
                 issue.status_since = model::today_days();
             }
         }
@@ -274,6 +283,37 @@ impl IssuePatch {
         }
         issue.updated = model::today_days();
     }
+}
+
+/// What can change about an initiative. A rename moves its projects with it.
+#[derive(Deserialize, Default, Debug)]
+pub struct InitiativePatch {
+    #[serde(default)]
+    pub name: Option<String>,
+    #[serde(default)]
+    pub description: Option<String>,
+    #[serde(default, deserialize_with = "some_or_null")]
+    pub owner: Option<Option<String>>,
+    #[serde(default)]
+    pub status: Option<String>,
+    #[serde(default, deserialize_with = "some_or_null")]
+    pub target: Option<Option<i64>>,
+}
+
+/// What can change about a workflow state. A rename moves issues, saved-view
+/// filters and the default flag with it.
+#[derive(Deserialize, Default, Debug)]
+pub struct WorkflowStatePatch {
+    #[serde(default)]
+    pub name: Option<String>,
+    #[serde(default)]
+    pub group: Option<model::StatusGroup>,
+    #[serde(default)]
+    pub rgb: Option<(u8, u8, u8)>,
+    #[serde(default)]
+    pub position: Option<u32>,
+    #[serde(default)]
+    pub default: Option<bool>,
 }
 
 /// What can change about a project status.
@@ -458,7 +498,8 @@ pub enum Command {
         description: String,
         project: String,
         team: String,
-        status: Status,
+        /// A workflow-state name; the enum spelling is accepted too.
+        status: String,
         priority: Priority,
         #[serde(default)]
         labels: Vec<String>,
@@ -541,6 +582,37 @@ pub enum Command {
     UpdateProject {
         name: String,
         patch: ProjectPatch,
+    },
+    CreateInitiative {
+        name: String,
+        #[serde(default)]
+        description: String,
+        #[serde(default)]
+        owner: Option<String>,
+        #[serde(default)]
+        status: Option<String>,
+        #[serde(default)]
+        target: Option<i64>,
+    },
+    UpdateInitiative {
+        name: String,
+        #[serde(default)]
+        patch: InitiativePatch,
+    },
+    DeleteInitiative {
+        name: String,
+    },
+    AddProjectToInitiative {
+        initiative: String,
+        project: String,
+    },
+    RemoveProjectFromInitiative {
+        initiative: String,
+        project: String,
+    },
+    AddInitiativeUpdate {
+        initiative: String,
+        body: String,
     },
     AddProjectUpdate {
         project: String,
@@ -699,6 +771,19 @@ pub enum Command {
         patch: ProjectStatusPatch,
     },
     DeleteProjectStatus {
+        name: String,
+    },
+    AddWorkflowState {
+        group: model::StatusGroup,
+        name: String,
+        #[serde(default)]
+        rgb: Option<(u8, u8, u8)>,
+    },
+    UpdateWorkflowState {
+        name: String,
+        patch: WorkflowStatePatch,
+    },
+    DeleteWorkflowState {
         name: String,
     },
     UpdateFeatures {
@@ -864,8 +949,8 @@ fn record_events(store: &mut Store, number: u32, before: &Issue, day: i64, actor
             kind: model::IssueEventKind::Status,
             actor: actor.to_string(),
             day,
-            from: Some(before.status.label().into()),
-            to: Some(after.status.label().into()),
+            from: Some(before.status.clone()),
+            to: Some(after.status.clone()),
         });
     }
     if after.assignee != before.assignee {
@@ -1009,7 +1094,7 @@ fn apply_patch_to(store: &mut Store, number: u32, mut patch: IssuePatch, actor: 
             model::NotificationKind::StatusChange,
             number,
             actor,
-            format!("from {} to {}", before.status.label(), after.status.label()),
+            format!("from {} to {}", before.status, after.status),
             day,
             &after.subscribers,
         );
@@ -1103,7 +1188,11 @@ pub fn apply(store: &mut Store, ui: &mut UiState, command: Command) {
                     number,
                     title,
                     description,
-                    status,
+                    status: Status::ALL
+                        .iter()
+                        .find(|s| format!("{s:?}") == status || s.label() == status)
+                        .map(|s| s.label().to_string())
+                        .unwrap_or(status),
                     priority,
                     assignee,
                     labels,
@@ -1237,13 +1326,13 @@ pub fn apply(store: &mut Store, ui: &mut UiState, command: Command) {
             // A duplicate is closed as one, through the same path as any
             // other status change, so it is on the activity line too.
             if kind == model::RelationKind::DuplicateOf
-                && store.issues[i].status != model::Status::Duplicate
+                && store.issues[i].status != model::Status::Duplicate.label()
             {
                 apply_patch_to(
                     store,
                     number,
                     IssuePatch {
-                        status: Some(model::Status::Duplicate),
+                        status: Some("Duplicate".to_string()),
                         ..IssuePatch::default()
                     },
                     &me,
@@ -1287,17 +1376,19 @@ pub fn apply(store: &mut Store, ui: &mut UiState, command: Command) {
                     // was already finished another way.
                     let merged = link.kind == model::LinkKind::PullRequest
                         && link.state == Some(model::LinkState::Merged);
-                    let status = store.issues[i].status;
-                    let finished = matches!(
-                        status,
-                        model::Status::Done | model::Status::Canceled | model::Status::Duplicate
-                    );
+                    let status = store.issues[i].status.clone();
+                    let finished = matches!(status.as_str(), "Done" | "Canceled" | "Duplicate")
+                        || store
+                            .workflow_states
+                            .iter()
+                            .find(|s| s.name == status)
+                            .is_some_and(|s| s.group == model::StatusGroup::Completed);
                     if merged && !finished {
                         apply_patch_to(
                             store,
                             number,
                             IssuePatch {
-                                status: Some(model::Status::Done),
+                                status: Some("Done".to_string()),
                                 ..IssuePatch::default()
                             },
                             &me,
@@ -1428,6 +1519,114 @@ pub fn apply(store: &mut Store, ui: &mut UiState, command: Command) {
             }
             if let Some(new_name) = rename {
                 store.rename_project(&name, &new_name);
+            }
+        }
+        Command::CreateInitiative {
+            name,
+            description,
+            owner,
+            status,
+            target,
+        } => {
+            let name = name.trim().to_string();
+            if !name.is_empty() && !store.initiatives.iter().any(|i| i.name == name) {
+                store.initiatives.push(model::Initiative {
+                    name,
+                    description,
+                    owner,
+                    status: status.unwrap_or_else(|| "Planned".into()),
+                    target,
+                    projects: Vec::new(),
+                    updates: Vec::new(),
+                });
+            }
+        }
+        Command::UpdateInitiative { name, patch } => {
+            let Some(at) = store.initiatives.iter().position(|i| i.name == name) else {
+                return;
+            };
+            if let Some(description) = patch.description {
+                store.initiatives[at].description = description;
+            }
+            if let Some(owner) = patch.owner {
+                store.initiatives[at].owner = owner;
+            }
+            if let Some(status) = patch.status {
+                store.initiatives[at].status = status;
+            }
+            if let Some(target) = patch.target {
+                store.initiatives[at].target = target;
+            }
+            if let Some(next) = patch.name {
+                let next = next.trim().to_string();
+                let taken = store
+                    .initiatives
+                    .iter()
+                    .any(|i| i.name == next && i.name != name);
+                if !next.is_empty() && !taken {
+                    store.initiatives[at].name = next.clone();
+                    for project in &mut store.projects {
+                        if project.initiative.as_deref() == Some(name.as_str()) {
+                            project.initiative = Some(next.clone());
+                        }
+                    }
+                }
+            }
+        }
+        Command::DeleteInitiative { name } => {
+            store.initiatives.retain(|i| i.name != name);
+            // Projects keep existing; they just leave the initiative.
+            for project in &mut store.projects {
+                if project.initiative.as_deref() == Some(name.as_str()) {
+                    project.initiative = None;
+                }
+            }
+        }
+        Command::AddProjectToInitiative {
+            initiative,
+            project,
+        } => {
+            if !store.initiatives.iter().any(|i| i.name == initiative) {
+                return;
+            }
+            let Some(p) = store.projects.iter_mut().find(|p| p.name == project) else {
+                return;
+            };
+            let previous = p.initiative.clone();
+            p.initiative = Some(initiative.clone());
+            if let Some(at) = store.initiatives.iter().position(|i| i.name == initiative) {
+                if !store.initiatives[at].projects.contains(&project) {
+                    store.initiatives[at].projects.push(project.clone());
+                }
+            }
+            // Leaving another initiative keeps its project list honest.
+            if let Some(previous) = previous.filter(|p| p != &initiative) {
+                if let Some(at) = store.initiatives.iter().position(|i| i.name == previous) {
+                    store.initiatives[at].projects.retain(|p| p != &project);
+                }
+            }
+        }
+        Command::RemoveProjectFromInitiative {
+            initiative,
+            project,
+        } => {
+            if let Some(at) = store.initiatives.iter().position(|i| i.name == initiative) {
+                store.initiatives[at].projects.retain(|p| p != &project);
+            }
+            if let Some(p) = store.projects.iter_mut().find(|p| p.name == project) {
+                if p.initiative.as_deref() == Some(initiative.as_str()) {
+                    p.initiative = None;
+                }
+            }
+        }
+        Command::AddInitiativeUpdate { initiative, body } => {
+            if let Some(i) = store.initiatives.iter_mut().find(|i| i.name == initiative) {
+                i.updates.push(model::ProjectUpdate {
+                    author: me.clone(),
+                    body,
+                    day: today,
+                    via: None,
+                });
             }
         }
         Command::AddProjectUpdate { project, body, via } => {
@@ -1870,6 +2069,117 @@ pub fn apply(store: &mut Store, ui: &mut UiState, command: Command) {
                 }
             }
         }
+        Command::AddWorkflowState { group, name, rgb } => {
+            let name = name.trim().to_string();
+            if !name.is_empty() && !store.workflow_states.iter().any(|s| s.name == name) {
+                let position = store
+                    .workflow_states
+                    .iter()
+                    .filter(|s| s.group == group)
+                    .map(|s| s.position)
+                    .max()
+                    .map(|p| p + 1)
+                    .unwrap_or(0);
+                let colour = rgb.unwrap_or_else(|| group_rgb(group));
+                store.workflow_states.push(model::WorkflowState {
+                    name,
+                    group,
+                    rgb: colour,
+                    position,
+                    default: false,
+                });
+            }
+        }
+        Command::UpdateWorkflowState { name, patch } => {
+            let Some(at) = store.workflow_states.iter().position(|s| s.name == name) else {
+                return;
+            };
+            if let Some(rgb) = patch.rgb {
+                store.workflow_states[at].rgb = rgb;
+            }
+            if let Some(group) = patch.group {
+                store.workflow_states[at].group = group;
+            }
+            if let Some(position) = patch.position {
+                store.workflow_states[at].position = position;
+            }
+            if let Some(default) = patch.default {
+                if default {
+                    for s in store.workflow_states.iter_mut() {
+                        s.default = false;
+                    }
+                    store.workflow_states[at].default = true;
+                } else {
+                    store.workflow_states[at].default = false;
+                }
+            }
+            if let Some(next) = patch.name {
+                let next = next.trim().to_string();
+                let taken = store
+                    .workflow_states
+                    .iter()
+                    .any(|s| s.name == next && s.name != name);
+                if !next.is_empty() && !taken {
+                    store.workflow_states[at].name = next.clone();
+                    // Issues, saved-view filters and reminders follow the name.
+                    for issue in &mut store.issues {
+                        if issue.status == name {
+                            issue.status = next.clone();
+                        }
+                    }
+                    for view in &mut store.views {
+                        for st in view.filter_status.iter_mut() {
+                            if *st == name {
+                                *st = next.clone();
+                            }
+                        }
+                    }
+                }
+            }
+            store
+                .workflow_states
+                .sort_by_key(|s| (s.position, s.name.clone()));
+        }
+        Command::DeleteWorkflowState { name } => {
+            let Some(at) = store.workflow_states.iter().position(|s| s.name == name) else {
+                return;
+            };
+            let group = store.workflow_states[at].group;
+            let was_default = store.workflow_states[at].default;
+            // A group keeps at least one state, and the default cannot be the
+            // one being removed unless another state takes over.
+            let remaining: Vec<String> = store
+                .workflow_states
+                .iter()
+                .filter(|s| s.group == group && s.name != name)
+                .map(|s| s.name.clone())
+                .collect();
+            let Some(fallback) = remaining.first().cloned() else {
+                return;
+            };
+            store.workflow_states.remove(at);
+            for issue in &mut store.issues {
+                if issue.status == name {
+                    issue.status = fallback.clone();
+                }
+            }
+            for view in &mut store.views {
+                for st in view.filter_status.iter_mut() {
+                    if *st == name {
+                        *st = fallback.clone();
+                    }
+                }
+            }
+            if was_default {
+                if let Some(default) = store
+                    .workflow_states
+                    .iter_mut()
+                    .find(|s| s.name == fallback)
+                {
+                    default.default = true;
+                }
+            }
+        }
         Command::UpdateFeatures {
             initiatives_enabled,
             initiative_update_schedule,
@@ -2256,6 +2566,47 @@ fn fire_due_reminders(store: &mut Store) {
     }
 }
 
+fn group_rgb(group: model::StatusGroup) -> (u8, u8, u8) {
+    match group {
+        model::StatusGroup::Backlog => (120, 122, 128),
+        model::StatusGroup::Unstarted => (150, 152, 158),
+        model::StatusGroup::Started => (240, 186, 64),
+        model::StatusGroup::Completed => (120, 110, 235),
+        model::StatusGroup::Canceled => (110, 112, 118),
+    }
+}
+
+/// Ensures the workspace has workflow states and that every issue names one.
+/// A file written before states were data maps each built-in status onto its
+/// name; anything unknown falls back to the default state.
+fn seed_workflow_states(store: &mut Store) {
+    if store.workflow_states.is_empty() {
+        store.workflow_states = model::WorkflowState::defaults();
+    }
+    if !store.workflow_states.iter().any(|s| s.default) {
+        if let Some(first) = store.workflow_states.first_mut() {
+            first.default = true;
+        }
+    }
+    let known: Vec<String> = store
+        .workflow_states
+        .iter()
+        .map(|s| s.name.clone())
+        .collect();
+    let fallback = store
+        .workflow_states
+        .iter()
+        .find(|s| s.default)
+        .map(|s| s.name.clone())
+        .or_else(|| known.first().cloned())
+        .unwrap_or_else(|| "Todo".into());
+    for issue in store.issues.iter_mut() {
+        if !known.contains(&issue.status) {
+            issue.status = fallback.clone();
+        }
+    }
+}
+
 /// Runs the load-time passes (due reminders, id counters, migration). Opening
 /// a workspace calls it; exposing it lets tests fire reminders without a file.
 pub fn normalise_store(store: &mut Store) {
@@ -2264,6 +2615,7 @@ pub fn normalise_store(store: &mut Store) {
 
 fn normalise(store: &mut Store) {
     fire_due_reminders(store);
+    seed_workflow_states(store);
     for issue in store.issues.iter_mut() {
         if issue.status_since == 0 {
             issue.status_since = issue.updated;

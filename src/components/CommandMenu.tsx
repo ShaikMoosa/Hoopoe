@@ -50,7 +50,7 @@ type Row =
   | {
       key: string;
       kind: "issue";
-      status: Status;
+      status: string;
       identifier: string;
       title: string;
       action: CommandAction;

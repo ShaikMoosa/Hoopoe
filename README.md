@@ -45,6 +45,8 @@ answers.
   quotes, links and emphasis render as text, never as HTML.
 - Sub-issues with a progress count, filed by typing; relations (blocked,
   blocking, related, duplicate) and links to URLs.
+- Workflow states are workspace data: add, rename, recolour and reorder the
+  states an issue moves through in Settings › Issues › Workflow.
 - Comments with activity history; the author can edit or delete their own,
   and the inbox filters All / Unread and archives what is done.
 
@@ -62,6 +64,8 @@ answers.
   milestones, progress and their own labels.
 - Cycles: two-week time boxes, each with its own count, that issues are
   committed to.
+- Initiatives group projects under one outcome, with an owner, target and
+  updates, and show the projects' combined progress.
 - Due dates with quick choices and a month calendar; a per-team estimate
   scale (Fibonacci, exponential, linear, T-shirt or none).
 - Reminders (`Shift H`) that arrive as an inbox notification once due.

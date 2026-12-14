@@ -945,3 +945,14 @@
   width: 24px;
   text-align: center;
 }
+
+.set-status-tag {
+  margin-left: 8px;
+  font-size: 10px;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+  color: var(--text-accent-soft);
+  border: 1px solid var(--line-accent);
+  border-radius: 4px;
+  padding: 0 4px;
+}

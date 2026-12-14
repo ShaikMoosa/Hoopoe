@@ -29,7 +29,7 @@ const Svg = ({
 
 /* ---------- status ---------- */
 
-export const StatusIcon = ({ status, size = 16 }: { status: Status; size?: number }) => {
+export const StatusIcon = ({ status, size = 16 }: { status: Status | string; size?: number }) => {
   const stroke = 1.4;
   switch (status) {
     case "Backlog":

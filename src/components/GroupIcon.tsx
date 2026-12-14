@@ -1,7 +1,8 @@
 import { useApp } from "../store";
 import { PALETTE } from "../palette";
-import type { Priority, Status } from "../backend/types";
+import type { Priority } from "../backend/types";
 import { Avatar, IconCube, IconPerson, IconTag, PriorityIcon, StatusIcon } from "./Icons";
+import { statusFlavor } from "../selectors";
 
 /** The icon a group or column strip carries, by what the view is grouped by. */
 export function GroupIcon({
@@ -11,14 +12,14 @@ export function GroupIcon({
 }: {
   kind: string;
   groupKey: string;
-  status: Status | null;
+  status: string | null;
 }) {
   const snap = useApp((s) => s.snap)!;
   const { store } = snap;
   switch (kind) {
     case "status":
     case "statusType":
-      return status ? <StatusIcon status={status} /> : null;
+      return status ? <StatusIcon status={statusFlavor(store, status)} /> : null;
     case "priority":
       return <PriorityIcon priority={groupKey as Priority} />;
     case "assignee": {

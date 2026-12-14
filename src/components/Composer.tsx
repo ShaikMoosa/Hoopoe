@@ -4,18 +4,8 @@ import { useApp } from "../store";
 import "../styles/composer.css";
 import type { Priority, Status } from "../backend/types";
 import { Avatar, IconClose, IconPerson, IconPlus, PriorityIcon, StatusIcon } from "./Icons";
-import { issueKey } from "../selectors";
+import { issueKey, orderedStates, statusFlavor, statusLabel } from "../selectors";
 
-const STATUSES: Status[] = ["Backlog", "Todo", "InProgress", "InReview", "Done", "Canceled"];
-const STATUS_LABEL: Record<Status, string> = {
-  Backlog: "Backlog",
-  Todo: "Todo",
-  InProgress: "In Progress",
-  InReview: "In Review",
-  Done: "Done",
-  Canceled: "Canceled",
-  Duplicate: "Duplicate",
-};
 const PRIORITIES: Priority[] = ["None", "Urgent", "High", "Medium", "Low"];
 const PRIORITY_LABEL: Record<Priority, string> = {
   None: "No priority",
@@ -64,7 +54,7 @@ export function IssueComposer({
   const titleRef = useRef<HTMLInputElement>(null);
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
-  const [status, setStatus] = useState<Status>("Todo");
+  const [status, setStatus] = useState<string>("Todo");
   const [priority, setPriority] = useState<Priority>("None");
   const [assignee, setAssignee] = useState<string | null>(null);
   const [labels, setLabels] = useState<string[]>([]);
@@ -224,8 +214,8 @@ export function IssueComposer({
         />
         <div className="cp-properties">
           <button className="cp-chip" onClick={() => setMenu(menu === "status" ? null : "status")}>
-            <StatusIcon status={status} size={14} />
-            {STATUS_LABEL[status]}
+            <StatusIcon status={statusFlavor(store, status)} size={14} />
+            {statusLabel(store, status)}
           </button>
           <button
             className="cp-chip"
@@ -277,17 +267,17 @@ export function IssueComposer({
         {menu ? (
           <div className="cp-menu">
             {menu === "status"
-              ? STATUSES.map((s) => (
+              ? orderedStates(store).map((s) => (
                   <button
-                    key={s}
-                    className={`cp-option${s === status ? " on" : ""}`}
+                    key={s.name}
+                    className={`cp-option${s.name === status ? " on" : ""}`}
                     onClick={() => {
-                      setStatus(s);
+                      setStatus(s.name);
                       setMenu(null);
                     }}
                   >
-                    <StatusIcon status={s} size={14} />
-                    {STATUS_LABEL[s]}
+                    <StatusIcon status={statusFlavor(store, s.name)} size={14} />
+                    {s.name}
                   </button>
                 ))
               : null}

@@ -4,6 +4,7 @@ import { useApp } from "../store";
 import { ShellFrame } from "./Shell";
 import { IconSearch } from "./Icons";
 import { SettingsLabels, SettingsProjectLabels } from "./SettingsLabels";
+import { SettingsWorkflow } from "./SettingsWorkflow";
 import { SettingsEmojis } from "./SettingsPages";
 import { NotInHoopoe } from "./NotInHoopoe";
 import {
@@ -22,6 +23,7 @@ export const SETTINGS_PAGES: SettingsPage[] = [
   { id: "issue-labels", label: "Labels", group: "Issues", blurb: "Labels group issues across teams" },
   { id: "issue-templates", label: "Templates", group: "Issues", blurb: "Reusable issue bodies" },
   { id: "issue-slas", label: "SLAs", group: "Issues", blurb: "Time targets for incoming issues" },
+  { id: "issue-workflow", label: "Workflow", group: "Issues", blurb: "The states an issue moves through" },
   { id: "project-labels", label: "Labels", group: "Projects", blurb: "Labels for projects" },
   { id: "project-templates", label: "Templates", group: "Projects", blurb: "Reusable project bodies" },
   { id: "project-statuses", label: "Statuses", group: "Projects", blurb: "The statuses a project can take" },
@@ -191,6 +193,8 @@ export function SettingsScreen({
       <SettingsProjectLabels />
     ) : current.id === "emojis" ? (
       <SettingsEmojis />
+    ) : current.id === "issue-workflow" ? (
+      <SettingsWorkflow />
     ) : current.id === "overview" ? (
       <SettingsOverview />
     ) : current.id === "project-statuses" ? (

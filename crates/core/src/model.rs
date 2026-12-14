@@ -178,6 +178,80 @@ impl Status {
         Status::Canceled,
         Status::Duplicate,
     ];
+    /// The workflow group the built-in status belongs to.
+    pub fn group(self) -> StatusGroup {
+        match self {
+            Status::Backlog => StatusGroup::Backlog,
+            Status::Todo => StatusGroup::Unstarted,
+            Status::InProgress | Status::InReview => StatusGroup::Started,
+            Status::Done => StatusGroup::Completed,
+            Status::Canceled | Status::Duplicate => StatusGroup::Canceled,
+        }
+    }
+}
+
+/// The five groups every workflow state falls into, which is what a board's
+/// "status type" grouping and completion counts read.
+#[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Eq, Debug)]
+pub enum StatusGroup {
+    Backlog,
+    Unstarted,
+    Started,
+    Completed,
+    Canceled,
+}
+
+impl StatusGroup {
+    pub fn label(self) -> &'static str {
+        match self {
+            StatusGroup::Backlog => "Backlog",
+            StatusGroup::Unstarted => "Unstarted",
+            StatusGroup::Started => "Started",
+            StatusGroup::Completed => "Completed",
+            StatusGroup::Canceled => "Canceled",
+        }
+    }
+    pub const ALL: [StatusGroup; 5] = [
+        StatusGroup::Backlog,
+        StatusGroup::Unstarted,
+        StatusGroup::Started,
+        StatusGroup::Completed,
+        StatusGroup::Canceled,
+    ];
+}
+
+/// One workflow state a team works with: a name in one of the five groups, its
+/// own colour and board position, and whether it is the state a new issue
+/// starts in. The built-in seven ship as the default set; a workspace can add,
+/// rename, recolour, reorder and delete them.
+#[derive(Serialize, Deserialize, Clone, Debug)]
+pub struct WorkflowState {
+    pub name: String,
+    pub group: StatusGroup,
+    #[serde(default)]
+    pub rgb: (u8, u8, u8),
+    #[serde(default)]
+    pub position: u32,
+    #[serde(default)]
+    pub default: bool,
+}
+
+impl WorkflowState {
+    /// The default set a new workspace starts with: the built-in seven, in
+    /// list order, with Todo as the state a new issue opens in.
+    pub fn defaults() -> Vec<WorkflowState> {
+        Status::ALL
+            .iter()
+            .enumerate()
+            .map(|(at, s)| WorkflowState {
+                name: s.label().to_string(),
+                group: s.group(),
+                rgb: s.rgb(),
+                position: at as u32,
+                default: *s == Status::Todo,
+            })
+            .collect()
+    }
 }
 
 #[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Eq, Debug, Default)]
@@ -405,6 +479,29 @@ pub struct ProjectResource {
     pub url: String,
 }
 
+/// A group of projects under a larger outcome, with its own owner, status,
+/// target date and updates. Projects name their initiative by name.
+#[derive(Serialize, Deserialize, Clone, Debug)]
+pub struct Initiative {
+    pub name: String,
+    #[serde(default)]
+    pub description: String,
+    #[serde(default)]
+    pub owner: Option<String>,
+    #[serde(default = "default_initiative_status")]
+    pub status: String,
+    #[serde(default)]
+    pub target: Option<i64>,
+    #[serde(default)]
+    pub projects: Vec<String>,
+    #[serde(default)]
+    pub updates: Vec<ProjectUpdate>,
+}
+
+fn default_initiative_status() -> String {
+    "Planned".into()
+}
+
 #[derive(Serialize, Deserialize, Clone, Debug)]
 pub struct ProjectUpdate {
     pub author: String,
@@ -559,7 +656,10 @@ pub struct Issue {
     pub number: u32,
     pub title: String,
     pub description: String,
-    pub status: Status,
+    /// The name of a workspace workflow state. A string rather than an enum so
+    /// a team can add its own.
+    #[serde(default = "default_issue_status")]
+    pub status: String,
     pub priority: Priority,
     pub assignee: Option<String>,
     pub labels: Vec<String>,
@@ -646,17 +746,25 @@ pub struct Project {
     /// The project's own labels, drawn from the workspace project label set.
     #[serde(default)]
     pub labels: Vec<String>,
+    /// The initiative this project belongs to, by name.
+    #[serde(default)]
+    pub initiative: Option<String>,
 }
 
 fn default_project_status() -> String {
     "Backlog".into()
 }
 
+fn default_issue_status() -> String {
+    "Todo".into()
+}
+
 #[derive(Serialize, Deserialize, Clone, Debug)]
 pub struct SavedView {
     pub name: String,
     pub filter_label: Option<String>,
-    pub filter_status: Vec<Status>,
+    #[serde(default)]
+    pub filter_status: Vec<String>,
     /// A view can also be pinned to one project.
     #[serde(default)]
     pub project: Option<String>,
@@ -761,6 +869,12 @@ pub struct Store {
     /// Project statuses, a name inside one of the five groups.
     #[serde(default)]
     pub project_statuses: Vec<ProjectStatusDef>,
+    /// The workspace's issue workflow states, seeded from the built-in seven.
+    #[serde(default)]
+    pub workflow_states: Vec<WorkflowState>,
+    /// Initiatives, groups of projects under a larger outcome.
+    #[serde(default)]
+    pub initiatives: Vec<Initiative>,
     /// Reusable issue bodies and properties.
     #[serde(default)]
     pub templates: Vec<Template>,
@@ -980,6 +1094,7 @@ impl Store {
             updates: Vec::new(),
             archived: false,
             labels: Vec::new(),
+            initiative: None,
         });
         true
     }

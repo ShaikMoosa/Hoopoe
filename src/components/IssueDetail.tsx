@@ -11,6 +11,9 @@ import {
   issueKey,
   issueNeighbours,
   issueUrl,
+  orderedStates,
+  statusFlavor,
+  statusLabel,
 } from "../selectors";
 import { copyText } from "../clipboard";
 import { Markdown } from "./Markdown";
@@ -83,16 +86,6 @@ type RailField =
   | "milestone"
   | "add";
 
-const STATUSES: Status[] = ["Backlog", "Todo", "InProgress", "InReview", "Done", "Canceled", "Duplicate"];
-const STATUS_LABEL: Record<Status, string> = {
-  Backlog: "Backlog",
-  Todo: "Todo",
-  InProgress: "In Progress",
-  InReview: "In Review",
-  Done: "Done",
-  Canceled: "Canceled",
-  Duplicate: "Duplicate",
-};
 const PRIORITIES: Priority[] = ["None", "Urgent", "High", "Medium", "Low"];
 const PRIORITY_LABEL: Record<Priority, string> = {
   None: "No priority",
@@ -880,17 +873,23 @@ export function IssueDetail({
 
   const railMenu = (field: RailField) => {
     switch (field) {
-      case "status":
+      case "status": {
+        const states = orderedStates(store);
         return (
           <RailMenu>
-            {STATUSES.map((s) => (
-              <RailOption key={s} on={s === issue.status} onClick={() => patch({ status: s })}>
-                <StatusIcon status={s} size={14} />
-                {STATUS_LABEL[s]}
+            {states.map((s) => (
+              <RailOption
+                key={s.name}
+                on={s.name === issue.status}
+                onClick={() => patch({ status: s.name })}
+              >
+                <StatusIcon status={statusFlavor(store, s.name)} size={14} />
+                {s.name}
               </RailOption>
             ))}
           </RailMenu>
         );
+      }
       case "priority":
         return (
           <RailMenu>
@@ -1581,7 +1580,11 @@ export function IssueDetail({
 
         <div className="rail-group">
           <div className="rail-heading">Properties</div>
-          {row("status", <StatusIcon status={issue.status} />, STATUS_LABEL[issue.status])}
+          {row(
+            "status",
+            <StatusIcon status={statusFlavor(store, issue.status)} />,
+            statusLabel(store, issue.status),
+          )}
           {row(
             "priority",
             <PriorityIcon priority={issue.priority} />,
@@ -1882,7 +1885,7 @@ export function IssueHeader({
                   description: issue.description,
                   project: issue.project,
                   team: issue.team,
-                  status: issue.status,
+                  status: statusFlavor(store, issue.status),
                   priority: issue.priority,
                   labels: issue.labels,
                   assignee: issue.assignee,

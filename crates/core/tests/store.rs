@@ -95,7 +95,7 @@ fn creating_an_issue_takes_the_next_number() {
             number: n,
             title: "A new one".into(),
             description: String::new(),
-            status: Status::Todo,
+            status: "Todo".into(),
             priority: Priority::Medium,
             assignee: Some(s.me.clone()),
             labels: vec!["Design".into()],
@@ -141,7 +141,7 @@ fn filtering_by_label_and_status_narrows_the_list() {
     let active: Vec<&Issue> = s
         .issues
         .iter()
-        .filter(|i| matches!(i.status, Status::InProgress | Status::InReview))
+        .filter(|i| matches!(i.status.as_str(), "InProgress" | "InReview"))
         .collect();
     assert!(!active.is_empty());
     assert!(active.len() < s.issues.len());

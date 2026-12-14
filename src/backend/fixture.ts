@@ -68,9 +68,15 @@ function normalise(state: Snapshot): void {
       p.status = legacyStatus[p.status] ?? "Backlog";
     }
   }
+  if (!store.workflow_states || store.workflow_states.length === 0) {
+    store.workflow_states = defaultWorkflowStates();
+  }
   for (const i of store.issues) {
     i.triage ??= false;
     i.remind ??= null;
+    if (!store.workflow_states.some((w) => w.name === i.status)) {
+      i.status = store.workflow_states.find((w) => w.default)?.name ?? "Todo";
+    }
   }
   for (const n of store.notifications) n.to ??= "";
   for (const m of store.members) m.handle ??= "";
@@ -93,8 +99,10 @@ function normalise(state: Snapshot): void {
   }
   store.project_labels ??= [];
   store.custom_emojis ??= [];
+  store.initiatives ??= [];
   for (const p of store.projects) {
     p.labels ??= [];
+    p.initiative ??= null;
     p.team ??= "";
     p.status ??= "Backlog";
     p.health ??= null;
@@ -196,6 +204,26 @@ const STATUS_LABEL: Record<string, string> = {
   Canceled: "Canceled",
   Duplicate: "Duplicate",
 };
+
+/** The seed workflow states, mirroring the core's built-in seven. */
+function defaultWorkflowStates() {
+  const builtins: [string, "Backlog" | "Unstarted" | "Started" | "Completed" | "Canceled", [number, number, number], boolean][] = [
+    ["Backlog", "Backlog", [120, 122, 128], false],
+    ["Todo", "Unstarted", [150, 152, 158], true],
+    ["In Progress", "Started", [240, 186, 64], false],
+    ["In Review", "Started", [90, 168, 230], false],
+    ["Done", "Completed", [120, 110, 235], false],
+    ["Canceled", "Canceled", [110, 112, 118], false],
+    ["Duplicate", "Canceled", [110, 112, 118], false],
+  ];
+  return builtins.map(([name, group, rgb, isDefault], at) => ({
+    name,
+    group,
+    rgb,
+    position: at,
+    default: isDefault,
+  }));
+}
 
 const PRIORITY_LABEL: Record<string, string> = {
   None: "No priority",
@@ -798,6 +826,7 @@ export function fixtureBackend() {
               updates: [],
               archived: false,
               labels: [],
+              initiative: null,
             };
             store.projects.push(project);
           }
@@ -1162,6 +1191,135 @@ export function fixtureBackend() {
           for (const p of store.projects) {
             if (p.status === command.name) p.status = fallback.name;
           }
+          break;
+        }
+
+        case "AddWorkflowState": {
+          const name = command.name.trim();
+          if (name && !store.workflow_states.some((w) => w.name === name)) {
+            const inGroup = store.workflow_states.filter((w) => w.group === command.group);
+            const position = inGroup.length
+              ? Math.max(...inGroup.map((w) => w.position)) + 1
+              : 0;
+            const rgb =
+              command.rgb ??
+              ({ Backlog: [120, 122, 128], Unstarted: [150, 152, 158], Started: [240, 186, 64], Completed: [120, 110, 235], Canceled: [110, 112, 118] }[
+                command.group
+              ] as [number, number, number]);
+            store.workflow_states.push({ name, group: command.group, rgb, position, default: false });
+          }
+          break;
+        }
+
+        case "UpdateWorkflowState": {
+          const at = store.workflow_states.findIndex((w) => w.name === command.name);
+          if (at < 0) break;
+          const patch = command.patch;
+          if (patch.rgb) store.workflow_states[at].rgb = patch.rgb;
+          if (patch.group) store.workflow_states[at].group = patch.group;
+          if (patch.position !== undefined) store.workflow_states[at].position = patch.position;
+          if (patch.default !== undefined) {
+            if (patch.default) for (const w of store.workflow_states) w.default = false;
+            store.workflow_states[at].default = patch.default;
+          }
+          if (patch.name) {
+            const next = patch.name.trim();
+            const taken = store.workflow_states.some((w) => w.name === next && w.name !== command.name);
+            if (next && !taken) {
+              store.workflow_states[at].name = next;
+              for (const i of store.issues) if (i.status === command.name) i.status = next;
+              for (const v of store.views) {
+                v.filter_status = v.filter_status.map((st) => (st === command.name ? next : st));
+              }
+            }
+          }
+          store.workflow_states.sort((a, b) => a.position - b.position || a.name.localeCompare(b.name));
+          break;
+        }
+
+        case "DeleteWorkflowState": {
+          const at = store.workflow_states.findIndex((w) => w.name === command.name);
+          if (at < 0) break;
+          const group = store.workflow_states[at].group;
+          const wasDefault = store.workflow_states[at].default;
+          const fallback = store.workflow_states.find(
+            (w) => w.group === group && w.name !== command.name,
+          );
+          if (!fallback) break;
+          store.workflow_states.splice(at, 1);
+          for (const i of store.issues) if (i.status === command.name) i.status = fallback.name;
+          for (const v of store.views) {
+            v.filter_status = v.filter_status.map((st) => (st === command.name ? fallback.name : st));
+          }
+          if (wasDefault) fallback.default = true;
+          break;
+        }
+
+        case "CreateInitiative": {
+          const name = command.name.trim();
+          if (name && !store.initiatives.some((i) => i.name === name)) {
+            store.initiatives.push({
+              name,
+              description: command.description ?? "",
+              owner: command.owner ?? null,
+              status: command.status ?? "Planned",
+              target: command.target ?? null,
+              projects: [],
+              updates: [],
+            });
+          }
+          break;
+        }
+
+        case "UpdateInitiative": {
+          const ini = store.initiatives.find((i) => i.name === command.name);
+          if (!ini) break;
+          const patch = command.patch;
+          if (patch.description !== undefined) ini.description = patch.description;
+          if (patch.owner !== undefined) ini.owner = patch.owner;
+          if (patch.status !== undefined) ini.status = patch.status;
+          if (patch.target !== undefined) ini.target = patch.target;
+          if (patch.name) {
+            const next = patch.name.trim();
+            const taken = store.initiatives.some((i) => i.name === next && i.name !== command.name);
+            if (next && !taken) {
+              ini.name = next;
+              for (const p of store.projects) if (p.initiative === command.name) p.initiative = next;
+            }
+          }
+          break;
+        }
+
+        case "DeleteInitiative": {
+          store.initiatives = store.initiatives.filter((i) => i.name !== command.name);
+          for (const p of store.projects) if (p.initiative === command.name) p.initiative = null;
+          break;
+        }
+
+        case "AddProjectToInitiative": {
+          const ini = store.initiatives.find((i) => i.name === command.initiative);
+          const project = store.projects.find((p) => p.name === command.project);
+          if (!ini || !project) break;
+          if (project.initiative && project.initiative !== ini.name) {
+            const prev = store.initiatives.find((i) => i.name === project.initiative);
+            if (prev) prev.projects = prev.projects.filter((n) => n !== project.name);
+          }
+          project.initiative = ini.name;
+          if (!ini.projects.includes(project.name)) ini.projects.push(project.name);
+          break;
+        }
+
+        case "RemoveProjectFromInitiative": {
+          const ini = store.initiatives.find((i) => i.name === command.initiative);
+          if (ini) ini.projects = ini.projects.filter((n) => n !== command.project);
+          const project = store.projects.find((p) => p.name === command.project);
+          if (project && project.initiative === command.initiative) project.initiative = null;
+          break;
+        }
+
+        case "AddInitiativeUpdate": {
+          const ini = store.initiatives.find((i) => i.name === command.initiative);
+          if (ini) ini.updates.push({ author: store.me, body: command.body, day: now, via: null });
           break;
         }
 

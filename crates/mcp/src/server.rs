@@ -5,11 +5,13 @@
 use crate::util::{
     cycle_view, document_detail, document_summary, issue_detail, issue_key, issue_summary,
     milestone_view, parse_day, parse_health, parse_link_kind, parse_link_state, parse_priority,
-    parse_relation_kind, parse_status, project_detail, project_view, resolve_cycle, resolve_issue,
-    resolve_member, resolve_project, resolve_team,
+    parse_relation_kind, project_detail, project_view, resolve_cycle, resolve_issue,
+    resolve_member, resolve_project, resolve_status, resolve_team,
 };
 use crate::views::*;
-use hoopoe::commands::{Command, CyclePatch, DocumentPatch, IssuePatch, ProjectPatch, Workspace};
+use hoopoe::commands::{
+    Command, CyclePatch, DocumentPatch, IssuePatch, ProjectPatch, WorkflowStatePatch, Workspace,
+};
 use hoopoe::model::{self, Issue, Priority, Status, Store};
 use rmcp::handler::server::wrapper::Parameters;
 use rmcp::model::{CallToolResult, ContentBlock, ErrorData};
@@ -79,6 +81,74 @@ fn comment_view(index: usize, comment: &model::Comment) -> CommentView {
             .map(|r| ReactionView {
                 emoji: r.emoji.clone(),
                 people: r.people.clone(),
+            })
+            .collect(),
+    }
+}
+
+fn parse_group(value: &str) -> Result<model::StatusGroup, String> {
+    match normalise(value).as_str() {
+        "backlog" => Ok(model::StatusGroup::Backlog),
+        "unstarted" | "todo" => Ok(model::StatusGroup::Unstarted),
+        "started" | "inprogress" => Ok(model::StatusGroup::Started),
+        "completed" | "done" => Ok(model::StatusGroup::Completed),
+        "canceled" | "cancelled" => Ok(model::StatusGroup::Canceled),
+        _ => Err(format!(
+            "Unknown status group '{value}'. Use backlog, unstarted, started, completed or canceled."
+        )),
+    }
+}
+
+fn workflow_state_view(def: &model::WorkflowState) -> WorkflowStateView {
+    WorkflowStateView {
+        name: def.name.clone(),
+        group: def.group.label().to_string(),
+        rgb: vec![def.rgb.0, def.rgb.1, def.rgb.2],
+        position: def.position,
+        default: def.default,
+    }
+}
+
+fn initiative_view(store: &Store, ini: &model::Initiative) -> InitiativeView {
+    let names: Vec<&str> = ini.projects.iter().map(|p| p.as_str()).collect();
+    let issues: Vec<&Issue> = store
+        .issues
+        .iter()
+        .filter(|i| !i.deleted && names.contains(&i.project.as_str()))
+        .collect();
+    let completed = issues
+        .iter()
+        .filter(|i| {
+            matches!(i.status.as_str(), "Done" | "Canceled" | "Duplicate")
+                || store
+                    .workflow_states
+                    .iter()
+                    .find(|s| s.name == i.status)
+                    .is_some_and(|s| {
+                        matches!(
+                            s.group,
+                            model::StatusGroup::Completed | model::StatusGroup::Canceled
+                        )
+                    })
+        })
+        .count();
+    InitiativeView {
+        name: ini.name.clone(),
+        description: ini.description.clone(),
+        owner: ini.owner.clone(),
+        status: ini.status.clone(),
+        target: ini.target.map(model::iso_day),
+        projects: ini.projects.clone(),
+        issues: issues.len(),
+        completed,
+        updates: ini
+            .updates
+            .iter()
+            .map(|u| UpdateView {
+                author: u.author.clone(),
+                body: u.body.clone(),
+                day: model::iso_day(u.day),
+                via: u.via.clone(),
             })
             .collect(),
     }
@@ -202,7 +272,11 @@ impl HoopoeServer {
             .as_deref()
             .map(|v| resolve_project(&store, v).map(|p| p.name.clone()))
             .transpose()?;
-        let status = args.status.as_deref().map(parse_status).transpose()?;
+        let status = args
+            .status
+            .as_deref()
+            .map(|v| resolve_status(&store, v))
+            .transpose()?;
         let priority = args.priority.as_deref().map(parse_priority).transpose()?;
         let assignee = args
             .assignee
@@ -233,7 +307,7 @@ impl HoopoeServer {
             .filter(|i| triage.is_none_or(|t| i.triage == t))
             .filter(|i| team.as_ref().is_none_or(|t| &i.team == t))
             .filter(|i| project.as_ref().is_none_or(|p| &i.project == p))
-            .filter(|i| status.is_none_or(|s| i.status == s))
+            .filter(|i| status.as_ref().is_none_or(|s| &i.status == s))
             .filter(|i| priority.is_none_or(|p| i.priority == p))
             .filter(|i| {
                 assignee
@@ -358,12 +432,16 @@ impl HoopoeServer {
             let store = &workspace.store;
             let team = resolve_team(store, &args.team)?.name.clone();
             let project = resolve_project(store, &args.project)?.name.clone();
-            let status = args
-                .status
-                .as_deref()
-                .map(parse_status)
-                .transpose()?
-                .unwrap_or(Status::Todo);
+            let default_status = store
+                .workflow_states
+                .iter()
+                .find(|s| s.default)
+                .map(|s| s.name.clone())
+                .unwrap_or_else(|| Status::Todo.label().to_string());
+            let status_name = match args.status.as_deref() {
+                Some(v) => resolve_status(store, v)?,
+                None => default_status,
+            };
             let priority = args
                 .priority
                 .as_deref()
@@ -386,7 +464,7 @@ impl HoopoeServer {
                 description: args.description.unwrap_or_default(),
                 project,
                 team,
-                status,
+                status: status_name.clone(),
                 priority,
                 labels,
                 parent,
@@ -424,7 +502,7 @@ impl HoopoeServer {
                 patch.description = Some(description);
             }
             if let Some(status) = args.status.as_deref() {
-                patch.status = Some(parse_status(status)?);
+                patch.status = Some(resolve_status(store, status)?);
             }
             if let Some(priority) = args.priority.as_deref() {
                 patch.priority = Some(parse_priority(priority)?);
@@ -843,6 +921,319 @@ impl HoopoeServer {
                 .project(&next_name)
                 .ok_or_else(|| format!("There is no project '{next_name}'."))?;
             Ok(project_detail(&workspace.store, project))
+        })
+    }
+
+    fn do_list_initiatives(&self) -> Result<InitiativesView, String> {
+        let store = self.store();
+        Ok(InitiativesView {
+            initiatives: store
+                .initiatives
+                .iter()
+                .map(|i| initiative_view(&store, i))
+                .collect(),
+        })
+    }
+
+    fn find_initiative(
+        &self,
+        workspace: &Workspace,
+        name: &str,
+    ) -> Result<model::Initiative, String> {
+        workspace
+            .store
+            .initiatives
+            .iter()
+            .find(|i| i.name == name)
+            .cloned()
+            .ok_or_else(|| format!("There is no initiative '{name}'."))
+    }
+
+    fn do_create_initiative(&self, args: CreateInitiativeArgs) -> Result<InitiativeView, String> {
+        let name = args.name.trim().to_string();
+        if name.is_empty() {
+            return Err("An initiative needs a name.".into());
+        }
+        let target = args.target.as_deref().map(parse_day).transpose()?;
+        self.write(|workspace| {
+            let owner = args
+                .owner
+                .as_deref()
+                .map(|v| resolve_member(&workspace.store, v).map(|m| m.name.clone()))
+                .transpose()?;
+            if workspace.store.initiatives.iter().any(|i| i.name == name) {
+                return Err(format!("An initiative named '{name}' already exists."));
+            }
+            workspace.apply(Command::CreateInitiative {
+                name: name.clone(),
+                description: args.description.unwrap_or_default(),
+                owner,
+                status: None,
+                target,
+            });
+            let ini = workspace
+                .store
+                .initiatives
+                .iter()
+                .find(|i| i.name == name)
+                .ok_or_else(|| "The initiative was not created.".to_string())?;
+            Ok(initiative_view(&workspace.store, ini))
+        })
+    }
+
+    fn do_update_initiative(&self, args: UpdateInitiativeArgs) -> Result<InitiativeView, String> {
+        self.write(|workspace| {
+            let current = self.find_initiative(workspace, &args.name)?.name;
+            let store = &workspace.store;
+            let mut patch = hoopoe::commands::InitiativePatch::default();
+            if let Some(rename) = args.rename {
+                let rename = rename.trim().to_string();
+                if rename.is_empty() {
+                    return Err("An initiative needs a name.".into());
+                }
+                if rename != current && store.initiatives.iter().any(|i| i.name == rename) {
+                    return Err(format!("An initiative named '{rename}' already exists."));
+                }
+                patch.name = Some(rename);
+            }
+            if let Some(description) = args.description {
+                patch.description = Some(description);
+            }
+            if let Some(owner) = args.owner {
+                patch.owner = Some(match owner {
+                    Some(v) => Some(resolve_member(store, &v)?.name.clone()),
+                    None => None,
+                });
+            }
+            if let Some(status) = args.status {
+                if status.trim().is_empty() {
+                    return Err("An initiative needs a status.".into());
+                }
+                patch.status = Some(status);
+            }
+            if let Some(target) = args.target {
+                patch.target = Some(match target {
+                    Some(v) => Some(parse_day(&v)?),
+                    None => None,
+                });
+            }
+            for field in args.clear.unwrap_or_default() {
+                match normalise(&field).as_str() {
+                    "owner" => patch.owner = Some(None),
+                    "target" => patch.target = Some(None),
+                    other => return Err(format!("Cannot clear '{other}'. Clear owner or target.")),
+                }
+            }
+            let next = patch.name.clone().unwrap_or_else(|| current.clone());
+            workspace.apply(Command::UpdateInitiative {
+                name: current,
+                patch,
+            });
+            let ini = workspace
+                .store
+                .initiatives
+                .iter()
+                .find(|i| i.name == next)
+                .ok_or_else(|| format!("There is no initiative '{next}'."))?;
+            Ok(initiative_view(&workspace.store, ini))
+        })
+    }
+
+    fn do_delete_initiative(&self, args: InitiativeNameArgs) -> Result<DeletedInitiative, String> {
+        self.write(|workspace| {
+            let name = self.find_initiative(workspace, &args.initiative)?.name;
+            workspace.apply(Command::DeleteInitiative { name: name.clone() });
+            Ok(DeletedInitiative { name })
+        })
+    }
+
+    fn do_add_project_to_initiative(
+        &self,
+        args: InitiativeProjectArgs,
+    ) -> Result<InitiativeView, String> {
+        self.write(|workspace| {
+            let ini = self.find_initiative(workspace, &args.initiative)?.name;
+            let project = resolve_project(&workspace.store, &args.project)?
+                .name
+                .clone();
+            workspace.apply(Command::AddProjectToInitiative {
+                initiative: ini.clone(),
+                project,
+            });
+            let ini = workspace
+                .store
+                .initiatives
+                .iter()
+                .find(|i| i.name == ini)
+                .ok_or_else(|| "There is no such initiative.".to_string())?;
+            Ok(initiative_view(&workspace.store, ini))
+        })
+    }
+
+    fn do_remove_project_from_initiative(
+        &self,
+        args: InitiativeProjectArgs,
+    ) -> Result<InitiativeView, String> {
+        self.write(|workspace| {
+            let ini = self.find_initiative(workspace, &args.initiative)?.name;
+            let project = resolve_project(&workspace.store, &args.project)?
+                .name
+                .clone();
+            workspace.apply(Command::RemoveProjectFromInitiative {
+                initiative: ini.clone(),
+                project,
+            });
+            let ini = workspace
+                .store
+                .initiatives
+                .iter()
+                .find(|i| i.name == ini)
+                .ok_or_else(|| "There is no such initiative.".to_string())?;
+            Ok(initiative_view(&workspace.store, ini))
+        })
+    }
+
+    fn do_add_initiative_update(
+        &self,
+        args: InitiativeUpdateArgs,
+    ) -> Result<InitiativeView, String> {
+        let body = args.body.trim().to_string();
+        if body.is_empty() {
+            return Err("An update needs a body.".into());
+        }
+        self.write(|workspace| {
+            let ini = self.find_initiative(workspace, &args.initiative)?.name;
+            workspace.apply(Command::AddInitiativeUpdate {
+                initiative: ini.clone(),
+                body,
+            });
+            let ini = workspace
+                .store
+                .initiatives
+                .iter()
+                .find(|i| i.name == ini)
+                .ok_or_else(|| "There is no such initiative.".to_string())?;
+            Ok(initiative_view(&workspace.store, ini))
+        })
+    }
+
+    fn do_list_workflow_states(&self) -> Result<WorkflowStatesView, String> {
+        let store = self.store();
+        Ok(WorkflowStatesView {
+            workflow_states: store
+                .workflow_states
+                .iter()
+                .map(workflow_state_view)
+                .collect(),
+        })
+    }
+
+    fn do_add_workflow_state(
+        &self,
+        args: AddWorkflowStateArgs,
+    ) -> Result<WorkflowStateView, String> {
+        let name = args.name.trim().to_string();
+        if name.is_empty() {
+            return Err("A workflow state needs a name.".into());
+        }
+        let group = parse_group(&args.group)?;
+        let rgb = args
+            .rgb
+            .filter(|v| v.len() == 3)
+            .map(|v| (v[0], v[1], v[2]));
+        self.write(|workspace| {
+            if workspace
+                .store
+                .workflow_states
+                .iter()
+                .any(|s| s.name == name)
+            {
+                return Err(format!("A workflow state '{name}' already exists."));
+            }
+            workspace.apply(Command::AddWorkflowState {
+                group,
+                name: name.clone(),
+                rgb,
+            });
+            let def = workspace
+                .store
+                .workflow_states
+                .iter()
+                .find(|s| s.name == name)
+                .ok_or_else(|| "The state was not created.".to_string())?;
+            Ok(workflow_state_view(def))
+        })
+    }
+
+    fn do_update_workflow_state(
+        &self,
+        args: UpdateWorkflowStateArgs,
+    ) -> Result<WorkflowStateView, String> {
+        self.write(|workspace| {
+            let store = &workspace.store;
+            if !store.workflow_states.iter().any(|s| s.name == args.name) {
+                return Err(format!("There is no workflow state '{}'.", args.name));
+            }
+            let mut patch = WorkflowStatePatch::default();
+            if let Some(rename) = args.rename {
+                let rename = rename.trim().to_string();
+                if rename.is_empty() {
+                    return Err("A workflow state needs a name.".into());
+                }
+                if rename != args.name && store.workflow_states.iter().any(|s| s.name == rename) {
+                    return Err(format!("A workflow state '{rename}' already exists."));
+                }
+                patch.name = Some(rename);
+            }
+            if let Some(group) = args.group.as_deref() {
+                patch.group = Some(parse_group(group)?);
+            }
+            if let Some(rgb) = args.rgb.filter(|v| v.len() == 3) {
+                patch.rgb = Some((rgb[0], rgb[1], rgb[2]));
+            }
+            if let Some(position) = args.position {
+                patch.position = Some(position);
+            }
+            if let Some(default) = args.default {
+                patch.default = Some(default);
+            }
+            let next = patch.name.clone().unwrap_or_else(|| args.name.clone());
+            workspace.apply(Command::UpdateWorkflowState {
+                name: args.name,
+                patch,
+            });
+            let def = workspace
+                .store
+                .workflow_states
+                .iter()
+                .find(|s| s.name == next)
+                .ok_or_else(|| format!("There is no workflow state '{next}'."))?;
+            Ok(workflow_state_view(def))
+        })
+    }
+
+    fn do_delete_workflow_state(
+        &self,
+        args: DeleteWorkflowStateArgs,
+    ) -> Result<WorkflowStatesView, String> {
+        self.write(|workspace| {
+            if !workspace
+                .store
+                .workflow_states
+                .iter()
+                .any(|s| s.name == args.name)
+            {
+                return Err(format!("There is no workflow state '{}'.", args.name));
+            }
+            workspace.apply(Command::DeleteWorkflowState { name: args.name });
+            Ok(WorkflowStatesView {
+                workflow_states: workspace
+                    .store
+                    .workflow_states
+                    .iter()
+                    .map(workflow_state_view)
+                    .collect(),
+            })
         })
     }
 
@@ -1690,6 +2081,102 @@ impl HoopoeServer {
         run(self.do_delete_project(args))
     }
 
+    #[tool(description = "List the workspace initiatives with their projects and progress.")]
+    fn list_initiatives(&self) -> Result<CallToolResult, ErrorData> {
+        run(self.do_list_initiatives())
+    }
+
+    #[tool(
+        description = "Create an initiative grouping projects under one outcome. Returns the initiative."
+    )]
+    fn create_initiative(
+        &self,
+        Parameters(args): Parameters<CreateInitiativeArgs>,
+    ) -> Result<CallToolResult, ErrorData> {
+        run(self.do_create_initiative(args))
+    }
+
+    #[tool(
+        description = "Change an initiative name, description, owner, status or target. A rename moves its projects. Returns the initiative."
+    )]
+    fn update_initiative(
+        &self,
+        Parameters(args): Parameters<UpdateInitiativeArgs>,
+    ) -> Result<CallToolResult, ErrorData> {
+        run(self.do_update_initiative(args))
+    }
+
+    #[tool(
+        description = "Delete an initiative. Its projects stay and simply leave it. Returns the name."
+    )]
+    fn delete_initiative(
+        &self,
+        Parameters(args): Parameters<InitiativeNameArgs>,
+    ) -> Result<CallToolResult, ErrorData> {
+        run(self.do_delete_initiative(args))
+    }
+
+    #[tool(description = "Add a project to an initiative. Returns the initiative.")]
+    fn add_project_to_initiative(
+        &self,
+        Parameters(args): Parameters<InitiativeProjectArgs>,
+    ) -> Result<CallToolResult, ErrorData> {
+        run(self.do_add_project_to_initiative(args))
+    }
+
+    #[tool(description = "Remove a project from an initiative. Returns the initiative.")]
+    fn remove_project_from_initiative(
+        &self,
+        Parameters(args): Parameters<InitiativeProjectArgs>,
+    ) -> Result<CallToolResult, ErrorData> {
+        run(self.do_remove_project_from_initiative(args))
+    }
+
+    #[tool(description = "Post an update on an initiative. Returns the initiative.")]
+    fn add_initiative_update(
+        &self,
+        Parameters(args): Parameters<InitiativeUpdateArgs>,
+    ) -> Result<CallToolResult, ErrorData> {
+        run(self.do_add_initiative_update(args))
+    }
+
+    #[tool(
+        description = "List the workspace's issue workflow states (name, group, colour, default)."
+    )]
+    fn list_workflow_states(&self) -> Result<CallToolResult, ErrorData> {
+        run(self.do_list_workflow_states())
+    }
+
+    #[tool(
+        description = "Add a workflow state to the issue pipeline. Needs a name and a group (backlog, unstarted, started, completed, canceled). Returns the state."
+    )]
+    fn add_workflow_state(
+        &self,
+        Parameters(args): Parameters<AddWorkflowStateArgs>,
+    ) -> Result<CallToolResult, ErrorData> {
+        run(self.do_add_workflow_state(args))
+    }
+
+    #[tool(
+        description = "Change a workflow state's name, group, colour, position or default flag. A rename moves issues and saved views with it. Returns the state."
+    )]
+    fn update_workflow_state(
+        &self,
+        Parameters(args): Parameters<UpdateWorkflowStateArgs>,
+    ) -> Result<CallToolResult, ErrorData> {
+        run(self.do_update_workflow_state(args))
+    }
+
+    #[tool(
+        description = "Delete a workflow state. Issues in it move to another state in its group. Returns the remaining states."
+    )]
+    fn delete_workflow_state(
+        &self,
+        Parameters(args): Parameters<DeleteWorkflowStateArgs>,
+    ) -> Result<CallToolResult, ErrorData> {
+        run(self.do_delete_workflow_state(args))
+    }
+
     #[tool(description = "List the workspace project labels.")]
     fn list_project_labels(&self) -> Result<CallToolResult, ErrorData> {
         run(self.do_list_project_labels())
@@ -2489,6 +2976,146 @@ mod tests {
         args.estimate = Some(8);
         let err = server.do_update_issue(args).unwrap_err();
         assert!(err.contains("must be one of"), "unexpected: {err}");
+    }
+
+    #[test]
+    fn initiatives_group_projects() {
+        let server = scratch("initiatives");
+        let project = server.store().projects[0].name.clone();
+        let ini = server
+            .do_create_initiative(CreateInitiativeArgs {
+                name: "Ship v1".into(),
+                description: Some("First release".into()),
+                owner: Some("me".into()),
+                target: Some("2027-03-01".into()),
+            })
+            .unwrap();
+        assert_eq!(ini.name, "Ship v1");
+        assert_eq!(ini.target.as_deref(), Some("2027-03-01"));
+        assert!(ini.owner.is_some());
+
+        let with_project = server
+            .do_add_project_to_initiative(InitiativeProjectArgs {
+                initiative: "Ship v1".into(),
+                project,
+            })
+            .unwrap();
+        assert_eq!(with_project.projects.len(), 1);
+
+        let updated = server
+            .do_add_initiative_update(InitiativeUpdateArgs {
+                initiative: "Ship v1".into(),
+                body: "Kicked off".into(),
+            })
+            .unwrap();
+        assert_eq!(
+            updated.updates.last().map(|u| u.body.as_str()),
+            Some("Kicked off")
+        );
+
+        let renamed = server
+            .do_update_initiative(UpdateInitiativeArgs {
+                name: "Ship v1".into(),
+                rename: Some("Ship v2".into()),
+                description: None,
+                owner: Some(None),
+                status: None,
+                target: None,
+                clear: None,
+            })
+            .unwrap();
+        assert_eq!(renamed.name, "Ship v2");
+        assert_eq!(renamed.owner, None);
+
+        let err = server
+            .do_update_initiative(UpdateInitiativeArgs {
+                name: "Ship v2".into(),
+                rename: None,
+                description: None,
+                owner: None,
+                status: None,
+                target: None,
+                clear: Some(vec!["bogus".into()]),
+            })
+            .unwrap_err();
+        assert!(err.contains("Cannot clear"), "unexpected: {err}");
+
+        let deleted = server
+            .do_delete_initiative(InitiativeNameArgs {
+                initiative: "Ship v2".into(),
+            })
+            .unwrap();
+        assert_eq!(deleted.name, "Ship v2");
+        assert!(server.do_list_initiatives().unwrap().initiatives.is_empty());
+    }
+
+    #[test]
+    fn custom_workflow_states_flow_through_issues() {
+        let server = scratch("workflow-states");
+        let states = server.do_list_workflow_states().unwrap();
+        assert_eq!(
+            states.workflow_states.len(),
+            7,
+            "the seven built-ins seed the set"
+        );
+        assert!(states
+            .workflow_states
+            .iter()
+            .any(|s| s.name == "Todo" && s.default));
+
+        let qa = server
+            .do_add_workflow_state(AddWorkflowStateArgs {
+                name: "QA".into(),
+                group: "started".into(),
+                rgb: None,
+            })
+            .unwrap();
+        assert_eq!(qa.group, "Started");
+        let rename = server
+            .do_update_workflow_state(UpdateWorkflowStateArgs {
+                name: "QA".into(),
+                rename: Some("Quality".into()),
+                group: None,
+                rgb: None,
+                position: None,
+                default: None,
+            })
+            .unwrap();
+        assert_eq!(rename.name, "Quality");
+
+        let team = server.store().teams[0].name.clone();
+        let project = server.store().projects[0].name.clone();
+        let issue = server
+            .do_create_issue(CreateIssueArgs {
+                title: "Custom status issue".into(),
+                description: None,
+                project,
+                team,
+                status: Some("Quality".into()),
+                priority: None,
+                labels: None,
+                assignee: None,
+                parent: None,
+                triage: None,
+            })
+            .unwrap();
+        assert_eq!(issue.summary.status, "Quality");
+
+        let listed = server
+            .do_list_issues(ListIssuesArgs {
+                status: Some("Quality".into()),
+                ..list_args(None)
+            })
+            .unwrap();
+        assert!(listed.iter().any(|i| i.status == "Quality"));
+
+        let err = server
+            .do_update_issue(UpdateIssueArgs {
+                status: Some("Nonexistent".into()),
+                ..update_args(&issue.summary.key)
+            })
+            .unwrap_err();
+        assert!(err.contains("Unknown status"), "unexpected: {err}");
     }
 
     #[test]

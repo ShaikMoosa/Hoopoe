@@ -59,7 +59,7 @@ fn update_issue_changes_the_fields_the_patch_names() {
     );
     let i = issue(&w, 2);
     assert_eq!(i.title, "Draw the outline");
-    assert_eq!(i.status, Status::Done);
+    assert_eq!(i.status, "Done");
     assert_eq!(i.priority, Priority::Urgent);
     assert_eq!(i.assignee, None, "null clears the assignee");
     assert_eq!(i.estimate, Some(5));
@@ -120,7 +120,7 @@ fn create_issue_takes_the_next_number_and_records_who_made_it() {
     assert_eq!(made.description, "What it is for");
     assert_eq!(made.project, "Docs");
     assert_eq!(made.team, "Design");
-    assert_eq!(made.status, Status::Todo);
+    assert_eq!(made.status, "Todo");
     assert_eq!(made.priority, Priority::High);
     assert_eq!(made.labels, vec!["Feature".to_string()]);
     assert_eq!(made.parent, Some(1));
@@ -852,7 +852,7 @@ fn create_view_adds_it_and_refuses_a_repeat() {
     let v = &w.store.views[0];
     assert_eq!(v.name, "My bugs", "the name the window sent wins, trimmed");
     assert_eq!(v.filter_label.as_deref(), Some("Bug"));
-    assert_eq!(v.filter_status, vec![Status::Todo]);
+    assert_eq!(v.filter_status, vec!["Todo".to_string()]);
     assert!(v.mine);
 
     run(
@@ -1094,7 +1094,7 @@ fn update_issues_applies_one_patch_to_a_picked_set() {
     );
     for n in [2, 3, 4] {
         let i = issue(&w, n);
-        assert_eq!(i.status, Status::Done, "{} took the status", n);
+        assert_eq!(i.status, "Done", "{} took the status", n);
         assert_eq!(i.priority, Priority::Urgent, "{} took the priority", n);
         assert_eq!(i.status_since, today, "{} restarted its status clock", n);
     }
@@ -1401,7 +1401,7 @@ fn a_duplicate_is_closed_when_it_is_marked_as_one() {
         &mut w,
         json!({ "type": "AddRelation", "number": 3, "kind": "DuplicateOf", "other": 2 }),
     );
-    assert_eq!(issue(&w, 3).status, Status::Duplicate);
+    assert_eq!(issue(&w, 3).status, "Duplicate");
     assert!(issue(&w, 3)
         .relations
         .iter()
@@ -1516,7 +1516,7 @@ fn a_merged_pull_request_closes_the_issue() {
         &mut w,
         json!({ "type": "AddIssueLink", "number": 2, "link": { "kind": "PullRequest", "label": "#9", "url": "https://example.com/pr/9", "state": "Merged" } }),
     );
-    assert_eq!(issue(&w, 2).status, Status::Done);
+    assert_eq!(issue(&w, 2).status, "Done");
     assert!(issue(&w, 2)
         .events
         .iter()
@@ -1531,7 +1531,7 @@ fn a_merged_pull_request_closes_the_issue() {
         &mut w,
         json!({ "type": "AddIssueLink", "number": 3, "link": { "kind": "PullRequest", "label": "#10", "url": "https://example.com/pr/10", "state": "Merged" } }),
     );
-    assert_eq!(issue(&w, 3).status, Status::Canceled);
+    assert_eq!(issue(&w, 3).status, "Canceled");
 }
 
 #[test]
@@ -1566,7 +1566,7 @@ fn a_views_filters_can_be_saved_back_and_copied() {
         .expect("the view");
     assert_eq!(view.name, "Mine");
     assert_eq!(view.filter_label.as_deref(), Some("Bug"));
-    assert_eq!(view.filter_status, vec![Status::InProgress]);
+    assert_eq!(view.filter_status, vec!["InProgress".to_string()]);
     assert_eq!(view.project.as_deref(), Some("Docs"));
     assert_eq!(view.filter_assignee.as_deref(), Some("Sam Rivera"));
     assert_eq!(view.filter_text, "glyph");
@@ -2314,4 +2314,174 @@ fn a_due_reminder_becomes_one_notification() {
     let after = w.store.notifications.len();
     hoopoe::commands::normalise_store(&mut w.store);
     assert_eq!(w.store.notifications.len(), after);
+}
+
+#[test]
+fn workflow_states_seed_default_and_follow_a_rename() {
+    let mut w = ws();
+    hoopoe::commands::normalise_store(&mut w.store);
+    assert_eq!(
+        w.store.workflow_states.len(),
+        7,
+        "the built-in seven seed the set"
+    );
+    assert!(w
+        .store
+        .workflow_states
+        .iter()
+        .any(|s| s.name == "Todo" && s.default));
+
+    let number = w.store.issues[0].number;
+    run(
+        &mut w,
+        json!({ "type": "UpdateIssue", "number": number, "patch": { "status": "InProgress" } }),
+    );
+    assert_eq!(
+        issue(&w, number).status,
+        "In Progress",
+        "the enum spelling stores the label"
+    );
+
+    run(
+        &mut w,
+        json!({ "type": "AddWorkflowState", "group": "Started", "name": "QA" }),
+    );
+    assert!(w.store.workflow_states.iter().any(|s| s.name == "QA"));
+    run(
+        &mut w,
+        json!({ "type": "UpdateWorkflowState", "name": "QA", "patch": { "name": "Quality" } }),
+    );
+    // An issue in QA follows the rename.
+    run(
+        &mut w,
+        json!({ "type": "UpdateIssue", "number": number, "patch": { "status": "Quality" } }),
+    );
+    run(
+        &mut w,
+        json!({ "type": "UpdateWorkflowState", "name": "Quality", "patch": { "name": "Verifying" } }),
+    );
+    assert_eq!(issue(&w, number).status, "Verifying");
+
+    // Deleting a state moves its issues to another in the group.
+    run(
+        &mut w,
+        json!({ "type": "DeleteWorkflowState", "name": "Verifying" }),
+    );
+    assert!(!w
+        .store
+        .workflow_states
+        .iter()
+        .any(|s| s.name == "Verifying"));
+    assert_ne!(issue(&w, number).status, "Verifying");
+}
+
+#[test]
+fn the_default_workflow_state_switches_and_delete_refuses_the_last() {
+    let mut w = ws();
+    hoopoe::commands::normalise_store(&mut w.store);
+    run(
+        &mut w,
+        json!({ "type": "UpdateWorkflowState", "name": "Backlog", "patch": { "default": true } }),
+    );
+    assert!(w
+        .store
+        .workflow_states
+        .iter()
+        .any(|s| s.name == "Backlog" && s.default));
+    assert!(!w
+        .store
+        .workflow_states
+        .iter()
+        .any(|s| s.name == "Todo" && s.default));
+
+    // A group with a single state cannot lose its last member.
+    let started: Vec<String> = w
+        .store
+        .workflow_states
+        .iter()
+        .filter(|s| s.group == model::StatusGroup::Started)
+        .map(|s| s.name.clone())
+        .collect();
+    for name in &started {
+        run(
+            &mut w,
+            json!({ "type": "DeleteWorkflowState", "name": name }),
+        );
+    }
+    assert!(
+        w.store
+            .workflow_states
+            .iter()
+            .any(|s| s.group == model::StatusGroup::Started),
+        "the last state in a group is kept"
+    );
+}
+
+#[test]
+fn initiatives_group_projects_and_survive_deletion() {
+    let mut w = ws();
+    run(
+        &mut w,
+        json!({ "type": "CreateInitiative", "name": "Ship v1", "description": "First release" }),
+    );
+    assert!(w.store.initiatives.iter().any(|i| i.name == "Ship v1"));
+    let p1 = w.store.projects[0].name.clone();
+    let p2 = w.store.projects[1].name.clone();
+    run(
+        &mut w,
+        json!({ "type": "AddProjectToInitiative", "initiative": "Ship v1", "project": p1 }),
+    );
+    run(
+        &mut w,
+        json!({ "type": "AddProjectToInitiative", "initiative": "Ship v1", "project": p2 }),
+    );
+    let ini = w
+        .store
+        .initiatives
+        .iter()
+        .find(|i| i.name == "Ship v1")
+        .unwrap();
+    assert_eq!(ini.projects.len(), 2);
+    assert_eq!(
+        w.store
+            .projects
+            .iter()
+            .find(|p| p.name == p1)
+            .unwrap()
+            .initiative
+            .as_deref(),
+        Some("Ship v1")
+    );
+
+    // A rename moves the projects with it.
+    run(
+        &mut w,
+        json!({ "type": "UpdateInitiative", "name": "Ship v1", "patch": { "name": "Ship v2" } }),
+    );
+    assert_eq!(
+        w.store
+            .projects
+            .iter()
+            .find(|p| p.name == p1)
+            .unwrap()
+            .initiative
+            .as_deref(),
+        Some("Ship v2")
+    );
+
+    // Deleting the initiative keeps its projects, which just leave it.
+    run(
+        &mut w,
+        json!({ "type": "DeleteInitiative", "name": "Ship v2" }),
+    );
+    assert!(!w.store.initiatives.iter().any(|i| i.name == "Ship v2"));
+    assert_eq!(
+        w.store
+            .projects
+            .iter()
+            .find(|p| p.name == p1)
+            .unwrap()
+            .initiative,
+        None
+    );
 }

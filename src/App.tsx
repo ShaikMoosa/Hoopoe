@@ -6,6 +6,7 @@ import { IssueList } from "./components/IssueList";
 import { IssueDetail, IssueHeader } from "./components/IssueDetail";
 import { ProjectHeader, ProjectPage } from "./components/ProjectPage";
 import { ArchiveScreen, InboxScreen, ProjectsScreen, ViewsScreen } from "./components/Screens";
+import { InitiativesScreen } from "./components/Initiatives";
 import { CyclePage, CyclesScreen } from "./components/Cycles";
 import { AdvancedSearch } from "./components/AdvancedSearch";
 import { DocumentPage, DocumentsScreen } from "./components/Documents";
@@ -1193,14 +1194,7 @@ export function App() {
           context={null}
           onNewIssue={() => setComposer({ open: true, fullscreen: false, preset: null })}
         />
-        <NotInHoopoe
-          title="Initiatives are not part of Hoopoe yet"
-          reason="Initiatives group projects toward a goal. Projects already carry status, dates, milestones and progress here, so Hoopoe points at those instead."
-          action={{
-            label: "Open projects",
-            run: () => openScreen("projects", "Projects"),
-          }}
-        />
+        <InitiativesScreen />
       </>
     );
   } else if (tab.kind === "dashboards") {

@@ -1,6 +1,9 @@
 // The shape the Rust core hands to the window. Field names follow the store's
 // own serialisation, so there is no translation layer between the two.
 
+/** The built-in status spellings, kept as the seed for a workspace's states.
+ *  An issue's `status` is a string naming one of the workspace workflow
+ *  states, so a team can add its own. */
 export type Status =
   | "Backlog"
   | "Todo"
@@ -9,6 +12,16 @@ export type Status =
   | "Done"
   | "Canceled"
   | "Duplicate";
+
+export type StatusGroup = "Backlog" | "Unstarted" | "Started" | "Completed" | "Canceled";
+
+export interface WorkflowState {
+  name: string;
+  group: StatusGroup;
+  rgb: Rgb;
+  position: number;
+  default: boolean;
+}
 
 export type Priority = "None" | "Urgent" | "High" | "Medium" | "Low";
 
@@ -90,7 +103,8 @@ export interface Issue {
   number: number;
   title: string;
   description: string;
-  status: Status;
+  /** The name of a workspace workflow state. */
+  status: string;
   priority: Priority;
   assignee: string | null;
   labels: string[];
@@ -156,6 +170,16 @@ export interface ProjectUpdate {
   via: string | null;
 }
 
+export interface Initiative {
+  name: string;
+  description: string;
+  owner: string | null;
+  status: string;
+  target: number | null;
+  projects: string[];
+  updates: ProjectUpdate[];
+}
+
 export interface Project {
   name: string;
   key: string;
@@ -174,6 +198,7 @@ export interface Project {
   updates: ProjectUpdate[];
   archived: boolean;
   labels: string[];
+  initiative: string | null;
 }
 
 export interface CustomEmoji {
@@ -232,7 +257,7 @@ export interface Cycle {
 export interface SavedView {
   name: string;
   filter_label: string | null;
-  filter_status: Status[];
+  filter_status: string[];
   project: string | null;
   mine: boolean;
   filter_assignee?: string | null;
@@ -242,7 +267,7 @@ export interface SavedView {
 /** What a view narrows its issues by; an empty field shows everything. */
 export interface ViewFilter {
   label: string | null;
-  statuses: Status[];
+  statuses: string[];
   assignee: string | null;
   project: string | null;
   text: string;
@@ -278,6 +303,10 @@ export interface Store {
   labels: Label[];
   /** The workspace project label set, separate from issue labels. */
   project_labels: Label[];
+  /** The issue workflow states, seeded from the built-in seven. */
+  workflow_states: WorkflowState[];
+  /** Initiatives, groups of projects under a larger outcome. */
+  initiatives: Initiative[];
   /** Custom emoji for the reaction picker: a name and its character. */
   custom_emojis: CustomEmoji[];
   projects: Project[];
@@ -411,7 +440,7 @@ export type Command =
       description: string;
       project: string;
       team: string;
-      status: Status;
+      status: string;
       priority: Priority;
       labels: string[];
       parent: number | null;
@@ -465,6 +494,47 @@ export type Command =
       patch: { name?: string; rgb?: Rgb };
     }
   | { type: "DeleteProjectStatus"; name: string }
+  | {
+      type: "AddWorkflowState";
+      group: StatusGroup;
+      name: string;
+      rgb?: Rgb | null;
+    }
+  | {
+      type: "UpdateWorkflowState";
+      name: string;
+      patch: {
+        name?: string;
+        group?: StatusGroup;
+        rgb?: Rgb;
+        position?: number;
+        default?: boolean;
+      };
+    }
+  | { type: "DeleteWorkflowState"; name: string }
+  | {
+      type: "CreateInitiative";
+      name: string;
+      description?: string;
+      owner?: string | null;
+      status?: string;
+      target?: number | null;
+    }
+  | {
+      type: "UpdateInitiative";
+      name: string;
+      patch: {
+        name?: string;
+        description?: string;
+        owner?: string | null;
+        status?: string;
+        target?: number | null;
+      };
+    }
+  | { type: "DeleteInitiative"; name: string }
+  | { type: "AddProjectToInitiative"; initiative: string; project: string }
+  | { type: "RemoveProjectFromInitiative"; initiative: string; project: string }
+  | { type: "AddInitiativeUpdate"; initiative: string; body: string }
   | {
       type: "UpdateFeatures";
       initiatives_enabled?: boolean;

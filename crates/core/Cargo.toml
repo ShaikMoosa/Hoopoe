@@ -1,6 +1,6 @@
 [package]
 name = "hoopoe-core"
-version = "0.9.0"
+version = "0.10.0"
 edition = "2021"
 description = "Hoopoe's domain model and its storage on disk"
 publish = false

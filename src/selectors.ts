@@ -7,9 +7,11 @@ import type {
   Priority,
   SavedView,
   Status,
+  StatusGroup,
   Store,
   Team,
   ViewFilter,
+  WorkflowState,
 } from "./backend/types";
 
 export const STATUS_ORDER: Status[] = [
@@ -33,7 +35,7 @@ export const BOARD_STATUS_ORDER: Status[] = [
   "Duplicate",
 ];
 
-export const STATUS_LABEL: Record<Status, string> = {
+export const STATUS_LABEL: Record<string, string> = {
   Backlog: "Backlog",
   Todo: "Todo",
   InProgress: "In Progress",
@@ -44,7 +46,7 @@ export const STATUS_LABEL: Record<Status, string> = {
 };
 
 /** A list can group by status type as well as by status. */
-export const STATUS_TYPE: Record<Status, string> = {
+export const STATUS_TYPE: Record<string, string> = {
   Backlog: "Backlog",
   Todo: "Unstarted",
   InProgress: "Started",
@@ -62,6 +64,43 @@ export const STATUS_TYPE_REP: Record<string, Status> = {
   Completed: "Done",
   Canceled: "Canceled",
 };
+
+/** The workflow states in board order (by position, then name). */
+export function orderedStates(store: Store): WorkflowState[] {
+  return [...store.workflow_states].sort((a, b) =>
+    a.position - b.position || a.name.localeCompare(b.name),
+  );
+}
+
+/** A state's group, or the built-in group for a state the store does not list. */
+export function statusGroupOf(store: Store, name: string): StatusGroup {
+  const state = store.workflow_states.find((s) => s.name === name);
+  if (state) return state.group;
+  return (STATUS_TYPE[name] as StatusGroup) ?? "Unstarted";
+}
+
+/** A state's display name; a custom name shows as itself. */
+export function statusLabel(store: Store, name: string): string {
+  return store.workflow_states.find((s) => s.name === name)?.name ?? STATUS_LABEL[name] ?? name;
+}
+
+/** The built-in flavour an icon reads a state by: the state's own name when it
+ *  is one of the seven, else a representative of its group. */
+export function statusFlavor(store: Store, name: string): Status {
+  if (STATUS_LABEL[name] !== undefined) return name as Status;
+  switch (statusGroupOf(store, name)) {
+    case "Backlog":
+      return "Backlog";
+    case "Unstarted":
+      return "Todo";
+    case "Started":
+      return /review|qa|test/i.test(name) ? "InReview" : "InProgress";
+    case "Completed":
+      return "Done";
+    case "Canceled":
+      return "Canceled";
+  }
+}
 
 export const PRIORITY_ORDER: Priority[] = ["Urgent", "High", "Medium", "Low", "None"];
 
@@ -83,7 +122,7 @@ export interface Row {
 export interface Group {
   key: string;
   label: string;
-  status: Status | null;
+  status: string | null;
   kind: GroupKind;
   rows: Row[];
   /** The group's issues in display order, unnested: what the board draws. */
@@ -334,7 +373,7 @@ export function buildRows(groupIssues: Issue[], all: Issue[], nested: string): R
 export interface SubGroup {
   key: string;
   label: string;
-  status: Status | null;
+  status: string | null;
   kind: GroupKind;
   rows: Row[];
   count: number;
@@ -370,15 +409,15 @@ function keepsCompleted(issue: Issue, mode: string, today: number): boolean {
 export function bucketOf(
   issue: Issue,
   grouping: string,
-): { key: string; label: string; status: Status | null; kind: GroupKind }[] {
+): { key: string; label: string; status: string | null; kind: GroupKind }[] {
   switch (grouping) {
     case "No grouping":
       return [{ key: "all", label: "", status: null, kind: "status" }];
     case "Status type":
       return [
         {
-          key: STATUS_TYPE[issue.status],
-          label: STATUS_TYPE[issue.status],
+          key: STATUS_TYPE[issue.status] ?? "Unstarted",
+          label: STATUS_TYPE[issue.status] ?? "Unstarted",
           status: issue.status,
           kind: "statusType",
         },
@@ -409,18 +448,29 @@ export function bucketOf(
       return [{ key: "No agent assigned", label: "No agent assigned", status: null, kind: "agent" }];
     default:
       return [
-        { key: issue.status, label: STATUS_LABEL[issue.status], status: issue.status, kind: "status" },
+        {
+          key: issue.status,
+          label: STATUS_LABEL[issue.status] ?? issue.status,
+          status: issue.status,
+          kind: "status",
+        },
       ];
   }
 }
 
+/** A state's rank in the built-in order; a custom name sorts after the seven. */
+function statusRank(name: string): number {
+  const at = STATUS_ORDER.indexOf(name as Status);
+  return at >= 0 ? at : 50;
+}
+
 /** The order groups appear in for each grouping. */
-function groupRank(kind: GroupKind, key: string, status: Status | null): number {
+function groupRank(kind: GroupKind, key: string, status: string | null): number {
   switch (kind) {
     case "status":
-      return status ? STATUS_ORDER.indexOf(status) : 99;
+      return status ? statusRank(status) : 99;
     case "statusType":
-      return status ? STATUS_ORDER.indexOf(status) : 99;
+      return status ? statusRank(status) : 99;
     case "priority":
       return PRIORITY_ORDER.indexOf(key as Priority);
     case "assignee":
@@ -447,9 +497,9 @@ export function groupIssues(issues: Issue[], ctx: GroupContext): Group[] {
 
   const buckets = new Map<
     string,
-    { label: string; status: Status | null; kind: GroupKind; issues: Issue[] }
+    { label: string; status: string | null; kind: GroupKind; issues: Issue[] }
   >();
-  const push = (b: { key: string; label: string; status: Status | null; kind: GroupKind }, issue: Issue) => {
+  const push = (b: { key: string; label: string; status: string | null; kind: GroupKind }, issue: Issue) => {
     const bucket = buckets.get(b.key) ?? {
       label: b.label,
       status: b.status,
@@ -468,7 +518,7 @@ export function groupIssues(issues: Issue[], ctx: GroupContext): Group[] {
     if (options.subGroup === "No grouping") return [];
     const subs = new Map<
       string,
-      { label: string; status: Status | null; kind: GroupKind; issues: Issue[] }
+      { label: string; status: string | null; kind: GroupKind; issues: Issue[] }
     >();
     for (const issue of issues) {
       for (const b of bucketOf(issue, options.subGroup)) {
@@ -524,7 +574,7 @@ export function groupIssues(issues: Issue[], ctx: GroupContext): Group[] {
         });
       }
     }
-    groups.sort((a, b) => STATUS_ORDER.indexOf(a.status ?? "Backlog") - STATUS_ORDER.indexOf(b.status ?? "Backlog"));
+    groups.sort((a, b) => statusRank(a.status ?? "Backlog") - statusRank(b.status ?? "Backlog"));
   }
   return groups;
 }

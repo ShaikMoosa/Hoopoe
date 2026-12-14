@@ -22,6 +22,7 @@ import {
   IconStar,
   IconStarFilled,
   IconTag,
+  IconTarget,
   PriorityIcon,
   ProgressRing,
   StatusIcon,
@@ -110,7 +111,7 @@ function statusGroup(store: Store, name: string): ProjectStatus {
 
 const PRIORITIES: Priority[] = ["None", "Urgent", "High", "Medium", "Low"];
 
-type RailField = "status" | "priority" | "lead" | "dates" | "labels";
+type RailField = "status" | "priority" | "lead" | "dates" | "labels" | "initiative";
 
 export function ProjectRail({
   project,
@@ -194,6 +195,41 @@ export function ProjectRail({
                 >
                   <Avatar initials={m.initials} rgb={m.rgb} size={14} />
                   {m.name}
+                </button>
+              ))}
+            </>
+          ) : null}
+          {field === "initiative" ? (
+            <>
+              <button
+                className={project.initiative ? "prail-option" : "prail-option on"}
+                onClick={() => {
+                  if (project.initiative) {
+                    void run({
+                      type: "RemoveProjectFromInitiative",
+                      initiative: project.initiative,
+                      project: project.name,
+                    });
+                  }
+                  setMenu(null);
+                }}
+              >
+                No initiative
+              </button>
+              {store.initiatives.map((ini) => (
+                <button
+                  key={ini.name}
+                  className={project.initiative === ini.name ? "prail-option on" : "prail-option"}
+                  onClick={() => {
+                    void run({
+                      type: "AddProjectToInitiative",
+                      initiative: ini.name,
+                      project: project.name,
+                    });
+                    setMenu(null);
+                  }}
+                >
+                  {ini.name}
                 </button>
               ))}
             </>
@@ -365,6 +401,16 @@ export function ProjectRail({
             <IconArrowRight size={12} color={PALETTE.dim} />
             <IconCalendar size={14} color={PALETTE.icon} />
             <span className={project.target === null ? "dim" : ""}>{fmt(project.target)}</span>
+          </>,
+        )}
+        {row(
+          "initiative",
+          "Initiative",
+          <>
+            <IconTarget size={14} color={PALETTE.dim} />
+            <span className={project.initiative ? "" : "dim"}>
+              {project.initiative ?? "No initiative"}
+            </span>
           </>,
         )}
         {row(
