@@ -1,3 +1,26 @@
+# Hoopoe 0.4.0
+
+The app is an MCP server too.
+
+Point an MCP client at the installed `hoopoe.exe` with the `--mcp` argument,
+and an AI agent can read and change the same workspace the window uses: teams,
+issues, comments, projects, cycles, documents and search, plus creating and
+updating issues and adding comments. There is no second program to install and
+no network service. Writes go through the same rules as the window and are
+saved under a lock both sides take, so an agent and the window cannot overwrite
+each other.
+
+```json
+{
+  "mcpServers": {
+    "hoopoe": {
+      "command": "C:\\Users\\<you>\\AppData\\Local\\Hoopoe\\hoopoe.exe",
+      "args": ["--mcp"]
+    }
+  }
+}
+```
+
 # Hoopoe 0.3.2
 
 No terminal behind the window.

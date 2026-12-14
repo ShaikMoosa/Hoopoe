@@ -44,6 +44,17 @@ fn window_size() -> (f64, f64) {
 }
 
 fn main() {
+    // The app is also the MCP server: a client starts `hoopoe.exe --mcp` and
+    // talks to the workspace over stdin and stdout. No window is opened and
+    // nothing else starts, so the two modes never share a process.
+    if std::env::args().any(|a| a == "--mcp") {
+        if let Err(e) = hoopoe_mcp::run_stdio() {
+            eprintln!("hoopoe --mcp: {e}");
+            std::process::exit(1);
+        }
+        return;
+    }
+
     let (width, height) = window_size();
 
     tauri::Builder::default()
