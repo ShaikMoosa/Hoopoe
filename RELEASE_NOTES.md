@@ -1,3 +1,12 @@
+# Hoopoe 0.4.1
+
+MCP fixes found by testing the installed server end to end.
+
+The list tools (teams, issues, comments, projects, cycles, documents) now
+return their results inside an object, as MCP requires, so clients that read
+structured content get the data. `list_issues` also accepts a `priority`
+filter, which it previously ignored.
+
 # Hoopoe 0.4.0
 
 The app is an MCP server too.
