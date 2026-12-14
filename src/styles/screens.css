@@ -498,3 +498,130 @@
 .inbox-mark:hover {
   color: var(--text-heading);
 }
+
+/* Views: a row opens the view, stars it, or opens its actions. */
+
+.view-row {
+  padding: 0 8px 0 8px;
+  gap: 4px;
+  position: relative;
+}
+
+.view-row-main {
+  flex: 1;
+  min-width: 0;
+  height: 44px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 0 8px 0 27px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: #e6e6e6;
+  font-size: 13px;
+  text-align: left;
+}
+
+.view-badge {
+  flex: none;
+  height: 18px;
+  display: flex;
+  align-items: center;
+  padding: 0 6px;
+  border-radius: 9px;
+  background: rgba(94, 106, 210, 0.16);
+  color: #9aa0ea;
+  font-size: 10.5px;
+  font-weight: 500;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+}
+
+.view-row-star,
+.view-row-more {
+  width: 26px;
+  height: 26px;
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+  opacity: 0;
+}
+
+.view-row:hover .view-row-star,
+.view-row:hover .view-row-more,
+.view-row-star:focus-visible,
+.view-row-more:focus-visible {
+  opacity: 1;
+}
+
+.view-row-star:hover,
+.view-row-more:hover {
+  background: #232325;
+}
+
+.view-row-menu-wrap {
+  position: relative;
+  flex: none;
+}
+
+.view-menu {
+  position: absolute;
+  top: 30px;
+  right: 0;
+  z-index: 30;
+  min-width: 168px;
+  padding: 4px;
+  border: 1px solid #2a2a2c;
+  border-radius: 8px;
+  background: #1c1c1e;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.5);
+  display: flex;
+  flex-direction: column;
+}
+
+.view-menu button {
+  height: 28px;
+  padding: 0 9px;
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+  color: #e6e6e6;
+  font-size: 12.5px;
+  text-align: left;
+}
+
+.view-menu button:hover {
+  background: #262628;
+}
+
+.view-menu button.danger {
+  color: #e5484d;
+}
+
+.view-menu-input {
+  height: 28px;
+  margin: 2px;
+  padding: 0 8px;
+  border: 1px solid #2a2a2c;
+  border-radius: 5px;
+  background: #131314;
+  color: #e6e6e6;
+  font-size: 12.5px;
+  outline: none;
+}
+
+.view-text {
+  height: 30px;
+  padding: 0 9px;
+  border: 1px solid #2a2a2c;
+  border-radius: 6px;
+  background: #131314;
+  color: #e6e6e6;
+  font-size: 12.5px;
+  outline: none;
+}

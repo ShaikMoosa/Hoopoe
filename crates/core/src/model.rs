@@ -502,6 +502,11 @@ pub struct SavedView {
     /// A view can be limited to issues assigned to the current person.
     #[serde(default)]
     pub mine: bool,
+    /// A view can also keep one assignee and some search text.
+    #[serde(default)]
+    pub filter_assignee: Option<String>,
+    #[serde(default)]
+    pub filter_text: String,
 }
 
 /// A time box the team commits issues into, e.g. a two week sprint. Cycles are
@@ -556,6 +561,11 @@ pub struct Store {
     /// The issues the person has starred, so the star survives a restart.
     #[serde(default)]
     pub favourites: Vec<u32>,
+    /// Projects and views starred the same way.
+    #[serde(default)]
+    pub favourite_projects: Vec<String>,
+    #[serde(default)]
+    pub favourite_views: Vec<String>,
     /// Time boxes the team works in. Missing from older files, so it defaults
     /// to none rather than failing to load.
     #[serde(default)]
@@ -824,6 +834,38 @@ impl Store {
         true
     }
 
+    /// Saves a view's filters back under its own name.
+    pub fn update_view(&mut self, name: &str, view: SavedView) -> bool {
+        let Some(existing) = self.views.iter_mut().find(|v| v.name == name) else {
+            return false;
+        };
+        let mut view = view;
+        view.name = name.to_string();
+        *existing = view;
+        true
+    }
+
+    /// Copies a view under a name that is not taken yet.
+    pub fn duplicate_view(&mut self, name: &str, new_name: &str) -> bool {
+        let Some(source) = self.views.iter().find(|v| v.name == name).cloned() else {
+            return false;
+        };
+        let mut copy = source;
+        copy.name = new_name.trim().to_string();
+        if copy.name.is_empty() {
+            // "Copy of X", then "Copy of X 2" and so on.
+            let base = format!("Copy of {}", name);
+            let mut candidate = base.clone();
+            let mut n = 2;
+            while self.views.iter().any(|v| v.name == candidate) {
+                candidate = format!("{base} {n}");
+                n += 1;
+            }
+            copy.name = candidate;
+        }
+        self.add_view(copy)
+    }
+
     /// Renames a project, moving its issues with it so nothing is orphaned.
     pub fn rename_project(&mut self, old: &str, new: &str) -> bool {
         let new = new.trim();
@@ -847,6 +889,12 @@ impl Store {
         for m in &mut self.milestones {
             if m.project == old {
                 m.project = new.to_string();
+            }
+        }
+        // A starred project stays starred under its new name.
+        for p in self.favourite_projects.iter_mut() {
+            if p == old {
+                *p = new.to_string();
             }
         }
         true
@@ -878,7 +926,15 @@ impl Store {
                 issue.milestone = None;
             }
         }
+        let gone_views: Vec<String> = self
+            .views
+            .iter()
+            .filter(|v| v.project.as_deref() == Some(name))
+            .map(|v| v.name.clone())
+            .collect();
         self.views.retain(|v| v.project.as_deref() != Some(name));
+        self.favourite_views.retain(|v| !gone_views.contains(v));
+        self.favourite_projects.retain(|p| p != name);
         true
     }
 
@@ -927,6 +983,7 @@ impl Store {
     pub fn remove_view(&mut self, name: &str) -> bool {
         let before = self.views.len();
         self.views.retain(|v| v.name != name);
+        self.favourite_views.retain(|v| v != name);
         self.views.len() != before
     }
 

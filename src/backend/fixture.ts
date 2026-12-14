@@ -27,6 +27,8 @@ function normalise(state: Snapshot): void {
   store.notifications ??= [];
   store.label_groups ??= [];
   store.favourites ??= [];
+  store.favourite_projects ??= [];
+  store.favourite_views ??= [];
   store.inbox_seen ??= 0;
   store.views ??= [];
   store.last_deleted ??= null;
@@ -39,6 +41,8 @@ function normalise(state: Snapshot): void {
   }
   for (const v of store.views) {
     v.project ??= null;
+    v.filter_assignee ??= null;
+    v.filter_text ??= "";
     v.mine ??= false;
   }
   for (const c of store.cycles) c.closed ??= false;
@@ -73,6 +77,8 @@ function normalise(state: Snapshot): void {
   ui.sidebarHidden ??= [];
   ui.display ??= {};
   ui.displayDefaults ??= {};
+  ui.filters ??= {};
+  ui.defaultView ??= {};
   // The window always has somewhere to go, as it does in the core.
   if (!ui.tabs || ui.tabs.length === 0) ui.tabs = defaultTabs(state);
   ui.active = Math.min(Math.max(ui.active ?? 0, 0), ui.tabs.length - 1);
@@ -306,6 +312,7 @@ function renameProject(store: Snapshot["store"], old: string, next: string): voi
   for (const i of store.issues) if (i.project === old) i.project = name;
   for (const v of store.views) if (v.project === old) v.project = name;
   for (const m of store.milestones) if (m.project === old) m.project = name;
+  store.favourite_projects = store.favourite_projects.map((p) => (p === old ? name : p));
 }
 
 /** Renames a label, moving it on the issues and views that use it. */
@@ -326,9 +333,39 @@ function addView(store: Snapshot["store"], view: SavedView): void {
   store.views.push({ ...view, name });
 }
 
+/** `?issues=1000` fills the browser stand-in with a large workspace, so the
+ *  list can be measured against the size a real one reaches. */
+function growWorkspace(state: Snapshot, count: number): void {
+  const base = state.store.issues.filter((i) => !i.deleted);
+  if (base.length === 0) return;
+  let number = state.store.next_number;
+  let k = 0;
+  while (state.store.issues.length < count) {
+    const source = base[k % base.length];
+    state.store.issues.push({
+      ...structuredClone(source),
+      number,
+      title: `${source.title} #${k + 1}`,
+      parent: null,
+      comments: [],
+      events: [],
+      relations: [],
+    });
+    number += 1;
+    k += 1;
+  }
+  state.store.next_number = number;
+}
+
 export function fixtureBackend() {
   const state = structuredClone(seed) as unknown as Snapshot;
   normalise(state);
+  if (typeof window !== "undefined") {
+    const wanted = Number(new URLSearchParams(window.location.search).get("issues") ?? "0");
+    if (Number.isFinite(wanted) && wanted > state.store.issues.length) {
+      growWorkspace(state, wanted);
+    }
+  }
 
   const clone = () => structuredClone(state) as Snapshot;
 
@@ -352,6 +389,8 @@ export function fixtureBackend() {
           if (patch.sidebarHidden !== undefined) ui.sidebarHidden = patch.sidebarHidden;
           if (patch.display !== undefined) ui.display = patch.display;
           if (patch.displayDefaults !== undefined) ui.displayDefaults = patch.displayDefaults;
+          if (patch.filters !== undefined) ui.filters = patch.filters;
+          if (patch.defaultView !== undefined) ui.defaultView = patch.defaultView;
           break;
         }
 
@@ -707,7 +746,12 @@ export function fixtureBackend() {
             if (i.project === command.name) i.project = fallback;
             if (i.milestone !== null && gone.includes(i.milestone)) i.milestone = null;
           }
+          const goneViews = store.views
+            .filter((v) => v.project === command.name)
+            .map((v) => v.name);
           store.views = store.views.filter((v) => v.project !== command.name);
+          store.favourite_views = store.favourite_views.filter((v) => !goneViews.includes(v));
+          store.favourite_projects = store.favourite_projects.filter((p) => p !== command.name);
           break;
         }
 
@@ -762,13 +806,69 @@ export function fixtureBackend() {
 
         case "DeleteView": {
           store.views = store.views.filter((v) => v.name !== command.name);
+          store.favourite_views = store.favourite_views.filter((v) => v !== command.name);
+          for (const [kind, name] of Object.entries(ui.defaultView)) {
+            if (name === command.name) delete ui.defaultView[kind];
+          }
+          delete ui.filters[`view:${command.name}`];
           break;
         }
 
         case "RenameView": {
           const next = command.new_name.trim();
           const view = store.views.find((v) => v.name === command.name);
-          if (view && next && !store.views.some((v) => v.name === next)) view.name = next;
+          if (view && next && !store.views.some((v) => v.name === next)) {
+            view.name = next;
+            store.favourite_views = store.favourite_views.map((v) =>
+              v === command.name ? next : v,
+            );
+            for (const kind of Object.keys(ui.defaultView)) {
+              if (ui.defaultView[kind] === command.name) ui.defaultView[kind] = next;
+            }
+            if (ui.filters[`view:${command.name}`]) {
+              ui.filters[`view:${next}`] = ui.filters[`view:${command.name}`];
+              delete ui.filters[`view:${command.name}`];
+            }
+          }
+          break;
+        }
+
+        case "UpdateView": {
+          const view = store.views.find((v) => v.name === command.name);
+          if (view) store.views[store.views.indexOf(view)] = { ...command.view, name: command.name };
+          break;
+        }
+
+        case "DuplicateView": {
+          const source = store.views.find((v) => v.name === command.name);
+          if (!source) break;
+          let name = command.new_name?.trim() ?? "";
+          if (!name) {
+            const base = `Copy of ${source.name}`;
+            name = base;
+            let n = 2;
+            while (store.views.some((v) => v.name === name)) {
+              name = `${base} ${n}`;
+              n += 1;
+            }
+          }
+          if (!store.views.some((v) => v.name === name)) {
+            store.views.push({ ...source, name });
+          }
+          break;
+        }
+
+        case "SetProjectFavourite": {
+          store.favourite_projects = store.favourite_projects.filter(
+            (p) => p !== command.name,
+          );
+          if (command.favourite) store.favourite_projects.push(command.name);
+          break;
+        }
+
+        case "SetViewFavourite": {
+          store.favourite_views = store.favourite_views.filter((v) => v !== command.name);
+          if (command.favourite) store.favourite_views.push(command.name);
           break;
         }
 
@@ -777,6 +877,12 @@ export function fixtureBackend() {
           if (name && !store.cycles.some((c) => c.name === name)) {
             store.cycles.push({ name, start: command.start, end: command.end, closed: false });
           }
+          break;
+        }
+
+        case "CloseCycle": {
+          const cycle = store.cycles.find((c) => c.name === command.name);
+          if (cycle) cycle.closed = command.closed;
           break;
         }
 

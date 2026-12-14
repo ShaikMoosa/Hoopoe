@@ -5,6 +5,8 @@ import { IssueList } from "./components/IssueList";
 import { IssueDetail, IssueHeader } from "./components/IssueDetail";
 import { ProjectHeader, ProjectPage } from "./components/ProjectPage";
 import { InboxScreen, ProjectsScreen, ViewsScreen } from "./components/Screens";
+import { CyclesScreen } from "./components/Cycles";
+import { AdvancedSearch } from "./components/AdvancedSearch";
 import { CommandMenu } from "./components/CommandMenu";
 import { ShortcutsDrawer } from "./components/ShortcutsDrawer";
 import { IssueComposer } from "./components/Composer";
@@ -93,6 +95,9 @@ export function App() {
   const setDisplay = useApp((s) => s.setDisplay);
   const [displayOpen, setDisplayOpen] = useState(false);
   const [commandOpen, setCommandOpen] = useState(false);
+  const [advanced, setAdvanced] = useState({ open: false, query: "" });
+  /** The list's filter panel; the window stands shortcuts down while it is up. */
+  const [filterOpen, setFilterOpen] = useState(false);
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
   const [composer, setComposer] = useState({
     open: false,
@@ -136,6 +141,8 @@ export function App() {
     fullscreen: false,
     composer: false,
     display: false,
+    advanced: false,
+    filter: false,
     command: false,
     shortcuts: false,
     help: false,
@@ -147,6 +154,8 @@ export function App() {
       fullscreen: fullscreenIssue !== null,
       composer: composer.open,
       display: displayOpen,
+      advanced: advanced.open,
+      filter: filterOpen,
       command: commandOpen,
       shortcuts: shortcutsOpen,
       help: helpOpen,
@@ -156,6 +165,8 @@ export function App() {
       quickCreate !== null ||
         fullscreenIssue !== null ||
         composer.open ||
+        advanced.open ||
+        filterOpen ||
         displayOpen ||
         commandOpen ||
         shortcutsOpen ||
@@ -175,12 +186,20 @@ export function App() {
       setFullscreenIssue(null);
       return true;
     }
+    if (open.advanced) {
+      setAdvanced({ open: false, query: "" });
+      return true;
+    }
     if (open.composer) {
       setComposer({ open: false, fullscreen: false, preset: null });
       return true;
     }
     if (open.display) {
       setDisplayOpen(false);
+      return true;
+    }
+    if (open.filter) {
+      setFilterOpen(false);
       return true;
     }
     if (open.command) {
@@ -217,6 +236,7 @@ export function App() {
       // issue view is a page, so its shortcuts still work.
       const open = overlays.current;
       if (open.quickCreate || open.composer || open.command || open.help || open.picker) return;
+      if (open.advanced || open.filter) return;
       const id = keyboard.current.resolve(e, Date.now());
       if (!id) return;
       // Save and send are answered by the editor that has focus, not here;
@@ -279,6 +299,26 @@ export function App() {
         return open("issues", "backlog", "Backlog");
       case "go-projects":
         return open("projects", null, "Projects");
+      case "go-cycles":
+        return openAt("cycles", null, null, "Cycles");
+      case "go-current-cycle":
+      case "go-upcoming-cycle": {
+        const today = Math.floor(Date.now() / 86400000);
+        const cycles = [...state.snap!.store.cycles].sort((a, b) => a.start - b.start);
+        const target =
+          id === "go-current-cycle"
+            ? cycles.find((c) => !c.closed && c.start <= today && c.end >= today)
+            : cycles.find((c) => !c.closed && c.start > today);
+        if (!target) return openAt("cycles", null, null, "Cycles");
+        return state.openTab({
+          id: `cycle:${target.name}`,
+          kind: "cycle",
+          team: null,
+          target: target.name,
+          view: null,
+          title: target.name,
+        });
+      }
       case "go-rail-item": {
         const item = RAIL_ITEMS[Number(key) - 1];
         if (!item) return;
@@ -334,6 +374,8 @@ export function App() {
       case "command-menu":
       case "search":
         return setCommandOpen(true);
+      case "advanced-search":
+        return setAdvanced({ open: true, query: "" });
       case "back":
         if (!closeTop()) keyboard.current.reset();
         return;
@@ -549,6 +591,17 @@ export function App() {
     });
   };
 
+  const openCycle = (name: string) => {
+    openTab({
+      id: `cycle:${name}`,
+      kind: "cycle",
+      team: null,
+      target: name,
+      view: null,
+      title: name,
+    });
+  };
+
   // A board column's + starts the new issue with that column's value.
   const newInColumn = (group: string, value: string) => {
     const preset =
@@ -722,6 +775,8 @@ export function App() {
             onNewInColumn={newInColumn}
             onNewInGroup={newInColumn}
             onDisplayChange={(next) => setDisplay(`issues:${team}:${view}`, next)}
+            filterOpen={filterOpen}
+            onFilterOpen={setFilterOpen}
           />
         </>
       );
@@ -761,9 +816,54 @@ export function App() {
             setUi({ tabs });
           }}
           onDisplayChange={(next) => setDisplay(`view:${saved.name}`, next)}
+          filterOpen={filterOpen}
+          onFilterOpen={setFilterOpen}
         />
       </>
     ) : null;
+  } else if (tab.kind === "cycles") {
+    body = (
+      <>
+        <Header
+          title="Cycles"
+          context={null}
+          onNewIssue={() => setComposer({ open: true, fullscreen: false, preset: null })}
+        />
+        <CyclesScreen onOpenCycle={openCycle} />
+      </>
+    );
+  } else if (tab.kind === "cycle") {
+    const cycle = store.cycles.find((c) => c.name === tab.target);
+    body = (
+      <>
+        <Header
+          title={tab.title}
+          context={null}
+          onNewIssue={() => setComposer({ open: true, fullscreen: false, preset: null })}
+        />
+        {cycle ? (
+          <IssueList
+            team=""
+            view={null}
+            cycle={cycle.name}
+            viewKey={`cycle:${cycle.name}`}
+            hideTabs
+            onView={() => {}}
+            onDisplay={() => setDisplayOpen((v) => !v)}
+            displayOpen={displayOpen}
+            onOpenIssue={openIssue}
+            onNewIssue={() => setComposer({ open: true, fullscreen: false, preset: null })}
+            onDisplayChange={(next) => setDisplay(`cycle:${cycle.name}`, next)}
+            filterOpen={filterOpen}
+            onFilterOpen={setFilterOpen}
+          />
+        ) : (
+          <div className="list-empty">
+            <p className="list-empty-title">This cycle is gone.</p>
+          </div>
+        )}
+      </>
+    );
   } else {
     body = (
       <>
@@ -808,6 +908,8 @@ export function App() {
               // The same key IssueList reads: a workspace tab has no team.
               setDisplay(`issues:${tab.team ?? ""}:${view}`, next)
             }
+            filterOpen={filterOpen}
+            onFilterOpen={setFilterOpen}
           />
         ) : tab.kind === "projects" ? (
           <ProjectsScreen
@@ -906,6 +1008,7 @@ export function App() {
           open={commandOpen}
           onClose={() => setCommandOpen(false)}
           contextLabel={`Settings › ${page.label}`}
+          onAdvanced={(query) => setAdvanced({ open: true, query })}
           onRun={(action) => {
             setCommandOpen(false);
             if (action.kind === "openShortcuts") setShortcutsOpen(true);
@@ -914,6 +1017,11 @@ export function App() {
             else if (action.kind === "shortcut")
               dispatchShortcut(action.id, action.key ?? "");
           }}
+        />
+        <AdvancedSearch
+          open={advanced.open}
+          initialQuery={advanced.query}
+          onClose={() => setAdvanced({ open: false, query: "" })}
         />
         <ShortcutsDrawer open={shortcutsOpen} onClose={() => setShortcutsOpen(false)} />
         <HelpMenu
@@ -943,6 +1051,7 @@ export function App() {
         open={commandOpen}
         onClose={() => setCommandOpen(false)}
         contextLabel={contextLabel}
+        onAdvanced={(query) => setAdvanced({ open: true, query })}
         onRun={(action) => {
           setCommandOpen(false);
           if (action.kind === "openIssue") {
@@ -1004,6 +1113,11 @@ export function App() {
           }
         }}
       />
+      <AdvancedSearch
+        open={advanced.open}
+        initialQuery={advanced.query}
+        onClose={() => setAdvanced({ open: false, query: "" })}
+      />
       <ShortcutsDrawer open={shortcutsOpen} onClose={() => setShortcutsOpen(false)} />
       <HelpMenu
         open={helpOpen}
@@ -1046,7 +1160,29 @@ export function App() {
       <FavouritePicker
         open={picker === "favourite"}
         onClose={() => setPicker(null)}
-        onPick={openIssue}
+        onPick={(target) => {
+          if (target.kind === "issue") {
+            openIssue(target.issue);
+          } else if (target.kind === "project") {
+            openTab({
+              id: `project:${target.project.name}`,
+              kind: "project",
+              team: target.project.team,
+              target: target.project.name,
+              view: "overview",
+              title: target.project.name,
+            });
+          } else {
+            openTab({
+              id: `view:${target.view.name}`,
+              kind: "view",
+              team,
+              target: target.view.name,
+              view: null,
+              title: target.view.name,
+            });
+          }
+        }}
       />
       <IssueComposer
         open={composer.open}
