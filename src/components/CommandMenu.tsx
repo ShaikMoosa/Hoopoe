@@ -1,4 +1,5 @@
 import { Fragment, useEffect, useMemo, useRef, useState } from "react";
+import { PALETTE } from "../palette";
 import type { JSX } from "react";
 import type { Command, Issue, Snapshot, Status } from "../backend/types";
 import { useApp } from "../store";
@@ -727,13 +728,13 @@ export function CommandMenu(props: {
   const entityIcon = (icon: "project" | "cycle" | "view" | "document") => {
     switch (icon) {
       case "project":
-        return <IconCube size={16} color="#8a8f98" />;
+        return <IconCube size={16} color={PALETTE.icon} />;
       case "cycle":
-        return <IconTarget size={16} color="#8a8f98" />;
+        return <IconTarget size={16} color={PALETTE.icon} />;
       case "view":
-        return <IconViews size={16} color="#8a8f98" />;
+        return <IconViews size={16} color={PALETTE.icon} />;
       case "document":
-        return <IconDocuments size={16} color="#8a8f98" />;
+        return <IconDocuments size={16} color={PALETTE.icon} />;
     }
   };
 

@@ -1,4 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { arrowMenuKeys } from "../menus";
+import { PALETTE } from "../palette";
 import { useApp } from "../store";
 import { branchName, childProgress, handleOf, issueKey, issueUrl } from "../selectors";
 import { copyText } from "../clipboard";
@@ -135,7 +137,7 @@ function dueText(days: number): string {
   return formatDay(days);
 }
 
-const IconMilestone = ({ size = 16, color = "#8a8f98" }) => (
+const IconMilestone = ({ size = 16, color = PALETTE.icon }) => (
   <svg width={size} height={size} viewBox="0 0 16 16" fill="none" aria-hidden="true">
     <path d="M8 2l6 6-6 6-6-6z" stroke={color} strokeWidth="1.3" strokeLinejoin="round" />
   </svg>
@@ -153,7 +155,7 @@ const RELATION_LABEL: Record<RelationKind, string> = {
 function RelationIcon({
   kind,
   size = 14,
-  color = "#8a8f98",
+  color = PALETTE.icon,
 }: {
   kind: RelationKind;
   size?: number;
@@ -185,14 +187,26 @@ const LINK_KIND_LABEL: Record<LinkKind, string> = {
 const LINK_STATES: LinkState[] = ["Open", "Merged", "Closed"];
 
 function LinkKindIcon({ kind, size = 14 }: { kind: LinkKind; size?: number }) {
-  if (kind === "PullRequest") return <IconBranch size={size} color="#8a8f98" />;
-  if (kind === "Document") return <IconCube size={size} color="#8a8f98" />;
-  return <IconLink size={size} color="#8a8f98" />;
+  if (kind === "PullRequest") return <IconBranch size={size} color={PALETTE.icon} />;
+  if (kind === "Document") return <IconCube size={size} color={PALETTE.icon} />;
+  return <IconLink size={size} color={PALETTE.icon} />;
 }
 
 function RailMenu({ children, wide }: { children: React.ReactNode; wide?: boolean }) {
+  const ref = useRef<HTMLDivElement>(null);
+  const [up, setUp] = useState(false);
+  // A menu near the bottom of the window opens upwards instead of off-screen.
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    setUp(el.getBoundingClientRect().bottom > window.innerHeight - 8);
+  }, [children]);
   return (
-    <div data-rail-menu className={wide ? "rail-menu wide" : "rail-menu"}>
+    <div
+      ref={ref}
+      data-rail-menu
+      className={`rail-menu${wide ? " wide" : ""}${up ? " is-up" : ""}`}
+    >
       {children}
     </div>
   );
@@ -212,7 +226,7 @@ function RailOption({
       {children}
       {on ? (
         <span className="rail-check">
-          <IconCheck size={12} color="#5e6ad2" />
+          <IconCheck size={12} color={PALETTE.accent} />
         </span>
       ) : null}
     </button>
@@ -274,7 +288,7 @@ function SubIssueRow({
           onToggleDone(issue);
         }}
       >
-        {done ? <IconCheck size={11} color="#fff" /> : null}
+        {done ? <IconCheck size={11} color={PALETTE.white} /> : null}
       </button>
       <span className="sub-title">{issue.title}</span>
       <span className="sub-right">
@@ -290,14 +304,14 @@ function SubIssueRow({
         ))}
         {prs.map((pr) => (
           <span className="chip pr" key={pr.label}>
-            <IconBranch size={12} color="#8a8f98" />
+            <IconBranch size={12} color={PALETTE.icon} />
             {pr.label}
           </span>
         ))}
         {assignee ? (
           <Avatar initials={assignee.initials} rgb={assignee.rgb} size={16} />
         ) : (
-          <IconPerson size={16} color="#6b6b6b" />
+          <IconPerson size={16} color={PALETTE.dim} />
         )}
       </span>
     </div>
@@ -424,7 +438,7 @@ function ActivityBlock({
                   <button className="subs-row" key={m.name} onClick={() => toggleSubscriber(m.name)}>
                     <Avatar initials={m.initials} rgb={m.rgb} size={16} />
                     <span>{m.name}</span>
-                    {on ? <IconCheck size={13} color="#8a8f98" /> : null}
+                    {on ? <IconCheck size={13} color={PALETTE.icon} /> : null}
                   </button>
                 );
               })}
@@ -451,7 +465,7 @@ function ActivityBlock({
               <p>{item.comment.body}</p>
               {item.comment.attachment ? (
                 <span className="activity-attachment">
-                  <IconPaperclip size={12} color="#8a8f98" />
+                  <IconPaperclip size={12} color={PALETTE.icon} />
                   {item.comment.attachment.name}
                 </span>
               ) : null}
@@ -469,7 +483,7 @@ function ActivityBlock({
       <div className="comment-box">
         {attachment ? (
           <span className="pending-attachment">
-            <IconPaperclip size={12} color="#8a8f98" />
+            <IconPaperclip size={12} color={PALETTE.icon} />
             {attachment.name}
             <button onClick={() => setAttachment(null)} title="Remove attachment">
               ×
@@ -489,7 +503,7 @@ function ActivityBlock({
         />
         <div className="comment-actions">
           <button className="attach" title="Attach a file" onClick={() => fileRef.current?.click()}>
-            <IconPaperclip size={15} color="#8a8f98" />
+            <IconPaperclip size={15} color={PALETTE.icon} />
           </button>
           <input
             ref={fileRef}
@@ -502,7 +516,7 @@ function ActivityBlock({
             }}
           />
           <button className="send" onClick={send} title="Send comment">
-            <IconSend size={14} color="#8a8f98" />
+            <IconSend size={14} color={PALETTE.icon} />
           </button>
         </div>
       </div>
@@ -662,7 +676,8 @@ export function IssueDetail({
       setRelDraft(null);
       setLinkDraft(null);
     };
-    const onKey = (e: KeyboardEvent) => {
+      const onKey = (e: KeyboardEvent) => {
+      if (arrowMenuKeys(e, document.querySelector("[data-rail-menu]"))) return;
       if (e.key === "Escape") {
         e.preventDefault();
         e.stopPropagation();
@@ -686,7 +701,8 @@ export function IssueDetail({
       if (target?.closest("[data-rail-menu],[data-rail-row]")) return;
       setMenu(null);
     };
-    const onKey = (e: KeyboardEvent) => {
+      const onKey = (e: KeyboardEvent) => {
+      if (arrowMenuKeys(e, document.querySelector("[data-rail-menu]"))) return;
       if (e.key === "Escape") {
         // This menu owns the key; the app must not close a layer above it.
         e.preventDefault();
@@ -741,7 +757,7 @@ export function IssueDetail({
           <RailMenu>
             {issue.assignee ? (
               <RailOption onClick={() => patch({ assignee: null })}>
-                <IconPerson size={14} color="#8a8f98" />
+                <IconPerson size={14} color={PALETTE.icon} />
                 No assignee
               </RailOption>
             ) : null}
@@ -782,7 +798,7 @@ export function IssueDetail({
           <RailMenu>
             {choices.map((p) => (
               <RailOption key={p.name} on={p.name === issue.project} onClick={() => patch({ project: p.name })}>
-                <IconCube size={14} color="#8a8f98" />
+                <IconCube size={14} color={PALETTE.icon} />
                 {p.name}
               </RailOption>
             ))}
@@ -797,7 +813,7 @@ export function IssueDetail({
             </RailOption>
             {store.cycles.map((c) => (
               <RailOption key={c.name} on={c.name === issue.cycle} onClick={() => patch({ cycle: c.name })}>
-                <IconTarget size={14} color="#8a8f98" />
+                <IconTarget size={14} color={PALETTE.icon} />
                 {c.name}
               </RailOption>
             ))}
@@ -1074,9 +1090,9 @@ export function IssueDetail({
               onClick={toggleFold}
             >
               {folded ? (
-                <IconChevronRight size={13} color="#8a8f98" />
+                <IconChevronRight size={13} color={PALETTE.icon} />
               ) : (
-                <IconChevronDown size={13} color="#8a8f98" />
+                <IconChevronDown size={13} color={PALETTE.icon} />
               )}
             </button>
             <span className="sub-label">Sub-issues</span>
@@ -1086,14 +1102,14 @@ export function IssueDetail({
             </span>
             <span className="sub-actions">
               <span className="round-btn small">
-                <IconFilter size={14} color="#8a8f98" />
+                <IconFilter size={14} color={PALETTE.icon} />
               </span>
               <button
                 className="round-btn small"
                 title="New sub-issue"
                 onClick={() => setAdding((v) => !v)}
               >
-                <IconPlus size={14} color="#8a8f98" />
+                <IconPlus size={14} color={PALETTE.icon} />
               </button>
             </span>
           </div>
@@ -1146,7 +1162,7 @@ export function IssueDetail({
                 title="Add relation"
                 onClick={() => setRelMenu((v) => !v)}
               >
-                <IconPlus size={14} color="#8a8f98" />
+                <IconPlus size={14} color={PALETTE.icon} />
               </button>
               {relMenu ? (
                 <RailMenu>
@@ -1224,7 +1240,7 @@ export function IssueDetail({
                     })
                   }
                 >
-                  <IconClose size={12} color="#8a8f98" />
+                  <IconClose size={12} color={PALETTE.icon} />
                 </button>
               </div>
             ))
@@ -1241,7 +1257,7 @@ export function IssueDetail({
               title="Add link"
               onClick={() => setLinkDraft({ kind: "Url", label: "", url: "", state: "Open" })}
             >
-              <IconPlus size={14} color="#8a8f98" />
+              <IconPlus size={14} color={PALETTE.icon} />
             </button>
           </div>
           {linkDraft ? (
@@ -1323,7 +1339,7 @@ export function IssueDetail({
                     void run({ type: "RemoveIssueLink", number: issue.number, label: l.label })
                   }
                 >
-                  <IconClose size={12} color="#8a8f98" />
+                  <IconClose size={12} color={PALETTE.icon} />
                 </button>
               </div>
             ))
@@ -1341,10 +1357,10 @@ export function IssueDetail({
           title="Copy the branch name for this issue"
           onClick={() => void copyText(branchName(issue, store.teams, handleOf(store)))}
         >
-          <IconSliders size={14} color="#c9c9c9" />
+          <IconSliders size={14} color={PALETTE.body} />
           <span>Build</span>
           <i className="build-sep" />
-          <IconChevronDown size={13} color="#8a8f98" />
+          <IconChevronDown size={13} color={PALETTE.icon} />
         </button>
 
         <div className="rail-group">
@@ -1361,21 +1377,21 @@ export function IssueDetail({
             assignee ? (
               <Avatar initials={assignee.initials} rgb={assignee.rgb} size={16} />
             ) : (
-              <IconPerson size={16} color="#6b6b6b" />
+              <IconPerson size={16} color={PALETTE.dim} />
             ),
             assignee ? assignee.name : "Assign",
             !assignee,
           )}
           {issue.cycle
-            ? row("cycle", <IconTarget size={16} color="#8a8f98" />, issue.cycle)
+            ? row("cycle", <IconTarget size={16} color={PALETTE.icon} />, issue.cycle)
             : null}
           {issue.due !== null
-            ? row("due", <IconCalendar size={16} color="#8a8f98" />, dueText(issue.due))
+            ? row("due", <IconCalendar size={16} color={PALETTE.icon} />, dueText(issue.due))
             : null}
           {issue.estimate !== null
             ? row(
                 "estimate",
-                <IconSliders size={16} color="#8a8f98" />,
+                <IconSliders size={16} color={PALETTE.icon} />,
                 `${issue.estimate} ${issue.estimate === 1 ? "Point" : "Points"}`,
               )
             : null}
@@ -1390,7 +1406,7 @@ export function IssueDetail({
                 title="Add property"
                 onClick={() => openMenu("add")}
               >
-                <IconPlus size={13} color="#8a8f98" />
+                <IconPlus size={13} color={PALETTE.icon} />
               </button>
               {menu !== null && menuAtAdd ? railMenu(menu) : null}
             </div>
@@ -1413,7 +1429,7 @@ export function IssueDetail({
                 title="Change labels"
                 onClick={() => openMenu("labels")}
               >
-                <IconPlus size={14} color="#8a8f98" />
+                <IconPlus size={14} color={PALETTE.icon} />
               </button>
             </div>
             {menu === "labels" ? railMenu("labels") : null}
@@ -1422,7 +1438,7 @@ export function IssueDetail({
 
         <div className="rail-group">
           <div className="rail-heading">Project</div>
-          {row("project", <IconCube size={16} color="#8a8f98" />, issue.project)}
+          {row("project", <IconCube size={16} color={PALETTE.icon} />, issue.project)}
         </div>
       </aside>
     </div>
@@ -1457,7 +1473,8 @@ export function IssueHeader({
       if (target?.closest("[data-issue-menu],[data-issue-menu-btn]")) return;
       setMenuOpen(false);
     };
-    const onKey = (e: KeyboardEvent) => {
+      const onKey = (e: KeyboardEvent) => {
+      if (arrowMenuKeys(e, document.querySelector(".issue-menu"))) return;
       if (e.key === "Escape") {
         e.preventDefault();
         e.stopPropagation();
@@ -1490,12 +1507,12 @@ export function IssueHeader({
   return (
     <header className="header">
       <div className="header-left">
-        <IconCube size={15} color="#8a8f98" />
+        <IconCube size={15} color={PALETTE.icon} />
         <span className="header-context">{projectName}</span>
         {parent ? (
           <>
             <span className="header-sep">
-              <IconArrowRight size={13} color="#6b6b6b" />
+              <IconArrowRight size={13} color={PALETTE.dim} />
             </span>
             <button className="header-crumb" onClick={() => onOpenIssue(parent.number)}>
               {issueKey(parent, store.teams)} {parent.title}
@@ -1503,7 +1520,7 @@ export function IssueHeader({
           </>
         ) : null}
         <span className="header-sep">
-          <IconArrowRight size={13} color="#6b6b6b" />
+          <IconArrowRight size={13} color={PALETTE.dim} />
         </span>
         <span className="header-title">
           {key} {issue.title}
@@ -1519,7 +1536,7 @@ export function IssueHeader({
             })
           }
         >
-          {favourite ? <IconStarFilled size={15} /> : <IconStar size={15} color="#8a8f98" />}
+          {favourite ? <IconStarFilled size={15} /> : <IconStar size={15} color={PALETTE.icon} />}
         </button>
         <div className="header-menu-wrap">
           <button
@@ -1528,7 +1545,7 @@ export function IssueHeader({
             title="More actions"
             onClick={() => setMenuOpen((v) => !v)}
           >
-            <IconMore size={15} color="#8a8f98" />
+            <IconMore size={15} color={PALETTE.icon} />
           </button>
           {menuOpen ? (
             <div className="issue-menu" data-issue-menu>
@@ -1571,17 +1588,17 @@ export function IssueHeader({
           title="Copy issue URL"
           onClick={() => copy(issueUrl(issue, store.teams))}
         >
-          <IconLink size={15} color="#8a8f98" />
+          <IconLink size={15} color={PALETTE.icon} />
         </button>
         <button className="round-btn" title="Copy issue ID" onClick={() => copy(key)}>
-          <IconCopy size={15} color="#8a8f98" />
+          <IconCopy size={15} color={PALETTE.icon} />
         </button>
         <button
           className="round-btn"
           title="Copy git branch name"
           onClick={() => copy(branchName(issue, store.teams, handleOf(store)))}
         >
-          <IconBranch size={15} color="#8a8f98" />
+          <IconBranch size={15} color={PALETTE.icon} />
         </button>
       </div>
     </header>

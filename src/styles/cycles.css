@@ -34,7 +34,7 @@
 }
 
 .cycle-row:hover {
-  background: #161616;
+  background: var(--bg-sunken);
 }
 
 .cycle-row.is-current {
@@ -42,7 +42,7 @@
 }
 
 .cycle-row.is-closed .cycle-name {
-  color: #8a8f98;
+  color: var(--text-icon);
 }
 
 .cycle-main {
@@ -56,7 +56,7 @@
   border: 0;
   border-radius: 8px;
   background: transparent;
-  color: #e6e6e6;
+  color: var(--text-default);
   font-size: 13px;
   text-align: left;
 }
@@ -94,19 +94,19 @@
   align-items: center;
   padding: 0 8px;
   border-radius: 10px;
-  background: #262628;
-  color: #b8b8b8;
+  background: var(--bg-menu-hover);
+  color: var(--text-body);
   font-size: 11px;
 }
 
 .cycle-state.is-current {
   background: rgba(94, 106, 210, 0.16);
-  color: #9aa0ea;
+  color: var(--text-accent-soft);
 }
 
 .cycle-state.is-upcoming {
   background: rgba(76, 183, 130, 0.14);
-  color: #4cb782;
+  color: var(--success);
 }
 
 .cycle-toggle {
@@ -114,16 +114,16 @@
   height: 28px;
   margin-right: 8px;
   padding: 0 10px;
-  border: 1px solid #2a2a2c;
+  border: 1px solid var(--line-strong);
   border-radius: 6px;
   background: transparent;
-  color: #9e9e9e;
+  color: var(--text-label);
   font-size: 12px;
 }
 
 .cycle-toggle:hover {
-  background: #262628;
-  color: #e6e6e6;
+  background: var(--bg-menu-hover);
+  color: var(--text-default);
 }
 
 .cycle-create {
@@ -133,19 +133,19 @@
   gap: 10px;
   padding: 12px;
   margin-bottom: 12px;
-  border: 1px solid #232323;
+  border: 1px solid var(--line-soft);
   border-radius: 8px;
-  background: #161616;
+  background: var(--bg-sunken);
 }
 
 .cycle-input {
   height: 30px;
   width: 200px;
   padding: 0 9px;
-  border: 1px solid #2a2a2c;
+  border: 1px solid var(--line-strong);
   border-radius: 6px;
-  background: #131314;
-  color: #e6e6e6;
+  background: var(--bg-input);
+  color: var(--text-default);
   font-size: 12.5px;
   outline: none;
 }
@@ -154,16 +154,16 @@
   display: flex;
   flex-direction: column;
   gap: 4px;
-  color: #8a8f98;
+  color: var(--text-icon);
   font-size: 11px;
 }
 
 .cycle-date input {
   height: 30px;
   padding: 0 8px;
-  border: 1px solid #2a2a2c;
+  border: 1px solid var(--line-strong);
   border-radius: 6px;
-  background: #131314;
-  color: #e6e6e6;
+  background: var(--bg-input);
+  color: var(--text-default);
   font-size: 12.5px;
 }

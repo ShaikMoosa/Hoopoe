@@ -1,4 +1,6 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { arrowMenuKeys } from "../menus";
+import { PALETTE } from "../palette";
 import { useApp } from "../store";
 import { describeView, issuesForSavedView, visibleIssues, PRIORITY_ORDER, STATUS_LABEL } from "../selectors";
 import "../styles/screens.css";
@@ -39,9 +41,9 @@ function daysAgo(day: number): string {
 }
 
 const HEALTH_DOT: Record<string, string> = {
-  OnTrack: "#4cb782",
-  AtRisk: "#f2c94c",
-  OffTrack: "#eb5757",
+  OnTrack: PALETTE.success,
+  AtRisk: PALETTE.warn,
+  OffTrack: PALETTE.dangerSoft,
 };
 
 export function ProjectsScreen({
@@ -107,7 +109,7 @@ export function ProjectsScreen({
         <div className="viewtabs-left">
           <button className="viewtab on">All projects</button>
           <button className="viewtab-gear" title="View settings">
-            <IconGear size={14} color="#8a8f98" />
+            <IconGear size={14} color={PALETTE.icon} />
           </button>
         </div>
         <div className="viewtabs-right">
@@ -208,6 +210,8 @@ export function ViewsScreen({
   const [mine, setMine] = useState(false);
   const [menuFor, setMenuFor] = useState<string | null>(null);
   const [renaming, setRenaming] = useState<string | null>(null);
+  const menuRef = useRef<HTMLDivElement | null>(null);
+  const [menuUp, setMenuUp] = useState(false);
   const [renameDraft, setRenameDraft] = useState("");
 
   // A view pinned to a project belongs under Projects; the rest are issue views.
@@ -228,7 +232,8 @@ export function ViewsScreen({
       setMenuFor(null);
       setRenaming(null);
     };
-    const onKey = (e: KeyboardEvent) => {
+      const onKey = (e: KeyboardEvent) => {
+      if (arrowMenuKeys(e, document.querySelector("[data-view-menu] .view-menu"))) return;
       if (e.key === "Escape") {
         e.preventDefault();
         setMenuFor(null);
@@ -241,6 +246,17 @@ export function ViewsScreen({
       window.removeEventListener("mousedown", onDown);
       window.removeEventListener("keydown", onKey, true);
     };
+  }, [menuFor]);
+
+  // A menu near the bottom of the window opens upwards.
+  useEffect(() => {
+    if (!menuFor) {
+      setMenuUp(false);
+      return;
+    }
+    const el = menuRef.current;
+    if (!el) return;
+    setMenuUp(el.getBoundingClientRect().bottom > window.innerHeight - 8);
   }, [menuFor]);
 
   const openCreate = () => {
@@ -332,7 +348,7 @@ export function ViewsScreen({
             Projects
           </button>
           <button className="viewtab-gear" title="View settings">
-            <IconGear size={14} color="#8a8f98" />
+            <IconGear size={14} color={PALETTE.icon} />
           </button>
         </div>
         <div className="viewtabs-right" />
@@ -432,7 +448,7 @@ export function ViewsScreen({
             {creating ? null : (
               <div className="empty-actions">
                 <button className="btn-primary" onClick={openCreate}>
-                  <IconPlus size={13} color="#fff" />
+                  <IconPlus size={13} color={PALETTE.white} />
                   Create new view
                 </button>
                 <button className="btn-ghost">Documentation</button>
@@ -448,7 +464,7 @@ export function ViewsScreen({
               return (
                 <div className={`view-row${isDefault ? " is-default" : ""}`} key={v.name}>
                   <button className="view-row-main" onClick={() => onOpenView(v)}>
-                    <IconViews size={15} color="#8a8f98" />
+                    <IconViews size={15} color={PALETTE.icon} />
                     <span className="view-row-name">{v.name}</span>
                     {isDefault ? <span className="view-badge">Default</span> : null}
                     <span className="view-row-desc">{describeView(v)}</span>
@@ -468,7 +484,7 @@ export function ViewsScreen({
                     {starred ? (
                       <IconStarFilled size={14} />
                     ) : (
-                      <IconStar size={14} color="#8a8f98" />
+                      <IconStar size={14} color={PALETTE.icon} />
                     )}
                   </button>
                   <div className="view-row-menu-wrap" data-view-menu>
@@ -480,10 +496,10 @@ export function ViewsScreen({
                         setMenuFor(menuFor === v.name ? null : v.name);
                       }}
                     >
-                      <IconMore size={14} color="#8a8f98" />
+                      <IconMore size={14} color={PALETTE.icon} />
                     </button>
                     {menuFor === v.name ? (
-                      <div className="view-menu">
+                      <div ref={menuRef} className={menuUp ? "view-menu is-up" : "view-menu"}>
                         {renaming === v.name ? (
                           <input
                             className="view-menu-input"
@@ -552,15 +568,15 @@ export function InboxScreen({ onOpenIssue }: { onOpenIssue: (issue: Issue) => vo
   const unread = rows.filter((n) => !n.read).length;
   const kindIcon = (kind: string, size = 15) =>
     kind === "Mention" ? (
-      <IconAt size={size} color="#8a8f98" />
+      <IconAt size={size} color={PALETTE.icon} />
     ) : kind === "Assigned" ? (
-      <IconPerson size={size} color="#8a8f98" />
+      <IconPerson size={size} color={PALETTE.icon} />
     ) : kind === "StatusChange" ? (
-      <IconStatusChange size={size} color="#8a8f98" />
+      <IconStatusChange size={size} color={PALETTE.icon} />
     ) : kind === "Review" ? (
-      <IconReview size={size} color="#8a8f98" />
+      <IconReview size={size} color={PALETTE.icon} />
     ) : (
-      <IconComment size={size} color="#8a8f98" />
+      <IconComment size={size} color={PALETTE.icon} />
     );
 
   const verb = (kind: string) =>
@@ -648,7 +664,7 @@ export function InboxScreen({ onOpenIssue }: { onOpenIssue: (issue: Issue) => vo
           </div>
         ) : (
           <div className="inbox-none">
-            <IconInbox size={44} color="#3a3b3f" />
+            <IconInbox size={44} color={PALETTE.track} />
             <p>No notification selected</p>
             {unread > 0 ? <p className="inbox-unread-count">{unread} unread</p> : null}
           </div>

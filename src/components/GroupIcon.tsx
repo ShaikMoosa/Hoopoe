@@ -1,4 +1,5 @@
 import { useApp } from "../store";
+import { PALETTE } from "../palette";
 import type { Priority, Status } from "../backend/types";
 import { Avatar, IconCube, IconPerson, IconTag, PriorityIcon, StatusIcon } from "./Icons";
 
@@ -25,20 +26,20 @@ export function GroupIcon({
       return member ? (
         <Avatar initials={member.initials} rgb={member.rgb} size={16} />
       ) : (
-        <IconPerson size={16} color="#6b6b6b" />
+        <IconPerson size={16} color={PALETTE.dim} />
       );
     }
     case "project":
-      return <IconCube size={15} color="#8a8f98" />;
+      return <IconCube size={15} color={PALETTE.icon} />;
     case "label": {
       const label = store.labels.find((l) => l.name === groupKey);
       return label ? (
         <i className="chip-dot" style={{ background: `rgb(${label.rgb.join(",")})` }} />
       ) : (
-        <IconTag size={15} color="#6b6b6b" />
+        <IconTag size={15} color={PALETTE.dim} />
       );
     }
     default:
-      return <IconPerson size={16} color="#6b6b6b" />;
+      return <IconPerson size={16} color={PALETTE.dim} />;
   }
 }

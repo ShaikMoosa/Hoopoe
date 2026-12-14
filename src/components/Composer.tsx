@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { PALETTE } from "../palette";
 import { useApp } from "../store";
 import "../styles/composer.css";
 import type { Priority, Status } from "../backend/types";
@@ -52,6 +53,7 @@ export function IssueComposer({
 }) {
   const snap = useApp((s) => s.snap);
   const run = useApp((s) => s.run);
+  const sidebarOpen = useApp((s) => s.snap?.ui.sidebarOpen ?? true);
   const titleRef = useRef<HTMLInputElement>(null);
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
@@ -128,7 +130,12 @@ export function IssueComposer({
       current.includes(name) ? current.filter((l) => l !== name) : [...current, name],
     );
   return (
-    <div className="cp-backdrop" onMouseDown={onClose}>
+    <div
+      className={`cp-backdrop${sidebarOpen ? "" : " no-sidebar"}${
+        fullscreen ? " is-fullscreen" : ""
+      }`}
+      onMouseDown={onClose}
+    >
       <div
         className={`cp-panel${fullscreen ? " fullscreen" : ""}`}
         role="dialog"
@@ -146,7 +153,7 @@ export function IssueComposer({
               title="File it on its own"
               onClick={() => setParent(null)}
             >
-              <IconClose size={11} color="#8a8f98" />
+              <IconClose size={11} color={PALETTE.icon} />
             </button>
           </div>
         ) : null}
@@ -186,7 +193,7 @@ export function IssueComposer({
                 size={14}
               />
             ) : (
-              <IconPerson size={14} color="#8a8f98" />
+              <IconPerson size={14} color={PALETTE.icon} />
             )}
             {assignee ?? "Assignee"}
           </button>
@@ -278,7 +285,7 @@ export function IssueComposer({
         <div className="cp-footer">
           <span className="cp-hint">Ctrl Enter</span>
           <button className="cp-create" disabled={!canSubmit} onClick={submit}>
-            <IconPlus size={13} color="#fff" />
+            <IconPlus size={13} color={PALETTE.white} />
             Create issue
           </button>
         </div>

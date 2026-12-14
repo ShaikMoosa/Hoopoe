@@ -1,4 +1,6 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { arrowMenuKeys } from "../menus";
+import { PALETTE } from "../palette";
 import { displayFor, useApp } from "../store";
 import {
   PRIORITY_LABEL,
@@ -107,7 +109,7 @@ export function ViewTabs({
           ))
         )}
         <button className="viewtab-gear" title="View settings" onClick={onGear}>
-          <IconSliders size={16} color="#8a8f98" />
+          <IconSliders size={16} color={PALETTE.icon} />
         </button>
       </div>
       <div className="viewtabs-right">
@@ -117,10 +119,10 @@ export function ViewTabs({
           data-filter-trigger
           onClick={onFilter}
         >
-          <IconFilter size={15} color={filtered ? "#5e6ad2" : "#8a8f98"} />
+          <IconFilter size={15} color={filtered ? PALETTE.accent : PALETTE.icon} />
         </button>
         <button className="round-btn" title="Group">
-          <IconSliders size={15} color="#8a8f98" />
+          <IconSliders size={15} color={PALETTE.icon} />
         </button>
         <button
           className={`round-btn${displayOpen ? " on" : ""}`}
@@ -128,7 +130,7 @@ export function ViewTabs({
           data-dop-trigger
           onClick={onDisplay}
         >
-          <IconDisplay size={15} color="#c9c9c9" />
+          <IconDisplay size={15} color={PALETTE.body} />
         </button>
       </div>
     </div>
@@ -180,7 +182,7 @@ function BulkMenu({
     <span className="bulk-menu-wrap" data-bulk-menu>
       <button className={`bulk-btn${open ? " on" : ""}`} onClick={onToggle}>
         {label}
-        <IconChevronDown size={11} color="#8a8f98" />
+        <IconChevronDown size={11} color={PALETTE.icon} />
       </button>
       {open ? (
         <div className="bulk-menu" role="menu">
@@ -274,6 +276,14 @@ function sameRow(a: RowProps, b: RowProps): boolean {
   );
 }
 
+/** Row geometry from the reference: the title starts 35px in, each level of
+ *  sub-issues steps in 24px, the tree line sits 7px past the title and the
+ *  fold control 23px before it. */
+const ROW_INDENT = 35;
+const TREE_STEP = 24;
+const TREE_LINE_OFFSET = 7;
+const FOLD_INDENT = 12;
+
 const EMPTY_PROGRESS = { done: 0, total: 0 };
 const EMPTY_KEYS: string[] = [];
 
@@ -310,27 +320,27 @@ const Row = memo(function Row({
       className={`row${ancestor ? " ancestor" : ""}${selected ? " is-selected" : ""}${
         cursor ? " is-cursor" : ""
       }`}
-      style={{ paddingLeft: 35 + depth * 24 }}
+      style={{ paddingLeft: ROW_INDENT + depth * TREE_STEP }}
       onClick={(e) => onClickRef.current(issue.number, e)}
     >
       {depth > 0 ? (
-        <span className="tree-line" style={{ left: 42 + (depth - 1) * 24 }} />
+        <span className="tree-line" style={{ left: ROW_INDENT + TREE_LINE_OFFSET + (depth - 1) * TREE_STEP }} />
       ) : null}
       {depth > 0 ? (
         <svg
           className="tree-elbow"
           width="13"
           height="13"
-          style={{ left: 42 + (depth - 1) * 24 }}
+          style={{ left: ROW_INDENT + TREE_LINE_OFFSET + (depth - 1) * TREE_STEP }}
           aria-hidden="true"
         >
-          <path d="M0.5 0.5L11.5 7.5" stroke="#282828" strokeWidth="1" fill="none" />
+          <path d="M0.5 0.5L11.5 7.5" stroke={PALETTE.tree} strokeWidth="1" fill="none" />
         </svg>
       ) : null}
       {canFold ? (
         <button
           className="row-fold"
-          style={{ left: 12 + depth * 24 }}
+          style={{ left: FOLD_INDENT + depth * TREE_STEP }}
           title={folded ? "Expand sub-issues" : "Fold sub-issues"}
           onClick={(e) => {
             e.stopPropagation();
@@ -338,9 +348,9 @@ const Row = memo(function Row({
           }}
         >
           {folded ? (
-            <IconChevronRight size={11} color="#8a8f98" />
+            <IconChevronRight size={11} color={PALETTE.icon} />
           ) : (
-            <IconChevronDown size={11} color="#8a8f98" />
+            <IconChevronDown size={11} color={PALETTE.icon} />
           )}
         </button>
       ) : null}
@@ -360,7 +370,7 @@ const Row = memo(function Row({
         {blockedByKeys.length > 0 ? (
           <span className="chip blocked" title={`Blocked by ${blockedByKeys.join(", ")}`}>
             <ChipIcon>
-              <IconBlocked size={12} color="#e5484d" />
+              <IconBlocked size={12} color={PALETTE.danger} />
             </ChipIcon>
           </span>
         ) : null}
@@ -378,7 +388,7 @@ const Row = memo(function Row({
         {show("Pull requests") && prs.length > 0 ? (
           <span className="chip pr">
             <ChipIcon>
-              <IconBranch size={12} color="#8a8f98" />
+              <IconBranch size={12} color={PALETTE.icon} />
             </ChipIcon>
             {prs.length === 1 ? prs[0].label : `${prs.length} PRs`}
           </span>
@@ -386,7 +396,7 @@ const Row = memo(function Row({
         {show("Project") ? (
           <span className="chip project">
             <ChipIcon>
-              <IconCube size={13} color="#8a8f98" />
+              <IconCube size={13} color={PALETTE.icon} />
             </ChipIcon>
             {issue.project}
           </span>
@@ -395,13 +405,13 @@ const Row = memo(function Row({
           assignee ? (
             <Avatar initials={assignee.initials} rgb={assignee.rgb} size={16} />
           ) : (
-            <IconPerson size={16} color="#6b6b6b" />
+            <IconPerson size={16} color={PALETTE.dim} />
           )
         ) : null}
         {show("Milestone") && issue.milestone ? (
           <span className="chip">
             <ChipIcon>
-              <IconTarget size={12} color="#8a8f98" />
+              <IconTarget size={12} color={PALETTE.icon} />
             </ChipIcon>
             {issue.milestone}
           </span>
@@ -409,7 +419,7 @@ const Row = memo(function Row({
         {show("Links") && links.length > 0 ? (
           <span className="chip pr">
             <ChipIcon>
-              <IconLink size={12} color="#8a8f98" />
+              <IconLink size={12} color={PALETTE.icon} />
             </ChipIcon>
             {links.length === 1 ? links[0].label : `${links.length} links`}
           </span>
@@ -418,7 +428,7 @@ const Row = memo(function Row({
           creator ? (
             <Avatar initials={creator.initials} rgb={creator.rgb} size={16} />
           ) : (
-            <IconPerson size={16} color="#6b6b6b" />
+            <IconPerson size={16} color={PALETTE.dim} />
           )
         ) : null}
         {show("Time in status") ? (
@@ -664,7 +674,8 @@ export function IssueList({
       if (target?.closest("[data-bulk-menu]")) return;
       setOpenBulk(null);
     };
-    const onKey = (e: KeyboardEvent) => {
+      const onKey = (e: KeyboardEvent) => {
+      if (arrowMenuKeys(e, document.querySelector(".bulk-menu"))) return;
       if (e.key === "Escape") {
         e.preventDefault();
         setOpenBulk(null);
@@ -1093,7 +1104,7 @@ export function IssueList({
             />
           ))}
           <button className="bulk-clear" title="Clear selection" onClick={() => pick([])}>
-            <IconClose size={13} color="#8a8f98" />
+            <IconClose size={13} color={PALETTE.icon} />
           </button>
         </div>
       ) : null}
@@ -1133,9 +1144,9 @@ export function IssueList({
                     }
                   >
                     {collapsed ? (
-                      <IconChevronRight size={13} color="#8a8f98" />
+                      <IconChevronRight size={13} color={PALETTE.icon} />
                     ) : (
-                      <IconChevronDown size={13} color="#8a8f98" />
+                      <IconChevronDown size={13} color={PALETTE.icon} />
                     )}
                     <GroupIcon kind={group.kind} groupKey={group.key} status={group.status} />
                     <span className="group-name">{group.label}</span>
@@ -1148,7 +1159,7 @@ export function IssueList({
                         onNewInGroup?.(options.group, group.key);
                       }}
                     >
-                      <IconPlus size={14} color="#8a8f98" />
+                      <IconPlus size={14} color={PALETTE.icon} />
                     </button>
                   </div>
                 ) : null}

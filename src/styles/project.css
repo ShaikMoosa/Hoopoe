@@ -40,7 +40,7 @@
 .rail-card-title {
   font-size: 13px;
   font-weight: 500;
-  color: #c9c9c9;
+  color: var(--text-body);
 }
 
 .rail-card-action {
@@ -50,7 +50,7 @@
 
 .see-all {
   font-size: 12px;
-  color: #8a8f98;
+  color: var(--text-icon);
 }
 
 .pprop {
@@ -63,31 +63,31 @@
 .pprop-label {
   width: 76px;
   flex: none;
-  color: #8a8f98;
+  color: var(--text-icon);
 }
 
 .pprop-value {
   display: flex;
   align-items: center;
   gap: 8px;
-  color: #e6e6e6;
+  color: var(--text-default);
 }
 
 .pprop-value .dim,
 .rail-note,
 .progress-row .dim {
-  color: #8a8f98;
+  color: var(--text-icon);
 }
 
 .rail-note {
   margin: 0;
   font-size: 12px;
   line-height: 18px;
-  color: #6b6b6b;
+  color: var(--text-dim);
 }
 
 .rail-note .link {
-  color: #8a8f98;
+  color: var(--text-icon);
   text-decoration: underline;
 }
 
@@ -105,13 +105,13 @@
 
 .stat-label {
   font-size: 12px;
-  color: #8a8f98;
+  color: var(--text-icon);
 }
 
 .stat-value {
   font-size: 20px;
   font-weight: 600;
-  color: #ffffff;
+  color: var(--text-primary);
   font-variant-numeric: tabular-nums;
 }
 
@@ -120,7 +120,7 @@
   height: 28px;
   padding: 2px;
   border-radius: 7px;
-  background: #141414;
+  background: var(--bg-sunken);
   margin-bottom: 10px;
 }
 
@@ -132,13 +132,13 @@
   justify-content: center;
   border-radius: 5px;
   font-size: 12px;
-  color: #8a8f98;
+  color: var(--text-icon);
 }
 
 .segmented span.on,
 .segmented button.on {
-  background: #232323;
-  color: #e6e6e6;
+  background: var(--bg-selected);
+  color: var(--text-default);
 }
 
 .segmented button {
@@ -153,12 +153,12 @@
   align-items: center;
   gap: 10px;
   font-size: 13px;
-  color: #e6e6e6;
+  color: var(--text-default);
 }
 
 .progress-row .count {
   margin-left: auto;
-  color: #8a8f98;
+  color: var(--text-icon);
   font-variant-numeric: tabular-nums;
 }
 
@@ -166,11 +166,11 @@
   margin: 0 0 12px;
   font-size: 12px;
   line-height: 18px;
-  color: #8a8f98;
+  color: var(--text-icon);
 }
 
 .rail-activity b {
-  color: #c9c9c9;
+  color: var(--text-body);
   font-weight: 500;
 }
 
@@ -185,7 +185,7 @@
   width: 40px;
   height: 40px;
   border-radius: 10px;
-  background: #1c1c1c;
+  background: var(--bg-hover);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -196,7 +196,7 @@
   margin: 0 0 10px;
   font-size: 24px;
   font-weight: 600;
-  color: #ffffff;
+  color: var(--text-primary);
   letter-spacing: -0.01em;
 }
 
@@ -204,7 +204,7 @@
   margin: 0 0 18px;
   font-size: 15px;
   line-height: 24px;
-  color: #e6e6e6;
+  color: var(--text-default);
 }
 
 .project-chips {
@@ -225,7 +225,7 @@
   margin: 0 0 12px;
   font-size: 13px;
   font-weight: 500;
-  color: #8a8f98;
+  color: var(--text-icon);
 }
 
 .section-add {
@@ -241,7 +241,7 @@
 }
 
 .section-add:hover {
-  background: #262628;
+  background: var(--bg-menu-hover);
 }
 
 .chip-avatars {
@@ -262,9 +262,9 @@
   height: 30px;
   padding: 0 10px;
   border-radius: 6px;
-  border: 1px solid #2a2a2c;
-  background: #1c1c1e;
-  color: #e6e6e6;
+  border: 1px solid var(--line-strong);
+  background: var(--bg-popover);
+  color: var(--text-default);
   font-size: 13px;
   outline: 0;
 }
@@ -303,7 +303,7 @@
 }
 
 .resource-remove:hover {
-  background: #262628;
+  background: var(--bg-menu-hover);
 }
 
 .project-updates {
@@ -311,7 +311,7 @@
 }
 
 .update-card {
-  border: 1px solid #1f1f1f;
+  border: 1px solid var(--line-faint);
   border-radius: 8px;
   background: var(--bg-raised);
   padding: 12px 14px;
@@ -324,25 +324,25 @@
   gap: 8px;
   margin-bottom: 8px;
   font-size: 13px;
-  color: #e6e6e6;
+  color: var(--text-default);
 }
 
 .update-card .when {
   margin-left: auto;
   font-size: 12px;
-  color: #8a8f98;
+  color: var(--text-icon);
 }
 
 .update-card p {
   margin: 0;
   font-size: 14px;
   line-height: 22px;
-  color: #e6e6e6;
+  color: var(--text-default);
   white-space: pre-wrap;
 }
 
 .update-composer {
-  border: 1px solid #1f1f1f;
+  border: 1px solid var(--line-faint);
   border-radius: 8px;
   background: var(--bg-raised);
   padding: 10px 12px;
@@ -356,7 +356,7 @@
   border: 0;
   outline: 0;
   background: transparent;
-  color: #e6e6e6;
+  color: var(--text-default);
   font: inherit;
   font-size: 14px;
 }
@@ -372,7 +372,7 @@
 }
 
 .project-body.empty {
-  color: #6b6b6b;
+  color: var(--text-dim);
 }
 
 .project-body-input {
@@ -382,7 +382,7 @@
   outline: 0;
   resize: vertical;
   background: transparent;
-  color: #e6e6e6;
+  color: var(--text-default);
   font: inherit;
   font-size: 15px;
   line-height: 24px;
@@ -398,7 +398,7 @@
   align-items: center;
   gap: 7px;
   font-size: 13px;
-  color: #e6e6e6;
+  color: var(--text-default);
 }
 
 .write-update {
@@ -409,8 +409,8 @@
   justify-content: center;
   gap: 8px;
   border-radius: 8px;
-  border: 1px solid #1f1f1f;
-  color: #b4b4b4;
+  border: 1px solid var(--line-faint);
+  color: var(--text-body);
   font-size: 13px;
   margin-bottom: 34px;
 }
@@ -419,7 +419,7 @@
   margin: 0 0 18px;
   font-size: 15px;
   line-height: 24px;
-  color: #e6e6e6;
+  color: var(--text-default);
 }
 
 /* Activity tab */
@@ -430,7 +430,7 @@
 }
 
 .composer {
-  border: 1px solid #1f1f1f;
+  border: 1px solid var(--line-faint);
   border-radius: 10px;
   background: var(--bg-raised);
   padding: 12px 14px;
@@ -442,11 +442,11 @@
   gap: 16px;
   margin-bottom: 12px;
   font-size: 12px;
-  color: #8a8f98;
+  color: var(--text-icon);
 }
 
 .composer-tabs span.on {
-  color: #ffffff;
+  color: var(--text-primary);
   font-weight: 500;
 }
 
@@ -457,13 +457,13 @@
   border: 0;
   outline: 0;
   background: transparent;
-  color: #e6e6e6;
+  color: var(--text-default);
   font: inherit;
   font-size: 14px;
 }
 
 .composer textarea::placeholder {
-  color: #6b6b6b;
+  color: var(--text-dim);
 }
 
 .composer-actions {
@@ -477,8 +477,8 @@
   height: 26px;
   padding: 0 12px;
   border-radius: 6px;
-  background: #232323;
-  color: #e6e6e6;
+  background: var(--bg-selected);
+  color: var(--text-default);
   font-size: 12px;
   font-weight: 500;
 }
@@ -487,7 +487,7 @@
   margin: 0 0 14px;
   font-size: 15px;
   font-weight: 600;
-  color: #ffffff;
+  color: var(--text-primary);
 }
 
 .timeline-card {
@@ -503,11 +503,11 @@
   gap: 8px;
   margin-bottom: 10px;
   font-size: 12px;
-  color: #8a8f98;
+  color: var(--text-icon);
 }
 
 .timeline-card header b {
-  color: #e6e6e6;
+  color: var(--text-default);
   font-weight: 500;
   letter-spacing: 0.02em;
 }
@@ -516,7 +516,7 @@
   margin: 0;
   font-size: 14px;
   line-height: 22px;
-  color: #e6e6e6;
+  color: var(--text-default);
 }
 
 .created-line {
@@ -524,11 +524,11 @@
   align-items: center;
   gap: 8px;
   font-size: 13px;
-  color: #8a8f98;
+  color: var(--text-icon);
 }
 
 .created-line b {
-  color: #c9c9c9;
+  color: var(--text-body);
   font-weight: 500;
 }
 
@@ -539,16 +539,16 @@
   padding: 0 6px;
   margin: 0 2px;
   border-radius: 5px;
-  border: 1px solid #2a2a2c;
-  background: #1c1c1e;
-  color: #c9c9c9;
+  border: 1px solid var(--line-strong);
+  background: var(--bg-popover);
+  color: var(--text-body);
   font-size: 12px;
   font-variant-numeric: tabular-nums;
 }
 
 .activity-chip:hover {
-  border-color: #3a3a3c;
-  color: #ffffff;
+  border-color: var(--line-strong);
+  color: var(--text-primary);
 }
 
 .timeline-card header .what {
@@ -575,7 +575,7 @@
 }
 
 .pprop.is-button:hover {
-  background: #1c1c1c;
+  background: var(--bg-hover);
 }
 
 .prail-menu {
@@ -586,8 +586,8 @@
   min-width: 190px;
   padding: 4px;
   border-radius: 8px;
-  border: 1px solid #2a2a2c;
-  background: #212121;
+  border: 1px solid var(--line-strong);
+  background: var(--bg-popover);
   box-shadow: 0 12px 32px rgba(0, 0, 0, 0.5);
   display: flex;
   flex-direction: column;
@@ -602,17 +602,17 @@
   border: 0;
   border-radius: 5px;
   background: transparent;
-  color: #e6e6e6;
+  color: var(--text-default);
   font-size: 13px;
   text-align: left;
 }
 
 .prail-option:hover {
-  background: #262628;
+  background: var(--bg-menu-hover);
 }
 
 .prail-option.on {
-  color: #ffffff;
+  color: var(--text-primary);
 }
 
 .prail-dates {
@@ -621,7 +621,7 @@
   gap: 6px;
   padding: 6px 8px;
   font-size: 12px;
-  color: #9a9a9a;
+  color: var(--text-secondary);
 }
 
 .prail-dates input {
@@ -630,9 +630,9 @@
   height: 26px;
   padding: 0 6px;
   border-radius: 6px;
-  border: 1px solid #2a2a2c;
-  background: #1c1c1e;
-  color: #e6e6e6;
+  border: 1px solid var(--line-strong);
+  background: var(--bg-popover);
+  color: var(--text-default);
   font: inherit;
   font-size: 12px;
 }
@@ -642,16 +642,16 @@
   height: 26px;
   padding: 0 8px;
   border-radius: 6px;
-  border: 1px solid #232323;
+  border: 1px solid var(--line-soft);
   background: transparent;
-  color: #9a9a9a;
+  color: var(--text-secondary);
   font-size: 12px;
   text-align: left;
 }
 
 .prail-archive:hover {
-  color: #eb5757;
-  border-color: #3a2020;
+  color: var(--danger-soft);
+  border-color: var(--line-danger);
 }
 
 /* Milestones in the project rail */
@@ -666,16 +666,16 @@
 .ms-input {
   height: 30px;
   padding: 0 9px;
-  border: 1px solid #2a2a2c;
+  border: 1px solid var(--line-strong);
   border-radius: 6px;
-  background: #131314;
-  color: #e6e6e6;
+  background: var(--bg-input);
+  color: var(--text-default);
   font-size: 12.5px;
   outline: none;
 }
 
 .ms-input:focus {
-  border-color: #5e6ad2;
+  border-color: var(--accent);
 }
 
 .ms-form-foot {
@@ -696,17 +696,17 @@
 .ms-cancel {
   border: 0;
   background: transparent;
-  color: #9e9e9e;
+  color: var(--text-label);
 }
 
 .ms-cancel:hover {
-  background: #262628;
+  background: var(--bg-menu-hover);
 }
 
 .ms-create {
   border: 0;
-  background: #5e6ad2;
-  color: #fff;
+  background: var(--accent);
+  color: var(--text-primary);
 }
 
 .ms-create:disabled {
@@ -730,7 +730,7 @@
 
 .ms-count {
   margin-left: auto;
-  color: #8a8f98;
+  color: var(--text-icon);
   font-size: 12px;
   font-variant-numeric: tabular-nums;
 }
@@ -742,11 +742,11 @@
   border-radius: 4px;
   background: transparent;
   font-size: 12px;
-  color: #8a8f98;
+  color: var(--text-icon);
 }
 
 .ms-date:hover {
-  background: #262628;
+  background: var(--bg-menu-hover);
 }
 
 .ms-edit {
@@ -757,9 +757,9 @@
 }
 
 .ms-delete {
-  border: 1px solid #3a2628;
+  border: 1px solid var(--line-danger);
   background: transparent;
-  color: #e5484d;
+  color: var(--danger);
 }
 
 .ms-delete:hover {

@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { PALETTE } from "../palette";
 import type { JSX } from "react";
 import { useApp } from "../store";
 import { issueKey, visibleIssues } from "../selectors";
@@ -186,13 +187,13 @@ export function AdvancedSearch({
                 </>
               ) : row.kind === "project" ? (
                 <>
-                  <IconCube size={14} color="#8a8f98" />
+                  <IconCube size={14} color={PALETTE.icon} />
                   <span className="adv-label">{row.project.name}</span>
                   <span className="adv-suffix">{row.project.team}</span>
                 </>
               ) : (
                 <>
-                  <IconViews size={14} color="#8a8f98" />
+                  <IconViews size={14} color={PALETTE.icon} />
                   <span className="adv-label">{row.view.name}</span>
                   <span className="adv-suffix">{row.view.project ?? "Issues"}</span>
                 </>
@@ -214,7 +215,7 @@ export function AdvancedSearch({
         onMouseDown={(e) => e.stopPropagation()}
       >
         <div className="adv-search">
-          <IconSearch size={15} color="#8a8f98" />
+          <IconSearch size={15} color={PALETTE.icon} />
           <input
             ref={inputRef}
             className="adv-input"

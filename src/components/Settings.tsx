@@ -1,4 +1,5 @@
 import { useMemo, useState } from "react";
+import { PALETTE } from "../palette";
 import { useApp } from "../store";
 import { ShellFrame } from "./Shell";
 import { IconSearch } from "./Icons";
@@ -66,7 +67,7 @@ export function SettingsScreen({
         ‹ Back to app
       </button>
       <div className="set-search">
-        <IconSearch size={13} color="#8a8f98" />
+        <IconSearch size={13} color={PALETTE.icon} />
         <input
           value={query}
           placeholder="Search..."
