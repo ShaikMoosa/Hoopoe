@@ -339,12 +339,7 @@ function Sidebar() {
             <button className="side-menu-item" disabled title="Not in Hoopoe yet">
               Invite and manage members
             </button>
-            <button className="side-menu-item" disabled title="Not in Hoopoe yet">
-              Switch workspace
-            </button>
-            <button className="side-menu-item" disabled title="Not in Hoopoe yet">
-              Log out
-            </button>
+            <span className="side-menu-note">One local workspace, no account.</span>
           </div>
         ) : null}
       </div>

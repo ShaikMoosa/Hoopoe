@@ -129,7 +129,7 @@ export function SettingsOverview() {
       icon: <IconTarget size={15} color={PALETTE.icon} />,
       title: "Triage",
       blurb: "Review and prioritize incoming issues",
-      action: "Configure",
+      action: "Open triage",
       run: () => {
         mark("triage");
         openInNewTab({
