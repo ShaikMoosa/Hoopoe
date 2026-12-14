@@ -397,6 +397,11 @@
   border-radius: 8px;
 }
 
+.home-glyph.is-logo {
+  object-fit: cover;
+  border-radius: 10px;
+}
+
 .home-name {
   margin: 14px 0 4px;
   color: var(--text-primary);

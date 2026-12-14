@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { useApp } from "../store";
 import { documentsForTab, teamMembers } from "../selectors";
 import { PALETTE } from "../palette";
+import logo from "../../assets/logo.png";
 import type { Team } from "../backend/types";
 import {
   IconCube,
@@ -74,9 +75,7 @@ export function WorkspaceHome({
       </div>
 
       <div className="home-hero">
-        <span className="home-glyph" style={{ background: `rgb(${store.teams[0]?.rgb.join(",") ?? PALETTE.accentRgb})` }}>
-          {store.workspace.slice(0, 1).toUpperCase()}
-        </span>
+        <img className="home-glyph is-logo" src={logo} alt={store.workspace} />
         {editing === "name" ? (
           <input
             className="home-name-input"

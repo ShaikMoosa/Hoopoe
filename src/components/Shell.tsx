@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { arrowMenuKeys } from "../menus";
 import { PALETTE } from "../palette";
+import logo from "../../assets/logo.png";
 import { activeTab, useApp } from "../store";
 import { inTauri } from "../backend";
 import type { Snapshot, Tab } from "../backend/types";
@@ -60,7 +61,7 @@ function WindowChrome({ title }: { title: string }) {
   if (inTauri()) return null;
   return (
     <div className="titlebar">
-      <span className="titlebar-icon" />
+      <img className="titlebar-icon" src={logo} alt="" />
       <span className="titlebar-text">{title}</span>
       <span className="titlebar-buttons">
         <i />
