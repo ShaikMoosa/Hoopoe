@@ -171,6 +171,10 @@ pub struct UpdateIssueArgs {
     /// status, decline it with false plus Canceled, or send it back with true.
     #[serde(default)]
     pub triage: Option<bool>,
+    /// Set a reminder for this day (YYYY-MM-DD); it becomes one inbox
+    /// notification when the app next opens on or after it. Use clear to remove.
+    #[serde(default)]
+    pub remind: Option<String>,
     /// Fields to empty: assignee, due, estimate, labels, parent, cycle or milestone.
     #[serde(default)]
     pub clear: Option<Vec<String>>,
@@ -205,6 +209,9 @@ pub struct CreateProjectArgs {
     /// Target date as YYYY-MM-DD.
     #[serde(default)]
     pub target: Option<String>,
+    /// Project label names, all of which must exist.
+    #[serde(default)]
+    pub labels: Option<Vec<String>>,
 }
 
 #[derive(Debug, Deserialize, JsonSchema)]
@@ -241,6 +248,9 @@ pub struct UpdateProjectArgs {
     /// Whether the project is archived.
     #[serde(default)]
     pub archived: Option<bool>,
+    /// The full set of project labels.
+    #[serde(default)]
+    pub labels: Option<Vec<String>>,
     /// Fields to empty: lead, start, target or health.
     #[serde(default)]
     pub clear: Option<Vec<String>>,
@@ -445,6 +455,7 @@ pub struct TeamView {
     pub name: String,
     pub key: String,
     pub issues: usize,
+    pub estimate_scale: String,
 }
 
 /// Lists are returned inside an object because MCP's structured content must
@@ -512,6 +523,7 @@ pub struct IssueSummary {
     pub parent: Option<String>,
     pub cycle: Option<String>,
     pub milestone: Option<String>,
+    pub remind: Option<String>,
     pub due: Option<String>,
     pub estimate: Option<u8>,
     pub created: String,
@@ -607,6 +619,7 @@ pub struct ProjectView {
     pub issues: usize,
     pub completed: usize,
     pub archived: bool,
+    pub labels: Vec<String>,
 }
 
 #[derive(Serialize, Debug)]
@@ -647,6 +660,26 @@ pub struct CycleView {
     pub closed: bool,
     pub state: String,
     pub issues: usize,
+}
+
+#[derive(Serialize, Debug)]
+pub struct LabelView {
+    pub name: String,
+    pub rgb: Vec<u8>,
+}
+
+#[derive(Serialize, Debug)]
+pub struct LabelsView {
+    pub labels: Vec<LabelView>,
+}
+
+#[derive(Debug, Deserialize, JsonSchema)]
+pub struct SaveProjectLabelArgs {
+    /// Label name.
+    pub name: String,
+    /// Optional colour as RGB bytes.
+    #[serde(default)]
+    pub rgb: Option<Vec<u8>>,
 }
 
 #[derive(Serialize, Debug)]

@@ -728,3 +728,12 @@
   font-size: 13px;
   margin-top: 16px;
 }
+
+.people-scale {
+  background: var(--bg-input);
+  border: 1px solid var(--line-strong);
+  border-radius: 5px;
+  color: var(--text-secondary);
+  font-size: 12px;
+  padding: 3px 6px;
+}

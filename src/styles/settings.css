@@ -887,3 +887,61 @@
 .set-workspace-links {
   gap: 16px;
 }
+
+/* Project labels settings */
+.labels-swatches {
+  display: inline-flex;
+  gap: 4px;
+  align-items: center;
+}
+
+.swatch {
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  border: 2px solid transparent;
+  cursor: pointer;
+  padding: 0;
+}
+
+.swatch.on {
+  border-color: var(--text-primary);
+}
+
+.label-dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  display: inline-block;
+}
+
+.labels-meta {
+  color: var(--text-muted);
+  font-size: 12px;
+  margin-left: auto;
+  margin-right: 8px;
+}
+
+.labels-blank {
+  color: var(--text-muted);
+  font-size: 13px;
+  padding: 12px 0;
+}
+
+/* Custom emoji settings */
+.emoji-form {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+
+.emoji-glyph-input {
+  width: 64px;
+  text-align: center;
+}
+
+.emoji-glyph {
+  font-size: 18px;
+  width: 24px;
+  text-align: center;
+}

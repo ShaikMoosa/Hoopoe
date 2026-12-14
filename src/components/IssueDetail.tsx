@@ -5,6 +5,8 @@ import { useApp } from "../store";
 import {
   branchName,
   childProgress,
+  estimateLabel,
+  estimateValues,
   handleOf,
   issueKey,
   issueNeighbours,
@@ -43,6 +45,7 @@ import {
   IconStar,
   IconStarFilled,
   IconArrowRight,
+  IconBell,
   IconLink,
   IconCopy,
   IconMore,
@@ -98,7 +101,7 @@ const PRIORITY_LABEL: Record<Priority, string> = {
   Medium: "Medium",
   Low: "Low",
 };
-const ESTIMATES = [1, 2, 3, 5, 8];
+
 const MONTH_FULL = [
   "January",
   "February",
@@ -557,9 +560,17 @@ function ActivityBlock({
                   +
                 </button>
                 <span className="reaction-picker">
-                  {["👍", "🎉", "❤️", "😄", "🚀", "👀"].map((emoji) => (
+                  {[
+                    "👍",
+                    "🎉",
+                    "❤️",
+                    "😄",
+                    "🚀",
+                    "👀",
+                    ...(store.custom_emojis ?? []).map((e) => e.glyph),
+                  ].map((emoji, at) => (
                     <button
-                      key={emoji}
+                      key={`${emoji}-${at}`}
                       onClick={(e) => {
                         const box = e.currentTarget.parentElement as HTMLElement;
                         box.style.display = "none";
@@ -958,19 +969,22 @@ export function IssueDetail({
             ))}
           </RailMenu>
         );
-      case "estimate":
+      case "estimate": {
+        const scale = store.teams.find((t) => t.name === issue.team)?.estimate_scale;
+        const values = estimateValues(scale);
         return (
           <RailMenu>
             <RailOption on={issue.estimate === null} onClick={() => patch({ estimate: null })}>
               No estimate
             </RailOption>
-            {ESTIMATES.map((n) => (
+            {values.map((n) => (
               <RailOption key={n} on={n === issue.estimate} onClick={() => patch({ estimate: n })}>
-                {n} {n === 1 ? "Point" : "Points"}
+                {estimateLabel(scale, n)}
               </RailOption>
             ))}
           </RailMenu>
         );
+      }
       case "milestone": {
         const choices = store.milestones.filter((m) => m.project === issue.project);
         return (
@@ -1594,7 +1608,10 @@ export function IssueDetail({
             ? row(
                 "estimate",
                 <IconSliders size={16} color={PALETTE.icon} />,
-                `${issue.estimate} ${issue.estimate === 1 ? "Point" : "Points"}`,
+                estimateLabel(
+                  store.teams.find((t) => t.name === issue.team)?.estimate_scale,
+                  issue.estimate,
+                ),
               )
             : null}
           {issue.milestone
@@ -1653,6 +1670,7 @@ export function IssueHeader({
   onOpenIssue,
   onDelete,
   teamRequest,
+  reminderRequest,
 }: {
   issue: Issue;
   projectName: string;
@@ -1660,6 +1678,8 @@ export function IssueHeader({
   onDelete: () => void;
   /** Ctrl Shift M asked for the team picker. */
   teamRequest?: { nonce: number } | null;
+  /** Shift H asked for the reminder menu. */
+  reminderRequest?: { nonce: number } | null;
 }) {
   const snap = useApp((s) => s.snap)!;
   const run = useApp((s) => s.run);
@@ -1672,6 +1692,8 @@ export function IssueHeader({
   const subscribed = issue.subscribers.includes(store.me);
   const [menuOpen, setMenuOpen] = useState(false);
   const [teamOpen, setTeamOpen] = useState(false);
+  const [remindOpen, setRemindOpen] = useState(false);
+  const lastRemind = useRef(reminderRequest?.nonce ?? 0);
   const neighbours = issueNeighbours(store, issue);
   const lastTeam = useRef(teamRequest?.nonce ?? 0);
 
@@ -1680,6 +1702,34 @@ export function IssueHeader({
     lastTeam.current = teamRequest.nonce;
     setTeamOpen(true);
   }, [teamRequest?.nonce]);
+
+  useEffect(() => {
+    if (!reminderRequest || reminderRequest.nonce === lastRemind.current) return;
+    lastRemind.current = reminderRequest.nonce;
+    setRemindOpen(true);
+  }, [reminderRequest?.nonce]);
+
+  useEffect(() => {
+    if (!remindOpen) return;
+    const onDown = (e: MouseEvent) => {
+      const target = e.target as HTMLElement | null;
+      if (target?.closest("[data-remind-menu],[data-remind-menu-btn]")) return;
+      setRemindOpen(false);
+    };
+    document.addEventListener("mousedown", onDown);
+    return () => document.removeEventListener("mousedown", onDown);
+  }, [remindOpen]);
+
+  const today = Math.floor(Date.now() / 86400000);
+  const remindOptions: [string, number, string][] = [
+    ["Later today", today, "today"],
+    ["Tomorrow", today + 1, "tomorrow"],
+    ["In a week", today + 7, "in a week"],
+  ];
+  const setReminder = (day: number | null) => {
+    setRemindOpen(false);
+    void run({ type: "SetReminder", number: issue.number, day });
+  };
 
   useEffect(() => {
     if (!teamOpen) return;
@@ -1866,6 +1916,40 @@ export function IssueHeader({
                 },
                 true,
               )}
+            </div>
+          ) : null}
+        </div>
+        <div className="header-menu-wrap">
+          <button
+            className="header-icon"
+            data-remind-menu-btn
+            title={issue.remind !== null ? "Reminder set" : "Remind me"}
+            onClick={() => setRemindOpen((v) => !v)}
+          >
+            <IconBell size={15} color={issue.remind !== null ? PALETTE.accent : PALETTE.icon} />
+          </button>
+          {remindOpen ? (
+            <div className="issue-menu" data-remind-menu>
+              {issue.remind !== null ? (
+                <div className="issue-menu-item menu-dim">
+                  Reminder on{" "}
+                  {new Date(issue.remind * 86400000).toLocaleDateString("en-US", {
+                    month: "short",
+                    day: "numeric",
+                    timeZone: "UTC",
+                  })}
+                </div>
+              ) : null}
+              {remindOptions.map(([label, day, hint]) => (
+                <button key={hint} className="issue-menu-item" onClick={() => setReminder(day)}>
+                  <span>{label}</span>
+                </button>
+              ))}
+              {issue.remind !== null ? (
+                <button className="issue-menu-item" onClick={() => setReminder(null)}>
+                  <span>Clear reminder</span>
+                </button>
+              ) : null}
             </div>
           ) : null}
         </div>

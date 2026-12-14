@@ -106,6 +106,8 @@ export interface Issue {
   team: string;
   /** A new issue waits in triage until someone accepts or declines it. */
   triage: boolean;
+  /** The day a reminder is due, if one is set. */
+  remind: number | null;
   creator: string;
   links: IssueLink[];
   subscribers: string[];
@@ -171,13 +173,23 @@ export interface Project {
   resources: ProjectResource[];
   updates: ProjectUpdate[];
   archived: boolean;
+  labels: string[];
+}
+
+export interface CustomEmoji {
+  name: string;
+  glyph: string;
 }
 
 export interface Team {
   name: string;
   key: string;
   rgb: Rgb;
+  /** none | fibonacci | exponential | linear | tshirt */
+  estimate_scale: EstimateScale;
 }
+
+export type EstimateScale = "none" | "fibonacci" | "exponential" | "linear" | "tshirt";
 
 /** A long-form page: title, body, author, dates, a pin and linked issues. */
 export interface Document {
@@ -236,7 +248,13 @@ export interface ViewFilter {
   text: string;
 }
 
-export type NotificationKind = "Comment" | "Mention" | "Assigned" | "StatusChange" | "Review";
+export type NotificationKind =
+  | "Comment"
+  | "Mention"
+  | "Assigned"
+  | "StatusChange"
+  | "Review"
+  | "Reminder";
 
 export interface Notification {
   id: number;
@@ -258,6 +276,10 @@ export interface Store {
   teams: Team[];
   members: Member[];
   labels: Label[];
+  /** The workspace project label set, separate from issue labels. */
+  project_labels: Label[];
+  /** Custom emoji for the reaction picker: a name and its character. */
+  custom_emojis: CustomEmoji[];
   projects: Project[];
   issues: Issue[];
   views: SavedView[];
@@ -364,6 +386,8 @@ export interface UiState {
   defaultView: Record<string, string>;
   /** Which inbox filter is in force: "all" or "unread". */
   inboxFilter: "all" | "unread";
+  /** When set, a second tab pane shows this tab beside the active one. */
+  splitTab: string | null;
 }
 
 export interface Snapshot {
@@ -448,6 +472,7 @@ export type Command =
     }
   | { type: "SetSetupDone"; id: string; done: boolean }
   | { type: "CreateTeam"; name: string; key: string; rgb?: Rgb | null }
+  | { type: "UpdateTeam"; name: string; estimate_scale?: EstimateScale }
   | { type: "AddRelation"; number: number; kind: IssueRelation["kind"]; other: number }
   | { type: "RemoveRelation"; number: number; kind: IssueRelation["kind"]; other: number }
   | { type: "AddIssueLink"; number: number; link: IssueLink }
@@ -498,6 +523,10 @@ export type Command =
   | { type: "AddLabelGroup"; name: string }
   | { type: "RemoveLabelGroup"; name: string }
   | { type: "DeleteLabel"; name: string }
+  | { type: "AddProjectLabel"; name: string; rgb?: Rgb | null }
+  | { type: "DeleteProjectLabel"; name: string }
+  | { type: "AddCustomEmoji"; name: string; glyph: string }
+  | { type: "DeleteCustomEmoji"; name: string }
   | { type: "CreateView"; name: string; view: SavedView }
   | { type: "DeleteView"; name: string }
   | { type: "RenameView"; name: string; new_name: string }
@@ -515,6 +544,7 @@ export type Command =
   | { type: "DeleteCycle"; name: string }
   | { type: "MarkNotificationsRead" }
   | { type: "SetNotificationRead"; id: number }
+  | { type: "SetReminder"; number: number; day: number | null }
   | { type: "ArchiveNotification"; id: number; archived: boolean }
   | { type: "ArchiveReadNotifications" }
   | { type: "EditComment"; number: number; index: number; body: string }

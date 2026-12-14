@@ -3,7 +3,8 @@ import { PALETTE } from "../palette";
 import { useApp } from "../store";
 import { ShellFrame } from "./Shell";
 import { IconSearch } from "./Icons";
-import { SettingsLabels } from "./SettingsLabels";
+import { SettingsLabels, SettingsProjectLabels } from "./SettingsLabels";
+import { SettingsEmojis } from "./SettingsPages";
 import { NotInHoopoe } from "./NotInHoopoe";
 import {
   SettingsInitiatives,
@@ -107,10 +108,6 @@ export function SettingsScreen({
       reason:
         "SLAs need a policy engine and a clock that keeps running. Hoopoe has neither, so it does not track time targets.",
     },
-    "project-labels": {
-      reason: "Projects use the same labels as issues, so a second list would only duplicate them.",
-      action: { label: "Open issue labels", run: () => onPage("issue-labels") },
-    },
     "project-templates": {
       reason:
         "Templates cover issues. Project templates would need a project body model the workspace does not have.",
@@ -169,7 +166,6 @@ export function SettingsScreen({
         "Pulse is a hosted digest. The Inbox and each project's Activity already show what changed.",
     },
     asks: { reason: "Asks are a hosted question-and-answer surface. Hoopoe has none." },
-    emojis: { reason: "Custom emoji are not part of Hoopoe." },
   };
   const notBuilt = deferred[current.id];
   if (notBuilt) {
@@ -191,6 +187,10 @@ export function SettingsScreen({
   const pageBody =
     current.id === "issue-labels" ? (
       <SettingsLabels />
+    ) : current.id === "project-labels" ? (
+      <SettingsProjectLabels />
+    ) : current.id === "emojis" ? (
+      <SettingsEmojis />
     ) : current.id === "overview" ? (
       <SettingsOverview />
     ) : current.id === "project-statuses" ? (

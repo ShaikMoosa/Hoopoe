@@ -40,6 +40,9 @@ pub struct UiState {
     /// Which inbox filter is in force: "all" or "unread".
     #[serde(default = "inbox_all", rename = "inboxFilter")]
     pub inbox_filter: String,
+    /// A tab id to show in a second pane, or none.
+    #[serde(default, rename = "splitTab")]
+    pub split_tab: Option<String>,
 }
 
 fn inbox_all() -> String {
@@ -102,6 +105,7 @@ impl UiState {
             filters: BTreeMap::new(),
             default_view: BTreeMap::new(),
             inbox_filter: "all".into(),
+            split_tab: None,
         }
     }
 }
@@ -201,6 +205,8 @@ pub struct IssuePatch {
     pub team: Option<String>,
     #[serde(default)]
     pub triage: Option<bool>,
+    #[serde(default, deserialize_with = "some_or_null")]
+    pub remind: Option<Option<i64>>,
 }
 
 impl IssuePatch {
@@ -262,6 +268,9 @@ impl IssuePatch {
         }
         if let Some(v) = self.triage {
             issue.triage = v;
+        }
+        if let Some(v) = self.remind {
+            issue.remind = v;
         }
         issue.updated = model::today_days();
     }
@@ -357,6 +366,8 @@ pub struct ProjectPatch {
     pub members: Option<Vec<String>>,
     #[serde(default)]
     pub archived: Option<bool>,
+    #[serde(default)]
+    pub labels: Option<Vec<String>>,
 }
 
 impl ProjectPatch {
@@ -388,6 +399,9 @@ impl ProjectPatch {
         if let Some(v) = self.archived {
             project.archived = v;
         }
+        if let Some(v) = self.labels {
+            project.labels = v;
+        }
     }
 }
 
@@ -417,6 +431,8 @@ pub struct UiPatch {
     pub default_view: Option<BTreeMap<String, String>>,
     #[serde(default, rename = "inboxFilter")]
     pub inbox_filter: Option<String>,
+    #[serde(default, deserialize_with = "some_or_null", rename = "splitTab")]
+    pub split_tab: Option<Option<String>>,
 }
 
 /// What the window can ask for. A command the core does not know fails to
@@ -468,6 +484,11 @@ pub enum Command {
         key: String,
         #[serde(default)]
         rgb: Option<(u8, u8, u8)>,
+    },
+    UpdateTeam {
+        name: String,
+        #[serde(default)]
+        estimate_scale: Option<String>,
     },
     AddRelation {
         number: u32,
@@ -551,6 +572,21 @@ pub enum Command {
         target: Option<i64>,
     },
     DeleteProject {
+        name: String,
+    },
+    AddProjectLabel {
+        name: String,
+        #[serde(default)]
+        rgb: Option<(u8, u8, u8)>,
+    },
+    DeleteProjectLabel {
+        name: String,
+    },
+    AddCustomEmoji {
+        name: String,
+        glyph: String,
+    },
+    DeleteCustomEmoji {
         name: String,
     },
     AddLabel {
@@ -719,6 +755,10 @@ pub enum Command {
     },
     DeleteCycle {
         name: String,
+    },
+    SetReminder {
+        number: u32,
+        day: Option<i64>,
     },
     SetNotificationRead {
         id: u32,
@@ -1079,6 +1119,7 @@ pub fn apply(store: &mut Store, ui: &mut UiState, command: Command) {
                     status_since: today,
                     team,
                     triage,
+                    remind: None,
                     creator: me.clone(),
                     links: Vec::new(),
                     subscribers: vec![me.clone()],
@@ -1134,7 +1175,24 @@ pub fn apply(store: &mut Store, ui: &mut UiState, command: Command) {
                     name,
                     key,
                     rgb: rgb.unwrap_or((124, 108, 255)),
+                    estimate_scale: model::default_estimate_scale(),
                 });
+            }
+        }
+        Command::UpdateTeam {
+            name,
+            estimate_scale,
+        } => {
+            if let Some(scale) = estimate_scale {
+                let known = matches!(
+                    scale.as_str(),
+                    "none" | "fibonacci" | "exponential" | "linear" | "tshirt"
+                );
+                if known {
+                    if let Some(team) = store.teams.iter_mut().find(|t| t.name == name) {
+                        team.estimate_scale = scale;
+                    }
+                }
             }
         }
         Command::AddRelation {
@@ -1460,6 +1518,37 @@ pub fn apply(store: &mut Store, ui: &mut UiState, command: Command) {
         }
         Command::DeleteLabel { name } => {
             store.remove_label(&name);
+        }
+        Command::AddProjectLabel { name, rgb } => {
+            let name = name.trim().to_string();
+            if !name.is_empty() && !store.project_labels.iter().any(|l| l.name == name) {
+                store.project_labels.push(model::Label {
+                    name,
+                    rgb: rgb.unwrap_or((124, 108, 255)),
+                    description: String::new(),
+                    group: None,
+                    created: today,
+                });
+            }
+        }
+        Command::DeleteProjectLabel { name } => {
+            store.project_labels.retain(|l| l.name != name);
+            for project in store.projects.iter_mut() {
+                project.labels.retain(|l| l != &name);
+            }
+        }
+        Command::AddCustomEmoji { name, glyph } => {
+            let name = name.trim().to_string();
+            let glyph = glyph.trim().to_string();
+            if !name.is_empty()
+                && !glyph.is_empty()
+                && !store.custom_emojis.iter().any(|e| e.name == name)
+            {
+                store.custom_emojis.push(model::CustomEmoji { name, glyph });
+            }
+        }
+        Command::DeleteCustomEmoji { name } => {
+            store.custom_emojis.retain(|e| e.name != name);
         }
         Command::UpdateWorkspace { name, description } => {
             let name = name.trim();
@@ -1888,6 +1977,12 @@ pub fn apply(store: &mut Store, ui: &mut UiState, command: Command) {
         Command::DeleteCycle { name } => {
             store.remove_cycle(&name);
         }
+        Command::SetReminder { number, day } => {
+            if let Some(i) = store.issue_index(number) {
+                store.issues[i].remind = day;
+                store.issues[i].updated = today;
+            }
+        }
         Command::SetNotificationRead { id } => {
             if let Some(n) = store.notifications.iter_mut().find(|n| n.id == id) {
                 n.read = true;
@@ -1993,6 +2088,9 @@ pub fn apply(store: &mut Store, ui: &mut UiState, command: Command) {
             }
             if let Some(v) = patch.inbox_filter {
                 ui.inbox_filter = v;
+            }
+            if let Some(v) = patch.split_tab {
+                ui.split_tab = v;
             }
             if let Some(display) = patch.display {
                 ui.display = display;
@@ -2131,7 +2229,41 @@ impl Workspace {
 /// A workspace written before `status_since` existed has zeros; fall back to
 /// the last change so "time in status" measures something real. Numbering
 /// that fell behind the issues would hand out a number already taken.
+/// A reminder that has come due becomes one inbox notification, then clears so
+/// it does not fire again. Runs when the workspace opens, which is the only
+/// clock a local app has.
+fn fire_due_reminders(store: &mut Store) {
+    let today = model::today_days();
+    let me = store.me.clone();
+    for issue in store.issues.iter_mut() {
+        let Some(due) = issue.remind else { continue };
+        if issue.deleted || due > today {
+            continue;
+        }
+        issue.remind = None;
+        let id = store.notifications.iter().map(|n| n.id).max().unwrap_or(0) + 1;
+        store.notifications.push(model::Notification {
+            id,
+            kind: model::NotificationKind::Reminder,
+            issue: issue.number,
+            actor: me.clone(),
+            body: "Reminder".into(),
+            day: today,
+            to: me.clone(),
+            read: false,
+            archived: false,
+        });
+    }
+}
+
+/// Runs the load-time passes (due reminders, id counters, migration). Opening
+/// a workspace calls it; exposing it lets tests fire reminders without a file.
+pub fn normalise_store(store: &mut Store) {
+    normalise(store);
+}
+
 fn normalise(store: &mut Store) {
+    fire_due_reminders(store);
     for issue in store.issues.iter_mut() {
         if issue.status_since == 0 {
             issue.status_since = issue.updated;

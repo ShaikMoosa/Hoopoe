@@ -218,6 +218,13 @@ impl Priority {
     ];
 }
 
+/// A custom emoji: a name and the character shown for it.
+#[derive(Serialize, Deserialize, Clone, Debug)]
+pub struct CustomEmoji {
+    pub name: String,
+    pub glyph: String,
+}
+
 #[derive(Serialize, Deserialize, Clone, Debug)]
 pub struct Label {
     pub name: String,
@@ -248,6 +255,37 @@ pub struct Team {
     pub name: String,
     pub key: String,
     pub rgb: (u8, u8, u8),
+    /// The estimate scale the team uses: none, fibonacci, exponential, linear
+    /// or tshirt.
+    #[serde(default = "default_estimate_scale")]
+    pub estimate_scale: String,
+}
+
+pub fn default_estimate_scale() -> String {
+    "fibonacci".into()
+}
+
+/// The points a scale offers, in order. A scale the store does not know falls
+/// back to Fibonacci so an old file still opens with working menus.
+pub fn estimate_scale_values(scale: &str) -> Vec<u8> {
+    match scale {
+        "none" => Vec::new(),
+        "linear" | "tshirt" => vec![1, 2, 3, 4, 5],
+        "exponential" => vec![1, 2, 4, 8, 16],
+        _ => vec![1, 2, 3, 5, 8],
+    }
+}
+
+/// A T-shirt scale shows sizes rather than numbers.
+pub fn estimate_label(scale: &str, points: u8) -> String {
+    if scale == "tshirt" {
+        const SIZES: [&str; 5] = ["XS", "S", "M", "L", "XL"];
+        return SIZES
+            .get(points.saturating_sub(1) as usize)
+            .map(|s| s.to_string())
+            .unwrap_or_else(|| points.to_string());
+    }
+    format!("{points} {}", if points == 1 { "Point" } else { "Points" })
 }
 
 /// A long-form page: a title, a body, an author, dates, a pin and the issues
@@ -339,6 +377,7 @@ pub enum NotificationKind {
     Assigned,
     StatusChange,
     Review,
+    Reminder,
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug)]
@@ -558,6 +597,10 @@ pub struct Issue {
     /// measures something the store actually knows.
     #[serde(default)]
     pub status_since: i64,
+    /// The day a reminder is due, if one was set. A due reminder becomes an
+    /// inbox notification the next time the app opens.
+    #[serde(default)]
+    pub remind: Option<i64>,
     /// What happened to the issue, oldest first.
     #[serde(default)]
     pub events: Vec<IssueEvent>,
@@ -600,6 +643,9 @@ pub struct Project {
     pub updates: Vec<ProjectUpdate>,
     #[serde(default)]
     pub archived: bool,
+    /// The project's own labels, drawn from the workspace project label set.
+    #[serde(default)]
+    pub labels: Vec<String>,
 }
 
 fn default_project_status() -> String {
@@ -670,6 +716,12 @@ pub struct Store {
     pub projects: Vec<Project>,
     pub members: Vec<Member>,
     pub labels: Vec<Label>,
+    /// The workspace's project labels, a separate set from issue labels.
+    #[serde(default)]
+    pub project_labels: Vec<Label>,
+    /// Custom emoji (a name and the character it stands for) for the picker.
+    #[serde(default)]
+    pub custom_emojis: Vec<CustomEmoji>,
     pub issues: Vec<Issue>,
     pub views: Vec<SavedView>,
     pub next_number: u32,
@@ -927,6 +979,7 @@ impl Store {
             resources: Vec::new(),
             updates: Vec::new(),
             archived: false,
+            labels: Vec::new(),
         });
         true
     }

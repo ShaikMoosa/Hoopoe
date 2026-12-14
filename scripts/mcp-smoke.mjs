@@ -149,6 +149,8 @@ try {
     "edit_comment",
     "delete_comment",
     "toggle_reaction",
+    "list_project_labels",
+    "save_project_label",
   ]) {
     assert.ok(names.includes(expected), `tools/list is missing ${expected}`);
   }
@@ -432,6 +434,20 @@ try {
   const after = await call("list_comments", { key: child.key });
   assert.equal(after.comments.length, 0);
   pass("comments (edit, delete)");
+
+  const label = await call("save_project_label", { name: "Smoke label", rgb: [10, 20, 30] });
+  assert.equal(label.name, "Smoke label");
+  const labels = await call("list_project_labels");
+  assert.ok(labels.labels.some((l) => l.name === "Smoke label"), "the label should be listed");
+  const labelled = await call("create_project", {
+    name: "Smoke labelled project",
+    key: "SLP",
+    team: team.name,
+    labels: ["Smoke label"],
+  });
+  assert.deepEqual(labelled.labels, ["Smoke label"]);
+  await call("delete_project", { name: "Smoke labelled project" });
+  pass("project labels (create, list, apply)");
 
   await call("add_comment", { key: child.key, body: "React to me" });
   const reacted = await call("toggle_reaction", { key: child.key, index: 0, emoji: "👍" });

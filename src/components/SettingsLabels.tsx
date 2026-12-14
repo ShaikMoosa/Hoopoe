@@ -303,3 +303,89 @@ export function SettingsLabels() {
     </div>
   );
 }
+
+const PROJECT_SWATCHES: [number, number, number][] = SWATCHES;
+
+/** The workspace project labels: a separate set from issue labels, shown on
+ *  each project's rail. */
+export function SettingsProjectLabels() {
+  const snap = useApp((s) => s.snap)!;
+  const run = useApp((s) => s.run);
+  const { store } = snap;
+  const [name, setName] = useState("");
+  const [rgb, setRgb] = useState<[number, number, number]>(PROJECT_SWATCHES[5]);
+  const labels = [...store.project_labels].sort((a, b) => a.name.localeCompare(b.name));
+
+  const create = () => {
+    const trimmed = name.trim();
+    if (!trimmed) return;
+    void run({ type: "AddProjectLabel", name: trimmed, rgb });
+    setName("");
+  };
+
+  return (
+    <div className="labels-page">
+      <div className="labels-head">
+        <h1>Project labels</h1>
+      </div>
+      <p className="set-blurb">Labels that group projects, kept apart from issue labels.</p>
+
+      <div className="labels-form">
+        <input
+          value={name}
+          placeholder="New project label"
+          aria-label="New project label"
+          onChange={(e) => setName(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === "Enter") {
+              e.preventDefault();
+              create();
+            }
+          }}
+        />
+        <span className="labels-swatches">
+          {PROJECT_SWATCHES.map((swatch) => (
+            <button
+              key={swatch.join()}
+              className={swatch.join() === rgb.join() ? "swatch on" : "swatch"}
+              style={{ background: `rgb(${swatch.join(",")})` }}
+              aria-label={`Colour ${swatch.join("-")}`}
+              onClick={() => setRgb(swatch)}
+            />
+          ))}
+        </span>
+        <button className="btn-primary" disabled={!name.trim()} onClick={create}>
+          New label
+        </button>
+      </div>
+
+      <div className="labels-table">
+        {labels.length === 0 ? (
+          <p className="labels-blank">No project labels yet.</p>
+        ) : (
+          labels.map((l) => {
+            const projects = store.projects.filter((p) => p.labels.includes(l.name)).length;
+            return (
+              <div className="labels-row" key={l.name}>
+                <span className="label-dot" style={{ background: `rgb(${l.rgb.join(",")})` }} />
+                <span className="labels-name">{l.name}</span>
+                <span className="labels-meta">
+                  {projects} {projects === 1 ? "project" : "projects"}
+                </span>
+                <button
+                  className="labels-delete"
+                  onClick={() => {
+                    if (!window.confirm(`Delete project label ${l.name}?`)) return;
+                    void run({ type: "DeleteProjectLabel", name: l.name });
+                  }}
+                >
+                  Delete
+                </button>
+              </div>
+            );
+          })
+        )}
+      </div>
+    </div>
+  );
+}

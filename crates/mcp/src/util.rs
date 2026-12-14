@@ -267,6 +267,7 @@ pub fn issue_summary(store: &Store, issue: &Issue) -> IssueSummary {
         }),
         cycle: issue.cycle.clone(),
         milestone: issue.milestone.clone(),
+        remind: issue.remind.map(iso),
         due: issue.due.map(iso),
         estimate: issue.estimate,
         created: iso(issue.created),
@@ -355,6 +356,7 @@ pub fn project_view(store: &Store, project: &Project) -> ProjectView {
         issues: issues.len(),
         completed,
         archived: project.archived,
+        labels: project.labels.clone(),
     }
 }
 

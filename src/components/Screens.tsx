@@ -16,6 +16,7 @@ import {
   Avatar,
   IconAt,
   IconComment,
+  IconBell,
   IconCube,
   IconDocuments,
   IconGear,
@@ -580,7 +581,9 @@ export function InboxScreen({ onOpenIssue }: { onOpenIssue: (issue: Issue) => vo
   const unread = live.filter((n) => !n.read).length;
   const anyArchivable = live.some((n) => n.read);
   const kindIcon = (kind: string, size = 15) =>
-    kind === "Mention" ? (
+    kind === "Reminder" ? (
+      <IconBell size={size} color={PALETTE.icon} />
+    ) : kind === "Mention" ? (
       <IconAt size={size} color={PALETTE.icon} />
     ) : kind === "Assigned" ? (
       <IconPerson size={size} color={PALETTE.icon} />
@@ -601,7 +604,9 @@ export function InboxScreen({ onOpenIssue }: { onOpenIssue: (issue: Issue) => vo
           ? "assigned you"
           : kind === "StatusChange"
             ? "changed the status of"
-            : "requested your review of";
+            : kind === "Reminder"
+              ? "reminded you about"
+              : "requested your review of";
 
   return (
     <div className="inbox">

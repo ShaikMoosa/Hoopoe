@@ -84,6 +84,33 @@ fn comment_view(index: usize, comment: &model::Comment) -> CommentView {
     }
 }
 
+fn project_label_names(store: &Store, labels: Vec<String>) -> Result<Vec<String>, String> {
+    let mut names = Vec::new();
+    for label in labels {
+        let found = store
+            .project_labels
+            .iter()
+            .find(|l| l.name == label)
+            .ok_or_else(|| {
+                format!(
+                    "Unknown project label '{label}'. Project labels: {}.",
+                    if store.project_labels.is_empty() {
+                        "none yet".to_string()
+                    } else {
+                        store
+                            .project_labels
+                            .iter()
+                            .map(|l| l.name.as_str())
+                            .collect::<Vec<_>>()
+                            .join(", ")
+                    }
+                )
+            })?;
+        names.push(found.name.clone());
+    }
+    Ok(names)
+}
+
 /// The issue a patch would put under itself, if any: walking up from the new
 /// parent must not pass through the issue being moved.
 fn under(store: &Store, parent: u32, number: u32) -> bool {
@@ -153,6 +180,7 @@ impl HoopoeServer {
                         .iter()
                         .filter(|i| i.team == t.name && !i.deleted)
                         .count(),
+                    estimate_scale: t.estimate_scale.clone(),
                 })
                 .collect(),
         })
@@ -414,8 +442,42 @@ impl HoopoeServer {
                 patch.due = Some(Some(parse_day(due)?));
             }
             if let Some(estimate) = args.estimate {
-                if !matches!(estimate, 1 | 2 | 3 | 5 | 8) {
-                    return Err("Estimate must be 1, 2, 3, 5 or 8.".into());
+                let project = patch
+                    .project
+                    .clone()
+                    .unwrap_or_else(|| store.issues[index].project.clone());
+                let team = store
+                    .issues
+                    .iter()
+                    .find(|i| i.project == project)
+                    .map(|i| i.team.clone())
+                    .unwrap_or_else(|| {
+                        patch
+                            .team
+                            .clone()
+                            .unwrap_or_else(|| store.issues[index].team.clone())
+                    });
+                let scale = store
+                    .teams
+                    .iter()
+                    .find(|t| t.name == team)
+                    .map(|t| t.estimate_scale.clone())
+                    .unwrap_or_else(model::default_estimate_scale);
+                let values = model::estimate_scale_values(&scale);
+                if values.is_empty() {
+                    return Err(format!(
+                        "Team {team} has no estimate scale; estimates cannot be set."
+                    ));
+                }
+                if !values.contains(&estimate) {
+                    return Err(format!(
+                        "Estimate must be one of {} for team {team} ({scale}).",
+                        values
+                            .iter()
+                            .map(|n| n.to_string())
+                            .collect::<Vec<_>>()
+                            .join(", ")
+                    ));
                 }
                 patch.estimate = Some(Some(estimate));
             }
@@ -451,6 +513,9 @@ impl HoopoeServer {
             if let Some(triage) = args.triage {
                 patch.triage = Some(triage);
             }
+            if let Some(remind) = args.remind.as_deref() {
+                patch.remind = Some(Some(parse_day(remind)?));
+            }
             for field in args.clear.unwrap_or_default() {
                 match normalise(&field).as_str() {
                     "assignee" => patch.assignee = Some(None),
@@ -460,9 +525,10 @@ impl HoopoeServer {
                     "parent" => patch.parent = Some(None),
                     "cycle" => patch.cycle = Some(None),
                     "milestone" => patch.milestone = Some(None),
+                    "remind" => patch.remind = Some(None),
                     other => {
                         return Err(format!(
-                            "Cannot clear '{other}'. Clear assignee, due, estimate, labels, parent, cycle or milestone."
+                            "Cannot clear '{other}'. Clear assignee, due, estimate, labels, parent, cycle, milestone or remind."
                         ))
                     }
                 }
@@ -655,6 +721,7 @@ impl HoopoeServer {
                 .transpose()?;
             let start = args.start.as_deref().map(parse_day).transpose()?;
             let target = args.target.as_deref().map(parse_day).transpose()?;
+            let labels = project_label_names(store, args.labels.unwrap_or_default())?;
             workspace.apply(Command::CreateProject {
                 name: name.clone(),
                 key: args.key.unwrap_or_default(),
@@ -664,6 +731,15 @@ impl HoopoeServer {
                 start,
                 target,
             });
+            if !labels.is_empty() {
+                workspace.apply(Command::UpdateProject {
+                    name: name.clone(),
+                    patch: ProjectPatch {
+                        labels: Some(labels),
+                        ..ProjectPatch::default()
+                    },
+                });
+            }
             let project = workspace
                 .store
                 .project(&name)
@@ -731,6 +807,9 @@ impl HoopoeServer {
             if let Some(priority) = args.priority.as_deref() {
                 patch.priority = Some(parse_priority(priority)?);
             }
+            if let Some(labels) = args.labels {
+                patch.labels = Some(project_label_names(store, labels)?);
+            }
             if let Some(members) = args.members {
                 let mut names = Vec::new();
                 for member in members {
@@ -764,6 +843,50 @@ impl HoopoeServer {
                 .project(&next_name)
                 .ok_or_else(|| format!("There is no project '{next_name}'."))?;
             Ok(project_detail(&workspace.store, project))
+        })
+    }
+
+    fn do_list_project_labels(&self) -> Result<LabelsView, String> {
+        let store = self.store();
+        Ok(LabelsView {
+            labels: store
+                .project_labels
+                .iter()
+                .map(|l| LabelView {
+                    name: l.name.clone(),
+                    rgb: vec![l.rgb.0, l.rgb.1, l.rgb.2],
+                })
+                .collect(),
+        })
+    }
+
+    fn do_save_project_label(&self, args: SaveProjectLabelArgs) -> Result<LabelView, String> {
+        let name = args.name.trim().to_string();
+        if name.is_empty() {
+            return Err("A project label needs a name.".into());
+        }
+        let rgb = args.rgb.filter(|v| v.len() == 3);
+        self.write(|workspace| {
+            if workspace
+                .store
+                .project_labels
+                .iter()
+                .any(|l| l.name == name)
+            {
+                return Err(format!("A project label '{name}' already exists."));
+            }
+            let colour = rgb
+                .as_ref()
+                .map(|v| (v[0], v[1], v[2]))
+                .unwrap_or((124, 108, 255));
+            workspace.apply(Command::AddProjectLabel {
+                name: name.clone(),
+                rgb: Some(colour),
+            });
+            Ok(LabelView {
+                name,
+                rgb: vec![colour.0, colour.1, colour.2],
+            })
         })
     }
 
@@ -1567,6 +1690,19 @@ impl HoopoeServer {
         run(self.do_delete_project(args))
     }
 
+    #[tool(description = "List the workspace project labels.")]
+    fn list_project_labels(&self) -> Result<CallToolResult, ErrorData> {
+        run(self.do_list_project_labels())
+    }
+
+    #[tool(description = "Create a project label with an optional RGB colour. Returns the label.")]
+    fn save_project_label(
+        &self,
+        Parameters(args): Parameters<SaveProjectLabelArgs>,
+    ) -> Result<CallToolResult, ErrorData> {
+        run(self.do_save_project_label(args))
+    }
+
     #[tool(
         description = "Create a cycle with a name, a first day and a last day (YYYY-MM-DD). Returns the cycle."
     )]
@@ -1791,6 +1927,7 @@ mod tests {
             cycle: None,
             milestone: None,
             triage: None,
+            remind: None,
             clear: None,
         }
     }
@@ -1995,6 +2132,7 @@ mod tests {
             priority: None,
             members: None,
             archived: None,
+            labels: None,
             clear: None,
         }
     }
@@ -2058,6 +2196,7 @@ mod tests {
                 lead: None,
                 start: None,
                 target: None,
+                labels: None,
             })
             .unwrap();
         issue_in(&server, &project.view.name, "Live issue");
@@ -2325,6 +2464,73 @@ mod tests {
             })
             .unwrap();
         assert!(unlinked.links.is_empty());
+    }
+
+    #[test]
+    fn estimates_are_validated_against_the_team_scale() {
+        let server = scratch("estimate-scale");
+        let team = server.store().teams[0].name.clone();
+        server
+            .write(|workspace| {
+                workspace.apply(Command::UpdateTeam {
+                    name: team.clone(),
+                    estimate_scale: Some("tshirt".into()),
+                });
+                Ok(())
+            })
+            .unwrap();
+        let issue = create(&server, "Sized issue");
+        let mut args = update_args(&issue.summary.key);
+        args.estimate = Some(3);
+        let sized = server.do_update_issue(args).unwrap();
+        assert_eq!(sized.summary.estimate, Some(3), "a T-shirt scale takes 1-5");
+
+        let mut args = update_args(&issue.summary.key);
+        args.estimate = Some(8);
+        let err = server.do_update_issue(args).unwrap_err();
+        assert!(err.contains("must be one of"), "unexpected: {err}");
+    }
+
+    #[test]
+    fn project_labels_are_created_and_applied() {
+        let server = scratch("project-labels");
+        let team = server.store().teams[0].name.clone();
+        let label = server
+            .do_save_project_label(SaveProjectLabelArgs {
+                name: "Q4".into(),
+                rgb: Some(vec![20, 30, 40]),
+            })
+            .unwrap();
+        assert_eq!(label.name, "Q4");
+        let err = server
+            .do_save_project_label(SaveProjectLabelArgs {
+                name: "Q4".into(),
+                rgb: None,
+            })
+            .unwrap_err();
+        assert!(err.contains("already exists"), "unexpected: {err}");
+
+        let project = server
+            .do_create_project(CreateProjectArgs {
+                name: "Labelled".into(),
+                key: Some("LB".into()),
+                team,
+                description: None,
+                lead: None,
+                start: None,
+                target: None,
+                labels: Some(vec!["Q4".into()]),
+            })
+            .unwrap();
+        assert_eq!(project.view.labels, vec!["Q4".to_string()]);
+
+        let bad = server
+            .do_update_project(UpdateProjectArgs {
+                labels: Some(vec!["Nope".into()]),
+                ..project_args(&project.view.name)
+            })
+            .unwrap_err();
+        assert!(bad.contains("Unknown project label"), "unexpected: {bad}");
     }
 
     #[test]

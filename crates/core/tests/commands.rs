@@ -2197,3 +2197,121 @@ fn a_reaction_is_toggled_on_and_off() {
         "toggling the same emoji removes it"
     );
 }
+
+#[test]
+fn a_team_keeps_its_estimate_scale() {
+    let mut w = ws();
+    let name = w.store.teams[0].name.clone();
+    assert_eq!(w.store.teams[0].estimate_scale, "fibonacci");
+    run(
+        &mut w,
+        json!({ "type": "UpdateTeam", "name": name, "estimate_scale": "tshirt" }),
+    );
+    assert_eq!(w.store.teams[0].estimate_scale, "tshirt");
+    // An unknown scale is ignored, leaving the team as it was.
+    run(
+        &mut w,
+        json!({ "type": "UpdateTeam", "name": name, "estimate_scale": "bogus" }),
+    );
+    assert_eq!(w.store.teams[0].estimate_scale, "tshirt");
+    assert_eq!(model::estimate_scale_values("tshirt"), vec![1, 2, 3, 4, 5]);
+    assert_eq!(model::estimate_label("tshirt", 2), "S");
+}
+
+#[test]
+fn project_labels_are_kept_apart_from_issue_labels() {
+    let mut w = ws();
+    run(&mut w, json!({ "type": "AddProjectLabel", "name": "Q4" }));
+    assert!(w.store.project_labels.iter().any(|l| l.name == "Q4"));
+    assert!(
+        !w.store.labels.iter().any(|l| l.name == "Q4"),
+        "a project label does not appear in the issue label set"
+    );
+
+    let project = w.store.projects[0].name.clone();
+    run(
+        &mut w,
+        json!({ "type": "UpdateProject", "name": project, "patch": { "labels": ["Q4"] } }),
+    );
+    assert_eq!(w.store.projects[0].labels, vec!["Q4".to_string()]);
+
+    run(
+        &mut w,
+        json!({ "type": "DeleteProjectLabel", "name": "Q4" }),
+    );
+    assert!(w.store.project_labels.is_empty());
+    assert!(
+        w.store.projects[0].labels.is_empty(),
+        "deleting a label takes it off every project"
+    );
+}
+
+#[test]
+fn custom_emoji_are_added_and_removed() {
+    let mut w = ws();
+    run(
+        &mut w,
+        json!({ "type": "AddCustomEmoji", "name": "ship-it", "glyph": "🚢" }),
+    );
+    assert!(w
+        .store
+        .custom_emojis
+        .iter()
+        .any(|e| e.name == "ship-it" && e.glyph == "🚢"));
+    // A duplicate name is ignored.
+    run(
+        &mut w,
+        json!({ "type": "AddCustomEmoji", "name": "ship-it", "glyph": "🙂" }),
+    );
+    assert_eq!(w.store.custom_emojis.len(), 1);
+    run(
+        &mut w,
+        json!({ "type": "DeleteCustomEmoji", "name": "ship-it" }),
+    );
+    assert!(w.store.custom_emojis.is_empty());
+}
+
+#[test]
+fn a_due_reminder_becomes_one_notification() {
+    use hoopoe::model::today_days;
+    let mut w = ws();
+    let number = w.store.issues[0].number;
+
+    // Due tomorrow: setting it does not fire anything yet.
+    run(
+        &mut w,
+        json!({ "type": "SetReminder", "number": number, "day": today_days() + 1 }),
+    );
+    assert_eq!(issue(&w, number).remind, Some(today_days() + 1));
+    let before = w.store.notifications.len();
+
+    // Due today: opening the workspace (which normalises) fires it once.
+    run(
+        &mut w,
+        json!({ "type": "SetReminder", "number": number, "day": today_days() }),
+    );
+    let me = w.store.me.clone();
+    hoopoe::commands::normalise_store(&mut w.store);
+    assert_eq!(
+        w.store.notifications.len(),
+        before + 1,
+        "one notification was added"
+    );
+    assert!(
+        w.store
+            .notifications
+            .iter()
+            .any(|n| n.kind == model::NotificationKind::Reminder && n.to == me),
+        "the reminder notification is addressed to me"
+    );
+    assert_eq!(
+        issue(&w, number).remind,
+        None,
+        "the reminder clears so it does not fire twice"
+    );
+
+    // A second normalise does not add another.
+    let after = w.store.notifications.len();
+    hoopoe::commands::normalise_store(&mut w.store);
+    assert_eq!(w.store.notifications.len(), after);
+}
