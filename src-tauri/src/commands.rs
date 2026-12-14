@@ -3,6 +3,7 @@
 //! they can be tested without a window.
 
 use hoopoe_core::commands::Workspace;
+use hoopoe_core::model;
 use std::sync::Mutex;
 
 pub use hoopoe_core::commands::{Command, Snapshot};
@@ -35,10 +36,18 @@ impl AppState {
     }
 
     /// Applies one command and saves it under a single lock, so two commands
-    /// cannot interleave. A change that cannot be written is reported rather
-    /// than reported as kept.
+    /// cannot interleave. The folder lock is shared with the MCP server, and
+    /// the store is read again first, so an edit either of them wrote since
+    /// the last save is not overwritten. A change that cannot be written is
+    /// reported rather than reported as kept.
     pub fn mutate(&self, command: Command) -> Result<Snapshot, String> {
         let mut workspace = self.workspace.lock().unwrap_or_else(|e| e.into_inner());
+        let _folder_lock = workspace
+            .dir()
+            .map(model::lock_workspace)
+            .transpose()
+            .map_err(|e| format!("The workspace could not be locked: {e}"))?;
+        workspace.reload_store();
         workspace.apply(command);
         workspace
             .save()

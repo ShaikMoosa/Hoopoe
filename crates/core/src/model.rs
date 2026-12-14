@@ -85,6 +85,12 @@ pub fn days_in_month(y: i32, m: u32) -> u32 {
     }
 }
 
+/// The day as `YYYY-MM-DD`, so a date can leave the app and come back.
+pub fn iso_day(days: i64) -> String {
+    let (y, m, d) = civil_from_days(days);
+    format!("{y:04}-{m:02}-{d:02}")
+}
+
 pub fn format_day(days: i64) -> String {
     let (_, m, d) = civil_from_days(days);
     format!("{} {}", MONTHS[(m as usize - 1).min(11)], d)
@@ -1282,6 +1288,34 @@ pub fn write_atomic(path: &std::path::Path, text: &str) -> std::io::Result<()> {
     let tmp = path.with_extension("tmp");
     std::fs::write(&tmp, text)?;
     std::fs::rename(&tmp, path)
+}
+
+/// An exclusive lock on a workspace folder. The app and any other process
+/// that edits the same workspace (the MCP server) take it for the whole
+/// read-modify-write, so the last save always starts from what the other
+/// process wrote rather than overwriting it.
+pub struct WorkspaceLock {
+    file: std::fs::File,
+}
+
+/// Waits until this process may edit the workspace in `dir`, creating the
+/// folder and the lock file when they are not there yet.
+pub fn lock_workspace(dir: &std::path::Path) -> std::io::Result<WorkspaceLock> {
+    std::fs::create_dir_all(dir)?;
+    let file = std::fs::OpenOptions::new()
+        .create(true)
+        .read(true)
+        .write(true)
+        .truncate(false)
+        .open(dir.join("workspace.lock"))?;
+    file.lock()?;
+    Ok(WorkspaceLock { file })
+}
+
+impl Drop for WorkspaceLock {
+    fn drop(&mut self) {
+        let _ = self.file.unlock();
+    }
 }
 
 fn store_file(dir: &std::path::Path) -> std::path::PathBuf {

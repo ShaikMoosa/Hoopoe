@@ -1,0 +1,594 @@
+//! The MCP tools. Each one opens the workspace, answers from it, and for a
+//! write, applies a core command and saves the store. The folder lock is held
+//! across the whole read-modify-write, so the app and the server take turns.
+
+use crate::util::{
+    cycle_view, document_detail, document_summary, issue_detail, issue_summary, parse_day,
+    parse_priority, parse_status, project_detail, project_view, resolve_cycle, resolve_issue,
+    resolve_member, resolve_project, resolve_team,
+};
+use crate::views::*;
+use hoopoe::commands::{Command, IssuePatch, Workspace};
+use hoopoe::model::{self, Issue, Priority, Status, Store};
+use rmcp::handler::server::wrapper::Parameters;
+use rmcp::model::{CallToolResult, ContentBlock, ErrorData};
+use rmcp::{tool, tool_handler, tool_router, ServerHandler};
+use std::path::PathBuf;
+
+#[derive(Clone)]
+pub struct HoopoeServer {
+    dir: PathBuf,
+}
+
+fn normalise(value: &str) -> String {
+    value
+        .chars()
+        .filter(|c| c.is_ascii_alphanumeric())
+        .flat_map(char::to_lowercase)
+        .collect()
+}
+
+fn ok<T: serde::Serialize>(value: T) -> Result<CallToolResult, ErrorData> {
+    let value =
+        serde_json::to_value(value).map_err(|e| ErrorData::internal_error(e.to_string(), None))?;
+    Ok(CallToolResult::structured(value))
+}
+
+fn run<T: serde::Serialize>(result: Result<T, String>) -> Result<CallToolResult, ErrorData> {
+    match result {
+        Ok(value) => ok(value),
+        Err(message) => Ok(CallToolResult::error(vec![ContentBlock::text(message)])),
+    }
+}
+
+fn label_names(store: &Store, labels: Vec<String>) -> Result<Vec<String>, String> {
+    let mut names = Vec::new();
+    for label in labels {
+        let found = store
+            .labels
+            .iter()
+            .find(|l| l.name == label)
+            .ok_or_else(|| {
+                format!(
+                    "Unknown label '{label}'. Labels: {}.",
+                    store
+                        .labels
+                        .iter()
+                        .map(|l| l.name.as_str())
+                        .collect::<Vec<_>>()
+                        .join(", ")
+                )
+            })?;
+        names.push(found.name.clone());
+    }
+    Ok(names)
+}
+
+/// The issue a patch would put under itself, if any: walking up from the new
+/// parent must not pass through the issue being moved.
+fn under(store: &Store, parent: u32, number: u32) -> bool {
+    let mut current = Some(parent);
+    let mut seen = 0;
+    while let Some(candidate) = current {
+        if candidate == number {
+            return true;
+        }
+        seen += 1;
+        if seen > store.issues.len() + 1 {
+            return true;
+        }
+        current = store
+            .issue_index(candidate)
+            .and_then(|i| store.issues[i].parent);
+    }
+    false
+}
+
+#[tool_router]
+impl HoopoeServer {
+    pub fn new(dir: PathBuf) -> Self {
+        Self { dir }
+    }
+
+    fn store(&self) -> Store {
+        Workspace::open(Some(self.dir.clone())).store
+    }
+
+    /// Reads the store again under the folder lock, applies the change and
+    /// saves it, so nothing written by another process in between is lost.
+    fn write<T>(
+        &self,
+        change: impl FnOnce(&mut Workspace) -> Result<T, String>,
+    ) -> Result<T, String> {
+        let _lock = model::lock_workspace(&self.dir)
+            .map_err(|e| format!("The workspace could not be locked: {e}"))?;
+        let mut workspace = Workspace::open(Some(self.dir.clone()));
+        let result = change(&mut workspace)?;
+        model::save_to(&self.dir, &workspace.store)
+            .map_err(|e| format!("The workspace could not be saved: {e}"))?;
+        Ok(result)
+    }
+
+    fn do_workspace_info(&self) -> Result<WorkspaceView, String> {
+        let store = self.store();
+        Ok(WorkspaceView {
+            workspace: store.workspace.clone(),
+            description: store.workspace_description.clone(),
+            me: store.me.clone(),
+            counts: Counts {
+                teams: store.teams.len(),
+                projects: store.projects.len(),
+                issues: store.issues.iter().filter(|i| !i.deleted).count(),
+                documents: store.documents.len(),
+                cycles: store.cycles.len(),
+            },
+            teams: store
+                .teams
+                .iter()
+                .map(|t| TeamView {
+                    name: t.name.clone(),
+                    key: t.key.clone(),
+                    issues: store
+                        .issues
+                        .iter()
+                        .filter(|i| i.team == t.name && !i.deleted)
+                        .count(),
+                })
+                .collect(),
+        })
+    }
+
+    fn do_list_teams(&self) -> Result<Vec<TeamView>, String> {
+        Ok(self.do_workspace_info()?.teams)
+    }
+
+    fn do_list_issues(&self, args: ListIssuesArgs) -> Result<Vec<IssueSummary>, String> {
+        let store = self.store();
+        let team = args
+            .team
+            .as_deref()
+            .map(|v| resolve_team(&store, v).map(|t| t.name.clone()))
+            .transpose()?;
+        let project = args
+            .project
+            .as_deref()
+            .map(|v| resolve_project(&store, v).map(|p| p.name.clone()))
+            .transpose()?;
+        let status = args.status.as_deref().map(parse_status).transpose()?;
+        let assignee = args
+            .assignee
+            .as_deref()
+            .map(|v| resolve_member(&store, v).map(|m| m.name.clone()))
+            .transpose()?;
+        let label = args.label.as_deref().map(|v| {
+            store
+                .label(v)
+                .map(|l| l.name.clone())
+                .ok_or_else(|| format!("Unknown label '{v}'."))
+        });
+        let label = label.transpose()?;
+        let cycle = args
+            .cycle
+            .as_deref()
+            .map(|v| resolve_cycle(&store, v).map(|c| c.name.clone()))
+            .transpose()?;
+        let query = args.query.as_deref().map(str::to_lowercase);
+        let include_deleted = args.include_deleted.unwrap_or(false);
+        let limit = args.limit.unwrap_or(50).clamp(1, 500) as usize;
+
+        Ok(store
+            .issues
+            .iter()
+            .filter(|i| include_deleted || !i.deleted)
+            .filter(|i| team.as_ref().is_none_or(|t| &i.team == t))
+            .filter(|i| project.as_ref().is_none_or(|p| &i.project == p))
+            .filter(|i| status.is_none_or(|s| i.status == s))
+            .filter(|i| {
+                assignee
+                    .as_ref()
+                    .is_none_or(|a| i.assignee.as_ref() == Some(a))
+            })
+            .filter(|i| label.as_ref().is_none_or(|l| i.labels.contains(l)))
+            .filter(|i| cycle.as_ref().is_none_or(|c| i.cycle.as_ref() == Some(c)))
+            .filter(|i| {
+                query.as_ref().is_none_or(|q| {
+                    i.title.to_lowercase().contains(q) || i.description.to_lowercase().contains(q)
+                })
+            })
+            .take(limit)
+            .map(|i| issue_summary(&store, i))
+            .collect())
+    }
+
+    fn do_get_issue(&self, args: GetIssueArgs) -> Result<IssueDetail, String> {
+        let store = self.store();
+        let issue = resolve_issue(&store, &args.key)?;
+        Ok(issue_detail(&store, issue))
+    }
+
+    fn do_list_comments(&self, args: ListCommentsArgs) -> Result<Vec<CommentView>, String> {
+        Ok(self.do_get_issue(GetIssueArgs { key: args.key })?.comments)
+    }
+
+    fn do_list_projects(&self) -> Result<Vec<ProjectView>, String> {
+        let store = self.store();
+        Ok(store
+            .projects
+            .iter()
+            .map(|p| project_view(&store, p))
+            .collect())
+    }
+
+    fn do_get_project(&self, args: GetProjectArgs) -> Result<ProjectDetail, String> {
+        let store = self.store();
+        let project = resolve_project(&store, &args.name)?;
+        Ok(project_detail(&store, project))
+    }
+
+    fn do_list_cycles(&self) -> Result<Vec<CycleView>, String> {
+        let store = self.store();
+        Ok(store.cycles.iter().map(|c| cycle_view(&store, c)).collect())
+    }
+
+    fn do_list_documents(&self) -> Result<Vec<DocumentSummary>, String> {
+        let store = self.store();
+        Ok(store
+            .documents
+            .iter()
+            .map(|d| document_summary(&store, d))
+            .collect())
+    }
+
+    fn do_get_document(&self, args: GetDocumentArgs) -> Result<DocumentDetail, String> {
+        let store = self.store();
+        let document = match (args.id, args.title) {
+            (Some(id), _) => store
+                .document(id)
+                .ok_or_else(|| format!("There is no document with id {id}."))?,
+            (None, Some(title)) => store
+                .documents
+                .iter()
+                .find(|d| d.title.eq_ignore_ascii_case(&title))
+                .ok_or_else(|| format!("There is no document titled '{title}'."))?,
+            (None, None) => return Err("Pass a document id or title.".into()),
+        };
+        Ok(document_detail(&store, document))
+    }
+
+    fn do_search(&self, args: SearchArgs) -> Result<SearchResult, String> {
+        let query = args.query.trim().to_lowercase();
+        if query.is_empty() {
+            return Err("The search text is empty.".into());
+        }
+        let limit = args.limit.unwrap_or(10).clamp(1, 50) as usize;
+        let store = self.store();
+        Ok(SearchResult {
+            issues: store
+                .issues
+                .iter()
+                .filter(|i| !i.deleted)
+                .filter(|i| {
+                    i.title.to_lowercase().contains(&query)
+                        || i.description.to_lowercase().contains(&query)
+                })
+                .take(limit)
+                .map(|i| issue_summary(&store, i))
+                .collect(),
+            projects: store
+                .projects
+                .iter()
+                .filter(|p| {
+                    p.name.to_lowercase().contains(&query)
+                        || p.description.to_lowercase().contains(&query)
+                })
+                .take(limit)
+                .map(|p| project_view(&store, p))
+                .collect(),
+            documents: store
+                .documents
+                .iter()
+                .filter(|d| {
+                    d.title.to_lowercase().contains(&query)
+                        || d.body.to_lowercase().contains(&query)
+                })
+                .take(limit)
+                .map(|d| document_summary(&store, d))
+                .collect(),
+        })
+    }
+
+    fn do_create_issue(&self, args: CreateIssueArgs) -> Result<IssueDetail, String> {
+        let title = args.title.trim().to_string();
+        if title.is_empty() {
+            return Err("An issue needs a title.".into());
+        }
+        self.write(|workspace| {
+            let store = &workspace.store;
+            let team = resolve_team(store, &args.team)?.name.clone();
+            let project = resolve_project(store, &args.project)?.name.clone();
+            let status = args
+                .status
+                .as_deref()
+                .map(parse_status)
+                .transpose()?
+                .unwrap_or(Status::Todo);
+            let priority = args
+                .priority
+                .as_deref()
+                .map(parse_priority)
+                .transpose()?
+                .unwrap_or(Priority::None);
+            let labels = label_names(store, args.labels.unwrap_or_default())?;
+            let assignee = args
+                .assignee
+                .as_deref()
+                .map(|v| resolve_member(store, v).map(|m| m.name.clone()))
+                .transpose()?;
+            let parent = args
+                .parent
+                .as_deref()
+                .map(|v| resolve_issue(store, v).map(|i| i.number))
+                .transpose()?;
+            workspace.apply(Command::CreateIssue {
+                title,
+                description: args.description.unwrap_or_default(),
+                project,
+                team,
+                status,
+                priority,
+                labels,
+                parent,
+                assignee,
+                triage: args.triage.unwrap_or(false),
+            });
+            let issue = workspace
+                .store
+                .issues
+                .first()
+                .ok_or_else(|| "The issue was not created.".to_string())?;
+            Ok(issue_detail(&workspace.store, issue))
+        })
+    }
+
+    fn do_update_issue(&self, args: UpdateIssueArgs) -> Result<IssueDetail, String> {
+        self.write(|workspace| {
+            let store = &workspace.store;
+            let number = resolve_issue(store, &args.key)?.number;
+            let index = store
+                .issue_index(number)
+                .ok_or_else(|| format!("There is no issue #{number}."))?;
+            if store.issues[index].deleted {
+                return Err(format!("{} is deleted.", args.key));
+            }
+
+            let mut patch = IssuePatch::default();
+            if let Some(title) = args.title {
+                if title.trim().is_empty() {
+                    return Err("An issue needs a title.".into());
+                }
+                patch.title = Some(title);
+            }
+            if let Some(description) = args.description {
+                patch.description = Some(description);
+            }
+            if let Some(status) = args.status.as_deref() {
+                patch.status = Some(parse_status(status)?);
+            }
+            if let Some(priority) = args.priority.as_deref() {
+                patch.priority = Some(parse_priority(priority)?);
+            }
+            if let Some(labels) = args.labels {
+                patch.labels = Some(label_names(store, labels)?);
+            }
+            if let Some(project) = args.project.as_deref() {
+                patch.project = Some(resolve_project(store, project)?.name.clone());
+            }
+            if let Some(due) = args.due.as_deref() {
+                patch.due = Some(Some(parse_day(due)?));
+            }
+            if let Some(estimate) = args.estimate {
+                if !matches!(estimate, 1 | 2 | 3 | 5 | 8) {
+                    return Err("Estimate must be 1, 2, 3, 5 or 8.".into());
+                }
+                patch.estimate = Some(Some(estimate));
+            }
+            if let Some(parent) = args.parent.as_deref() {
+                let target = resolve_issue(store, parent)?.number;
+                if target == number || under(store, target, number) {
+                    return Err("An issue cannot sit under itself or its own sub-issue.".into());
+                }
+                patch.parent = Some(Some(target));
+            }
+            if let Some(cycle) = args.cycle.as_deref() {
+                patch.cycle = Some(Some(resolve_cycle(store, cycle)?.name.clone()));
+            }
+            if let Some(milestone) = args.milestone.as_deref() {
+                let project = patch
+                    .project
+                    .clone()
+                    .unwrap_or_else(|| store.issues[index].project.clone());
+                let exists = store
+                    .milestones
+                    .iter()
+                    .any(|m| m.project == project && m.name == milestone);
+                if !exists {
+                    return Err(format!(
+                        "There is no milestone '{milestone}' in project {project}."
+                    ));
+                }
+                patch.milestone = Some(Some(milestone.to_string()));
+            }
+            if let Some(assignee) = args.assignee.as_deref() {
+                patch.assignee = Some(Some(resolve_member(store, assignee)?.name.clone()));
+            }
+            for field in args.clear.unwrap_or_default() {
+                match normalise(&field).as_str() {
+                    "assignee" => patch.assignee = Some(None),
+                    "due" => patch.due = Some(None),
+                    "estimate" => patch.estimate = Some(None),
+                    "parent" => patch.parent = Some(None),
+                    "cycle" => patch.cycle = Some(None),
+                    "milestone" => patch.milestone = Some(None),
+                    other => {
+                        return Err(format!(
+                            "Cannot clear '{other}'. Clear assignee, due, estimate, parent, cycle or milestone."
+                        ))
+                    }
+                }
+            }
+
+            workspace.apply(Command::UpdateIssue { number, patch });
+            let index = workspace
+                .store
+                .issue_index(number)
+                .ok_or_else(|| format!("There is no issue #{number}."))?;
+            Ok(issue_detail(&workspace.store, &workspace.store.issues[index]))
+        })
+    }
+
+    fn do_add_comment(&self, args: AddCommentArgs) -> Result<CommentView, String> {
+        let body = args.body.trim().to_string();
+        if body.is_empty() {
+            return Err("A comment needs a body.".into());
+        }
+        self.write(|workspace| {
+            let number = resolve_issue(&workspace.store, &args.key)?.number;
+            workspace.apply(Command::AddComment {
+                number,
+                body,
+                attachment: None,
+            });
+            let index = workspace
+                .store
+                .issue_index(number)
+                .ok_or_else(|| format!("There is no issue #{number}."))?;
+            let issue: &Issue = &workspace.store.issues[index];
+            let comment = issue
+                .comments
+                .last()
+                .ok_or_else(|| "The comment was not added.".to_string())?;
+            Ok(CommentView {
+                author: comment.author.clone(),
+                body: comment.body.clone(),
+                day: model::iso_day(comment.day),
+                attachment: None,
+            })
+        })
+    }
+
+    // ---------- tools ----------
+
+    #[tool(
+        description = "Show the Hoopoe workspace: its name, the current person, and counts of teams, projects, issues, documents and cycles."
+    )]
+    fn workspace_info(&self) -> Result<CallToolResult, ErrorData> {
+        run(self.do_workspace_info())
+    }
+
+    #[tool(description = "List the teams in the workspace with their keys and issue counts.")]
+    fn list_teams(&self) -> Result<CallToolResult, ErrorData> {
+        run(self.do_list_teams())
+    }
+
+    #[tool(
+        description = "List issues, newest first. Filter by team, project, status, assignee, label, cycle or text. Deleted issues are left out unless include_deleted is true."
+    )]
+    fn list_issues(
+        &self,
+        Parameters(args): Parameters<ListIssuesArgs>,
+    ) -> Result<CallToolResult, ErrorData> {
+        run(self.do_list_issues(args))
+    }
+
+    #[tool(
+        description = "Read one issue in full: properties, description, links, relations and comments."
+    )]
+    fn get_issue(
+        &self,
+        Parameters(args): Parameters<GetIssueArgs>,
+    ) -> Result<CallToolResult, ErrorData> {
+        run(self.do_get_issue(args))
+    }
+
+    #[tool(description = "List the comments on an issue, oldest first.")]
+    fn list_comments(
+        &self,
+        Parameters(args): Parameters<ListCommentsArgs>,
+    ) -> Result<CallToolResult, ErrorData> {
+        run(self.do_list_comments(args))
+    }
+
+    #[tool(description = "List projects with their status, health, lead and issue progress.")]
+    fn list_projects(&self) -> Result<CallToolResult, ErrorData> {
+        run(self.do_list_projects())
+    }
+
+    #[tool(
+        description = "Read one project in full: properties, milestones, resources, updates and progress."
+    )]
+    fn get_project(
+        &self,
+        Parameters(args): Parameters<GetProjectArgs>,
+    ) -> Result<CallToolResult, ErrorData> {
+        run(self.do_get_project(args))
+    }
+
+    #[tool(description = "List the cycles in the workspace with their dates and issue counts.")]
+    fn list_cycles(&self) -> Result<CallToolResult, ErrorData> {
+        run(self.do_list_cycles())
+    }
+
+    #[tool(description = "List documents with their author, dates and linked issues.")]
+    fn list_documents(&self) -> Result<CallToolResult, ErrorData> {
+        run(self.do_list_documents())
+    }
+
+    #[tool(description = "Read one document, by id or exact title, including its body.")]
+    fn get_document(
+        &self,
+        Parameters(args): Parameters<GetDocumentArgs>,
+    ) -> Result<CallToolResult, ErrorData> {
+        run(self.do_get_document(args))
+    }
+
+    #[tool(
+        description = "Search issues, projects and documents for some text. Returns up to limit matches of each kind."
+    )]
+    fn search(
+        &self,
+        Parameters(args): Parameters<SearchArgs>,
+    ) -> Result<CallToolResult, ErrorData> {
+        run(self.do_search(args))
+    }
+
+    #[tool(
+        description = "Create an issue in a project. Needs a title, project and team; status defaults to Todo and priority to none. Returns the new issue."
+    )]
+    fn create_issue(
+        &self,
+        Parameters(args): Parameters<CreateIssueArgs>,
+    ) -> Result<CallToolResult, ErrorData> {
+        run(self.do_create_issue(args))
+    }
+
+    #[tool(
+        description = "Change an issue's properties, title or description. Pass clear to empty assignee, due, estimate, parent, cycle or milestone. Returns the issue as it now is."
+    )]
+    fn update_issue(
+        &self,
+        Parameters(args): Parameters<UpdateIssueArgs>,
+    ) -> Result<CallToolResult, ErrorData> {
+        run(self.do_update_issue(args))
+    }
+
+    #[tool(description = "Add a comment to an issue. Returns the comment.")]
+    fn add_comment(
+        &self,
+        Parameters(args): Parameters<AddCommentArgs>,
+    ) -> Result<CallToolResult, ErrorData> {
+        run(self.do_add_comment(args))
+    }
+}
+
+#[tool_handler]
+impl ServerHandler for HoopoeServer {}

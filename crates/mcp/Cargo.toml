@@ -1,0 +1,18 @@
+[package]
+name = "hoopoe-mcp"
+version = "0.3.2"
+edition = "2021"
+description = "A local MCP server for the Hoopoe workspace"
+publish = false
+
+[[bin]]
+name = "hoopoe-mcp"
+path = "src/main.rs"
+
+[dependencies]
+hoopoe-core = { path = "../core" }
+rmcp = { version = "3.13", features = ["server", "transport-io", "macros"] }
+tokio = { version = "1", features = ["macros", "rt-multi-thread"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+schemars = "1"

@@ -1942,6 +1942,25 @@ impl Workspace {
         apply(&mut self.store, &mut self.ui, command);
     }
 
+    /// Reads the store from disk again, so a change written by another process
+    /// (the MCP server) is kept instead of being overwritten by this save. The
+    /// window state is left alone. A file that cannot be read leaves the
+    /// workspace as it is.
+    pub fn reload_store(&mut self) -> bool {
+        let Some(dir) = self.dir.as_deref() else {
+            return false;
+        };
+        let Some(store) = model::load_from(dir) else {
+            return false;
+        };
+        if store.teams.is_empty() {
+            return false;
+        }
+        self.store = store;
+        normalise(&mut self.store);
+        true
+    }
+
     /// Writes the workspace and the window state, when there is a folder to
     /// write them to. A failure is reported, because the mutation it followed
     /// has not really been kept until it lands.

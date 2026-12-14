@@ -43,14 +43,27 @@ jobs:
         with:
           shared-key: hoopoe-core
 
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+
       - name: Check the formatting
         run: cargo fmt --all --check
 
       - name: Lint the core
         run: cargo clippy -p hoopoe-core --all-targets -- -D warnings
 
+      - name: Lint the MCP server
+        run: cargo clippy -p hoopoe-mcp --all-targets -- -D warnings
+
       - name: Test the domain model
         run: cargo test --locked -p hoopoe-core
+
+      - name: Build the MCP server
+        run: cargo build --locked -p hoopoe-mcp
+
+      - name: Drive the MCP server
+        run: node scripts/mcp-smoke.mjs
 
   types:
     name: Front end types
