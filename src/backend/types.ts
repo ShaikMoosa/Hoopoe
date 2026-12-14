@@ -98,6 +98,8 @@ export interface Issue {
   cycle: string | null;
   milestone: string | null;
   team: string;
+  /** A new issue waits in triage until someone accepts or declines it. */
+  triage: boolean;
   creator: string;
   links: IssueLink[];
   subscribers: string[];
@@ -149,6 +151,31 @@ export interface Team {
   rgb: Rgb;
 }
 
+/** A long-form page: title, body, author, dates, a pin and linked issues. */
+export interface Document {
+  id: number;
+  title: string;
+  body: string;
+  author: string;
+  created: number;
+  updated: number;
+  pinned: boolean;
+  team: string | null;
+  issues: number[];
+}
+
+/** A composer closed before it was filed. */
+export interface Draft {
+  id: number;
+  title: string;
+  description: string;
+  project: string;
+  team: string;
+  labels: string[];
+  parent: number | null;
+  day: number;
+}
+
 export interface Milestone {
   name: string;
   project: string;
@@ -197,6 +224,7 @@ export interface Notification {
 
 export interface Store {
   workspace: string;
+  workspace_description: string;
   me: string;
   teams: Team[];
   members: Member[];
@@ -215,6 +243,10 @@ export interface Store {
   favourite_views: string[];
   /** The issue deleted last, so `#` can bring it back. */
   last_deleted: number | null;
+  documents: Document[];
+  next_document: number;
+  drafts: Draft[];
+  next_draft: number;
 }
 
 export type ScreenKind =
@@ -225,6 +257,14 @@ export type ScreenKind =
   | "view"
   | "cycles"
   | "cycle"
+  | "documents"
+  | "document"
+  | "reviews"
+  | "triage"
+  | "drafts"
+  | "members"
+  | "teams"
+  | "customize"
   | "settings"
   | "issue"
   | "project"
@@ -309,10 +349,34 @@ export type Command =
       labels: string[];
       parent: number | null;
       assignee: string | null;
+      triage?: boolean;
     }
   | { type: "DeleteIssue"; number: number }
   | { type: "RestoreIssue"; number: number }
   | { type: "SetIssueSubscribers"; number: number; subscribers: string[] }
+  | { type: "UpdateWorkspace"; name: string; description?: string }
+  | { type: "AddMember"; name: string; handle?: string }
+  | { type: "RemoveMember"; name: string }
+  | { type: "DeleteTeam"; name: string }
+  | { type: "CreateDocument"; title: string; body?: string; team?: string | null }
+  | {
+      type: "UpdateDocument";
+      id: number;
+      patch: { title?: string; body?: string; pinned?: boolean; team?: string | null };
+    }
+  | { type: "DeleteDocument"; id: number }
+  | { type: "LinkDocument"; document: number; number: number }
+  | { type: "UnlinkDocument"; document: number; number: number }
+  | {
+      type: "SaveDraft";
+      title: string;
+      description?: string;
+      project?: string;
+      team?: string;
+      labels?: string[];
+      parent?: number | null;
+    }
+  | { type: "DeleteDraft"; id: number }
   | { type: "CreateTeam"; name: string; key: string; rgb?: Rgb | null }
   | { type: "AddRelation"; number: number; kind: IssueRelation["kind"]; other: number }
   | { type: "RemoveRelation"; number: number; kind: IssueRelation["kind"]; other: number }

@@ -244,3 +244,9 @@
 .cp-parent-clear:hover {
   background: var(--bg-chip);
 }
+
+.cp-chip.on {
+  border-color: var(--accent);
+  color: var(--text-primary);
+  background: rgba(94, 106, 210, 0.14);
+}

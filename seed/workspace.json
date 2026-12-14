@@ -229,7 +229,14 @@
         "cycle": null,
         "team": "Design",
         "creator": "Avery Quinn",
-        "links": [],
+        "links": [
+          {
+            "kind": "Document",
+            "label": "Glyph handbook",
+            "url": "hoopoe://document/1",
+            "state": null
+          }
+        ],
         "subscribers": [
           "Avery Quinn"
         ],
@@ -261,6 +268,12 @@
             "label": "Glyph spec",
             "url": "https://example.com/glyph-spec",
             "state": null
+          },
+          {
+            "kind": "Document",
+            "label": "Glyph handbook",
+            "url": "hoopoe://document/1",
+            "state": null
           }
         ],
         "subscribers": [
@@ -278,7 +291,7 @@
         "number": 3,
         "title": "Keep the glyph grid aligned while zooming",
         "description": "",
-        "status": "Todo",
+        "status": "InReview",
         "priority": "Medium",
         "assignee": "Sam Rivera",
         "labels": [
@@ -294,7 +307,14 @@
         "cycle": null,
         "team": "Design",
         "creator": "Avery Quinn",
-        "links": [],
+        "links": [
+          {
+            "kind": "PullRequest",
+            "label": "#81 Round the glyph corners",
+            "url": "https://example.com/pr/81",
+            "state": "Open"
+          }
+        ],
         "subscribers": [
           "Avery Quinn"
         ],
@@ -555,7 +575,14 @@
         "cycle": null,
         "team": "Design",
         "creator": "Avery Quinn",
-        "links": [],
+        "links": [
+          {
+            "kind": "PullRequest",
+            "label": "#79 Cache outlines",
+            "url": "https://example.com/pr/79",
+            "state": "Merged"
+          }
+        ],
         "subscribers": [
           "Avery Quinn"
         ],
@@ -791,7 +818,14 @@
         "cycle": null,
         "team": "Design",
         "creator": "Avery Quinn",
-        "links": [],
+        "links": [
+          {
+            "kind": "PullRequest",
+            "label": "#83 Progress ring copy",
+            "url": "https://example.com/pr/83",
+            "state": "Open"
+          }
+        ],
         "subscribers": [
           "Avery Quinn"
         ],
@@ -846,7 +880,49 @@
     ],
     "next_number": 102,
     "inbox_seen": 20800,
-    "favourites": []
+    "favourites": [],
+    "workspace_description": "A small studio shipping type tools.",
+    "documents": [
+      {
+        "id": 1,
+        "title": "Glyph handbook",
+        "body": "How the glyph editor works, what each panel does, and the shortcuts worth remembering.",
+        "author": "Avery Quinn",
+        "created": 20760,
+        "updated": 20795,
+        "pinned": true,
+        "team": "Design",
+        "issues": [
+          1,
+          2
+        ]
+      },
+      {
+        "id": 2,
+        "title": "Export pipeline notes",
+        "body": "Rounding, hinting and the checks a file goes through before it leaves the editor.",
+        "author": "Sam Rivera",
+        "created": 20755,
+        "updated": 20780,
+        "pinned": false,
+        "team": "Design",
+        "issues": []
+      },
+      {
+        "id": 3,
+        "title": "Colour tokens",
+        "body": "The palette the app uses, and why the dark theme is measured rather than picked.",
+        "author": "Jo Okafor",
+        "created": 20740,
+        "updated": 20770,
+        "pinned": false,
+        "team": "Design",
+        "issues": []
+      }
+    ],
+    "next_document": 4,
+    "drafts": [],
+    "next_draft": 1
   },
   "ui": {
     "tabs": [

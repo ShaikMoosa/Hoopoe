@@ -559,6 +559,7 @@ export function IssueDetail({
   const assignee = store.members.find((m) => m.name === issue.assignee);
   const run = useApp((s) => s.run);
   const setUi = useApp((s) => s.setUi);
+  const openTab = useApp((s) => s.openTab);
   const [editingTitle, setEditingTitle] = useState(false);
   const [titleDraft, setTitleDraft] = useState(issue.title);
   const [editingBody, setEditingBody] = useState(false);
@@ -1326,7 +1327,27 @@ export function IssueDetail({
             issue.links.map((l) => (
               <div className="link-row" key={l.label}>
                 <LinkKindIcon kind={l.kind} />
-                <a className="link-name" href={l.url} target="_blank" rel="noreferrer">
+                <a
+                  className="link-name"
+                  href={l.url}
+                  target="_blank"
+                  rel="noreferrer"
+                  onClick={(e) => {
+                    // A linked document opens in its own tab, not the browser.
+                    if (!l.url.startsWith("hoopoe://document/")) return;
+                    e.preventDefault();
+                    const id = Number(l.url.split("/").pop());
+                    const doc = store.documents.find((d) => d.id === id);
+                    openTab({
+                      id: `document:${id}`,
+                      kind: "document",
+                      team: null,
+                      target: String(id),
+                      view: null,
+                      title: doc?.title ?? "Document",
+                    });
+                  }}
+                >
                   {l.label}
                 </a>
                 {l.kind === "PullRequest" && l.state ? (

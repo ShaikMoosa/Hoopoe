@@ -244,6 +244,43 @@ pub struct Team {
     pub rgb: (u8, u8, u8),
 }
 
+/// A long-form page: a title, a body, an author, dates, a pin and the issues
+/// it is linked to.
+#[derive(Serialize, Deserialize, Clone, Debug)]
+pub struct Document {
+    pub id: u32,
+    pub title: String,
+    #[serde(default)]
+    pub body: String,
+    pub author: String,
+    pub created: i64,
+    pub updated: i64,
+    #[serde(default)]
+    pub pinned: bool,
+    #[serde(default)]
+    pub team: Option<String>,
+    #[serde(default)]
+    pub issues: Vec<u32>,
+}
+
+/// A composer that was closed before it was filed, so the text is not lost.
+#[derive(Serialize, Deserialize, Clone, Debug)]
+pub struct Draft {
+    pub id: u32,
+    pub title: String,
+    #[serde(default)]
+    pub description: String,
+    #[serde(default)]
+    pub project: String,
+    #[serde(default)]
+    pub team: String,
+    #[serde(default)]
+    pub labels: Vec<String>,
+    #[serde(default)]
+    pub parent: Option<u32>,
+    pub day: i64,
+}
+
 #[derive(Serialize, Deserialize, Clone, Debug)]
 pub struct Milestone {
     pub name: String,
@@ -431,6 +468,9 @@ pub struct Issue {
     pub milestone: Option<String>,
     #[serde(default)]
     pub team: String,
+    /// A new issue can wait in triage until someone accepts or declines it.
+    #[serde(default)]
+    pub triage: bool,
     #[serde(default)]
     pub creator: String,
     #[serde(default)]
@@ -546,6 +586,9 @@ impl Cycle {
 #[derive(Serialize, Deserialize, Clone, Debug)]
 pub struct Store {
     pub workspace: String,
+    /// The sentence under the workspace name on its home.
+    #[serde(default)]
+    pub workspace_description: String,
     pub me: String,
     #[serde(default)]
     pub teams: Vec<Team>,
@@ -580,6 +623,14 @@ pub struct Store {
     /// The issue deleted last, so `#` can bring it back.
     #[serde(default)]
     pub last_deleted: Option<u32>,
+    #[serde(default)]
+    pub documents: Vec<Document>,
+    #[serde(default)]
+    pub next_document: u32,
+    #[serde(default)]
+    pub drafts: Vec<Draft>,
+    #[serde(default)]
+    pub next_draft: u32,
 }
 
 impl Store {
@@ -864,6 +915,42 @@ impl Store {
             copy.name = candidate;
         }
         self.add_view(copy)
+    }
+
+    pub fn document(&self, id: u32) -> Option<&Document> {
+        self.documents.iter().find(|d| d.id == id)
+    }
+
+    /// Adds a document and returns its id.
+    pub fn add_document(&mut self, title: &str, body: &str, author: &str, day: i64) -> u32 {
+        if self.next_document == 0 {
+            self.next_document = 1;
+        }
+        let id = self.next_document;
+        self.next_document += 1;
+        self.documents.push(Document {
+            id,
+            title: title.trim().to_string(),
+            body: body.to_string(),
+            author: author.to_string(),
+            created: day,
+            updated: day,
+            pinned: false,
+            team: None,
+            issues: Vec::new(),
+        });
+        id
+    }
+
+    /// Saves a closed composer's text and returns the draft's id.
+    pub fn add_draft(&mut self, draft: Draft) -> u32 {
+        if self.next_draft == 0 {
+            self.next_draft = 1;
+        }
+        let id = self.next_draft;
+        self.next_draft += 1;
+        self.drafts.push(Draft { id, ..draft });
+        id
     }
 
     /// Renames a project, moving its issues with it so nothing is orphaned.

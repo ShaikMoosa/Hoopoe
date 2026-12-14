@@ -48,6 +48,11 @@ export function IssueComposer({
     labels?: string[];
     /** The issue this one is filed under. */
     parent?: number | null;
+    /** A draft being finished, and the text it carries. */
+    title?: string;
+    description?: string;
+    draftId?: number;
+    team?: string;
   } | null;
   onClose: () => void;
 }) {
@@ -63,45 +68,89 @@ export function IssueComposer({
   const [labels, setLabels] = useState<string[]>([]);
   const [projectName, setProjectName] = useState<string>(project ?? "");
   const [parent, setParent] = useState<number | null>(null);
+  const [triage, setTriage] = useState(false);
   const [menu, setMenu] = useState<Field | null>(null);
+  /** The team the issue is filed into: a draft can name its own. */
+  const targetTeam = preset?.team ?? team;
+  const submitted = useRef(false);
+  const wasOpen = useRef(false);
+  /** The draft this composer opened to finish, kept across the close. */
+  const draftId = useRef<number | null>(null);
 
   const store = snap?.store;
   const submitRef = useRef<() => void>(() => {});
   const projects = useMemo(
-    () => (store?.projects ?? []).filter((p) => !p.archived && p.team === team),
-    [store?.projects, team],
+    () => (store?.projects ?? []).filter((p) => !p.archived && p.team === targetTeam),
+    [store?.projects, targetTeam],
   );
 
   useEffect(() => {
     if (!open) return;
-    setTitle("");
-    setDescription("");
+    setTitle(preset?.title ?? "");
+    setDescription(preset?.description ?? "");
     setStatus(preset?.status ?? "Todo");
     setPriority(preset?.priority ?? "None");
     setAssignee(preset?.assignee ?? null);
     setLabels(preset?.labels ?? []);
     setProjectName(preset?.project ?? project ?? projects[0]?.name ?? "");
     setParent(preset?.parent ?? null);
+    setTriage(false);
     setMenu(null);
+    submitted.current = false;
+    draftId.current = preset?.draftId ?? null;
     titleRef.current?.focus();
-  }, [open, project, projects, preset]);
+    // Only opening resets the form: a store update must not wipe what is
+    // being typed, nor the fact that it was just submitted.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open]);
+
+  // Closing a composer with text in it keeps the text as a draft, unless the
+  // draft it was finishing is still there to go back to.
+  useEffect(() => {
+    if (open) {
+      wasOpen.current = true;
+      return;
+    }
+    if (wasOpen.current && !submitted.current && draftId.current === null) {
+      const t = title.trim();
+      if (t || description.trim()) {
+        void run({
+          type: "SaveDraft",
+          title: t,
+          description,
+          project: projectName,
+          team: targetTeam,
+          labels,
+          parent,
+        });
+      }
+    }
+    wasOpen.current = false;
+    // The fields are read at the moment the composer closes.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open]);
 
   const canSubmit = title.trim().length > 0;
 
   const submit = () => {
     if (!canSubmit) return;
+    submitted.current = true;
     void run({
       type: "CreateIssue",
       title: title.trim(),
       description,
       project: projectName,
-      team,
+      team: targetTeam,
       status,
       priority,
       labels,
       parent,
       assignee,
-    }).then(onClose);
+      triage,
+    }).then(() => {
+      if (preset?.draftId) void run({ type: "DeleteDraft", id: preset.draftId });
+      onClose();
+    });
   };
 
   useEffect(() => {
@@ -205,6 +254,14 @@ export function IssueComposer({
             onClick={() => setMenu(menu === "project" ? null : "project")}
           >
             {projectName || "Project"}
+          </button>
+          <button
+            className={`cp-chip${triage ? " on" : ""}`}
+            aria-pressed={triage}
+            title="Send this issue to triage instead of straight to its team"
+            onClick={() => setTriage((v) => !v)}
+          >
+            Triage
           </button>
         </div>
         {menu ? (

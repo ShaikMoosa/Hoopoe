@@ -18,6 +18,7 @@ import {
   IconInbox,
   IconIssues,
   IconMore,
+  IconPerson,
   IconPlus,
   IconProjects,
   IconReviews,
@@ -79,6 +80,18 @@ function tabIcon(tab: Tab, snap: Snapshot | null) {
       return <IconProjects size={14} />;
     case "views":
       return <IconViews size={14} />;
+    case "documents":
+    case "document":
+      return <IconDocuments size={14} />;
+    case "reviews":
+      return <IconReviews size={14} />;
+    case "triage":
+    case "drafts":
+      return <IconInbox size={14} />;
+    case "members":
+    case "teams":
+    case "customize":
+      return <IconPerson size={14} />;
     case "issue": {
       const issue = snap?.store.issues.find((i) => String(i.number) === tab.target);
       return issue ? <StatusIcon status={issue.status} size={14} /> : <IconIssues size={14} />;
@@ -161,7 +174,7 @@ function TabStrip() {
 }
 
 /** The sidebar sections Customize sidebar can hide. */
-const SIDEBAR_SECTIONS = [
+export const SIDEBAR_SECTIONS = [
   { id: "personal", label: "Personal" },
   { id: "workspace", label: "Workspace" },
   { id: "teams", label: "Your teams" },
@@ -196,12 +209,12 @@ function Sidebar() {
           snap.store.issues.some((i) => i.number === n.issue && !i.deleted),
       ).length
     : 0;
-  // What is waiting for review is what sits in review.
+  // What waits for review is an open pull request on a live issue.
   const reviews = snap
     ? snap.store.issues.filter(
         (i) =>
           !i.deleted &&
-          i.status === "InReview" &&
+          i.links.some((l) => l.kind === "PullRequest" && l.state === "Open") &&
           !snap.store.projects.some((p) => p.archived && p.name === i.project),
       ).length
     : 0;
@@ -387,17 +400,50 @@ function Sidebar() {
                     </button>
                     {openMenu === "more" ? (
                       <div className="side-menu is-right">
-                        <button className="side-menu-item" disabled title="Not in Hoopoe yet">
+                        <button
+                          className="side-menu-item"
+                          onClick={() => {
+                            setOpenMenu(null);
+                            openInNewTab({
+                              id: "members::all",
+                              kind: "members",
+                              team: null,
+                              target: null,
+                              view: null,
+                              title: "Members",
+                            });
+                          }}
+                        >
                           Members
                         </button>
-                        <button className="side-menu-item" disabled title="Not in Hoopoe yet">
+                        <button
+                          className="side-menu-item"
+                          onClick={() => {
+                            setOpenMenu(null);
+                            openInNewTab({
+                              id: "teams::all",
+                              kind: "teams",
+                              team: null,
+                              target: null,
+                              view: null,
+                              title: "Teams",
+                            });
+                          }}
+                        >
                           Teams
                         </button>
                         <button
                           className="side-menu-item"
                           onClick={() => {
                             setOpenMenu(null);
-                            setCustomizing((v) => !v);
+                            openInNewTab({
+                              id: "customize::all",
+                              kind: "customize",
+                              team: null,
+                              target: null,
+                              view: null,
+                              title: "Customize sidebar",
+                            });
                           }}
                         >
                           Customize sidebar

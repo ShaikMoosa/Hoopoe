@@ -8,9 +8,15 @@ import {
   childProgressMap,
   emptyFilter,
   filterActive,
+  documentsForTab,
+  draftPreview,
   filterFromView,
+  groupDocumentsByMonth,
   issuesForSavedView,
+  reviewEntries,
   sameFilter,
+  teamMembers,
+  triageIssues,
 } from "../src/selectors.ts";
 
 let seq = 0;
@@ -34,8 +40,9 @@ function issue(over = {}) {
     cycle: null,
     milestone: null,
     team: "Design",
-    creator: "Avery Quinn",
-    links: [],
+    creator: over.creator ?? "Avery Quinn",
+    triage: over.triage ?? false,
+    links: over.links ?? [],
     subscribers: [],
     relations: [],
     status_since: 20000,
@@ -130,4 +137,117 @@ test("a saved view keeps an Unassigned filter", () => {
     filter_text: "",
   };
   assert.deepEqual(issuesForSavedView([unassigned, assigned], view, "Avery Quinn"), [unassigned]);
+});
+
+let docSeq = 0;
+function doc(over = {}) {
+  docSeq += 1;
+  return {
+    id: over.id ?? docSeq,
+    title: over.title ?? `Document ${docSeq}`,
+    body: "",
+    author: over.author ?? "Avery Quinn",
+    created: over.created ?? 20790,
+    updated: over.updated ?? over.created ?? 20790,
+    pinned: false,
+    team: over.team ?? null,
+    issues: [],
+  };
+}
+
+test("documents split into recent, mine and shared", () => {
+  const a = doc({ author: "Avery Quinn", updated: 20795 });
+  const b = doc({ author: "Sam Rivera", updated: 20799 });
+  const all = [a, b];
+  assert.deepEqual(documentsForTab(all, "Avery Quinn", "recent"), [b, a]);
+  assert.deepEqual(documentsForTab(all, "Avery Quinn", "mine"), [a]);
+  assert.deepEqual(documentsForTab(all, "Avery Quinn", "shared"), [b]);
+});
+
+test("documents group by the month they were created", () => {
+  // 20799 is 2026-12-12; 20760 is 2026-11-03.
+  const december = doc({ created: 20799 });
+  const november = doc({ created: 20760 });
+  const groups = groupDocumentsByMonth([november, december]);
+  assert.deepEqual(
+    groups.map((g) => g.label),
+    ["December 2026", "November 2026"],
+  );
+  assert.deepEqual(groups[0].docs, [december]);
+});
+
+test("pull-request links read as reviews, grouped by state", () => {
+  const inReview = issue({
+    status: "InReview",
+    links: [{ kind: "PullRequest", label: "#1", url: "u1", state: "Open" }],
+  });
+  const todo = issue({
+    status: "Todo",
+    links: [{ kind: "PullRequest", label: "#2", url: "u2", state: "Open" }],
+  });
+  const done = issue({
+    status: "Done",
+    links: [{ kind: "PullRequest", label: "#3", url: "u3", state: "Merged" }],
+  });
+  const closed = issue({
+    status: "Todo",
+    links: [{ kind: "PullRequest", label: "#4", url: "u4", state: "Closed" }],
+  });
+  const entries = reviewEntries([inReview, todo, done, closed], "review", "Avery Quinn");
+  assert.deepEqual(
+    entries.map((e) => [e.link.label, e.group]),
+    [
+      ["#1", "Ready to merge"],
+      ["#2", "Draft"],
+      ["#3", "Merged"],
+    ],
+  );
+  // Created only counts issues this person made.
+  const mine = issue({
+    creator: "Avery Quinn",
+    links: [{ kind: "PullRequest", label: "#5", url: "u5", state: "Open" }],
+  });
+  const theirs = issue({
+    creator: "Sam Rivera",
+    links: [{ kind: "PullRequest", label: "#6", url: "u6", state: "Open" }],
+  });
+  assert.deepEqual(
+    reviewEntries([mine, theirs], "created", "Avery Quinn").map((e) => e.link.label),
+    ["#5"],
+  );
+});
+
+test("triage lists only waiting issues, newest first", () => {
+  const a = issue({ number: 3, triage: true });
+  const b = issue({ number: 9, triage: true });
+  const c = issue({ number: 12, triage: false });
+  assert.deepEqual(
+    triageIssues([a, b, c]).map((i) => i.number),
+    [9, 3],
+  );
+});
+
+test("a team's members come from its issues and projects", () => {
+  const store = {
+    issues: [
+      issue({ team: "Design", assignee: "Sam Rivera" }),
+      issue({ team: "Design", assignee: null }),
+      issue({ team: "Ops", assignee: "Jo Okafor" }),
+    ],
+    projects: [
+      { team: "Design", lead: "Avery Quinn", members: ["Jo Okafor"] },
+      { team: "Ops", lead: null, members: [] },
+    ],
+  };
+  assert.deepEqual(teamMembers(store, "Design"), ["Avery Quinn", "Jo Okafor", "Sam Rivera"]);
+});
+
+test("a draft preview is one trimmed line", () => {
+  assert.equal(
+    draftPreview({ description: ["  one", "two   three "].join(String.fromCharCode(10)) }),
+    "one two three",
+  );
+  const long = "x".repeat(120);
+  assert.ok(draftPreview({ description: long }).endsWith("…"));
+  assert.equal(draftPreview({ description: long }).length, 91);
 });

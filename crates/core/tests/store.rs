@@ -109,6 +109,7 @@ fn creating_an_issue_takes_the_next_number() {
             cycle: None,
             milestone: None,
             team: s.teams[0].name.clone(),
+            triage: false,
             creator: s.me.clone(),
             links: Vec::new(),
             subscribers: Vec::new(),
