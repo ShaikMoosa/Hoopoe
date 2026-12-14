@@ -1,3 +1,12 @@
+# Hoopoe 0.3.2
+
+No terminal behind the window.
+
+The launcher started as a console program, so a command prompt opened with the
+app. Release builds are now a GUI program; debug builds keep their console for
+logging. The logo from 0.3.1 is unchanged and still appears on the window and
+the taskbar.
+
 # Hoopoe 0.3.1
 
 The app's own logo, everywhere it was missing.
