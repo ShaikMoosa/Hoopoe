@@ -3,7 +3,7 @@
 .cp-backdrop {
   position: fixed;
   inset: 0;
-  z-index: 40;
+  z-index: var(--z-overlay);
   display: flex;
   justify-content: center;
   align-items: flex-start;
@@ -50,7 +50,7 @@
   color: var(--text-primary);
   font: inherit;
   font-size: 15px;
-  font-weight: 500;
+  font-weight: var(--fw-medium);
 }
 
 .cp-title::placeholder {
@@ -90,7 +90,7 @@
   background: var(--bg-chip);
   color: var(--text-heading);
   font-size: 12px;
-  font-weight: 500;
+  font-weight: var(--fw-medium);
 }
 
 .cp-menu {
@@ -114,7 +114,7 @@
   border-radius: 6px;
   color: var(--text-heading);
   font-size: 12px;
-  font-weight: 500;
+  font-weight: var(--fw-medium);
   text-align: left;
 }
 
@@ -144,7 +144,7 @@
   background: var(--accent);
   color: var(--text-primary);
   font-size: 12px;
-  font-weight: 500;
+  font-weight: var(--fw-medium);
 }
 
 .cp-create:disabled {
@@ -182,7 +182,7 @@
   color: var(--text-heading);
   font: inherit;
   font-size: 12px;
-  font-weight: 500;
+  font-weight: var(--fw-medium);
   outline: 0;
   text-transform: uppercase;
 }

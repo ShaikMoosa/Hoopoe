@@ -8,12 +8,12 @@
  *                   12 px inset from the top / right / bottom of the app area
  *   surface         var(--bg-raised), 1 px var(--bg-selected) border, 12 px corner radius
  *   header          23 px above the title, 20 px side padding, 25 px below
- *   title           14 px / 600, var(--text-primary), 20 px line box (y 59..79)
+ *   title           14 px / 590, var(--text-primary), 20 px line box (y 59..79)
  *   close button    24 x 24 at top 20 / right 20 of the drawer interior
  *   search pill     318 x 44, radius 22, border var(--line-accent) plus a navy ring
  *   list            starts 127 px below the interior top, 20 px side padding
  *   row pitch       35.2 px, key chip 23.2 px tall (6 px above and below)
- *   section heading 13 px / 600, var(--text-primary), 16 px line box, 26.7 px above and
+ *   section heading 13 px / 590, var(--text-primary), 16 px line box, 26.7 px above and
  *                   5.5 px below (the first heading sits flush at the top)
  *   scrollbar       10 px track, 6 px var(--text-dim) thumb, 10 px arrow buttons
  * ------------------------------------------------------------------------- */
@@ -21,7 +21,7 @@
 .sd-scrim {
   position: fixed;
   inset: 0;
-  z-index: 100;
+  z-index: var(--z-palette);
   background: rgba(0, 0, 0, 0.38);
   pointer-events: none;
 }
@@ -37,7 +37,7 @@
   right: 12px;
   bottom: 12px;
   width: 360px;
-  z-index: 101;
+  z-index: var(--z-top);
   display: flex;
   flex-direction: column;
   overflow: hidden;
@@ -65,7 +65,7 @@
 .sd-title {
   margin: 0;
   font-size: 14px;
-  font-weight: 600;
+  font-weight: var(--fw-semibold);
   line-height: 20px;
   color: var(--text-primary);
 }
@@ -182,7 +182,7 @@
 .sd-heading {
   margin: 0 0 5.5px;
   font-size: 13px;
-  font-weight: 600;
+  font-weight: var(--fw-semibold);
   line-height: 16px;
   color: var(--text-primary);
 }
@@ -222,7 +222,6 @@
   align-items: center;
   border: 1px solid var(--line-strong);
   border-radius: 2px;
-  font-family: inherit;
   font-size: 12px;
   line-height: 1;
   color: var(--text-label);

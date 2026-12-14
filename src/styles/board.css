@@ -82,7 +82,7 @@
 
 .column-name {
   font-size: 13px;
-  font-weight: 600;
+  font-weight: var(--fw-semibold);
   color: var(--text-heading);
 }
 
@@ -109,7 +109,7 @@
   position: absolute;
   top: calc(100% + 4px);
   right: 0;
-  z-index: 20;
+  z-index: var(--z-raised);
   min-width: 160px;
   padding: 4px;
   border-radius: 8px;
@@ -172,7 +172,7 @@
   gap: 7px;
   max-width: calc(100% - 40px);
   font-size: 13px;
-  font-weight: 500;
+  font-weight: var(--fw-medium);
   line-height: 19px;
   color: var(--text-primary);
 }

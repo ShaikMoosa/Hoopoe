@@ -14,31 +14,31 @@
  *   segmented   rel x 10..290 (inset 10, not 16), y 16..44 (28 tall): two 137px
  *               pills, 6px gap, radius fit 12.8 -> 13px. Selected fill var(--bg-chip-on)
  *               with a 1px var(--line-strong) border, unselected var(--line-strong) with var(--line-popover).
- *               14px icon + 6px + 12px label, centred; var(--text-primary)/600 vs var(--text-label)/500.
+ *               14px icon + 6px + 12px label, centred; var(--text-primary)/590 vs var(--text-label)/510.
  *   rows        24px tall, 8px apart (32px pitch), first one 20px under the
  *               segmented control. Labels var(--text-label), 12px/400, left inset 16.
  *   select      118 x 24, radius fit 6.9 -> 7px, fill var(--bg-chip), border var(--line-popover).
- *               Value 12px/500 var(--text-heading) starting 9px in; chevron ink 11 x 5 ending
+ *               Value 12px/510 var(--text-heading) starting 9px in; chevron ink 11 x 5 ending
  *               5.5px before the right edge, var(--text-label).
  *   row icons   14px box, ink 12 x 12, var(--text-heading), 10px left of the select.
  *   toggles     track 22 x 14, radius 7, off var(--bg-track-off), on var(--accent); 10px white
  *               knob inset 2px from the track edge.
  *   dividers    1px var(--bg-chip) across the full inner width, 12px above and below.
- *   heading     24px row 12px under the divider, var(--text-heading) 12px/600; the next row
+ *   heading     24px row 12px under the divider, var(--text-heading) 12px/590; the next row
  *               starts 1px under it.
  *   properties  "Display properties" is a plain 24px label row (var(--text-label)/400),
  *               6px under the row above - the capture does not draw it bold.
  *   chips       24px tall, radius fit 8.2 -> 8px, padding 0 8px, 5px gaps, five
- *               rows on a 29px pitch. On var(--bg-chip-on) + var(--text-primary)/600, off var(--bg-chip) +
+ *               rows on a 29px pitch. On var(--bg-chip-on) + var(--text-primary)/590, off var(--bg-chip) +
  *               var(--text-label)/400. The capture wraps after "Due date" even though
  *               "Links" would just fit a 268px line, so the wrap box is 264px.
  *   footer      board only: 1px var(--line-popover) rule 13px under the chips, 36px band,
- *               "Reset" var(--text-heading)/500 and "Set default for everyone" var(--text-accent-soft)/400,
+ *               "Reset" var(--text-heading)/510 and "Set default for everyone" var(--text-accent-soft)/400,
  *               right aligned, 21px apart, 14px from the right edge.
  *   menu        panel var(--bg-popover), 1px border var(--line-popover), radius fit 10.5 -> 10px,
  *               4px padding, 2px wider than its select and 4px below it.
  *               Items 24px, radius fit 5.8 -> 6px, the selected row and the
- *               hovered row both fill var(--bg-chip-on), 12px/500 var(--text-heading), 8px padding,
+ *               hovered row both fill var(--bg-chip-on), 12px/510 var(--text-heading), 8px padding,
  *               8 x 8 check in var(--text-label).
  *
  * Text is 12px everywhere: every flat capital in the popover inks 9 rows, the
@@ -47,7 +47,7 @@
 
 .dop {
   position: absolute;
-  z-index: 30;
+  z-index: var(--z-menu);
   width: 302px;
   max-height: min(640px, calc(100vh - 130px));
   overflow-y: auto;
@@ -85,7 +85,7 @@
   border-radius: 13px;
   background: var(--bg-chip);
   color: var(--text-label);
-  font-weight: 500;
+  font-weight: var(--fw-medium);
   white-space: nowrap;
 }
 
@@ -93,7 +93,7 @@
   border-color: var(--line-popover);
   background: var(--bg-chip-on);
   color: var(--text-primary);
-  font-weight: 600;
+  font-weight: var(--fw-semibold);
 }
 
 /* ---------- rows ---------- */
@@ -154,7 +154,7 @@
   border-radius: 7px;
   background: var(--bg-chip);
   color: var(--text-heading);
-  font-weight: 500;
+  font-weight: var(--fw-medium);
 }
 
 .dop-select-value {
@@ -199,7 +199,7 @@
   padding: 0 8px;
   border-radius: 6px;
   color: var(--text-heading);
-  font-weight: 500;
+  font-weight: var(--fw-medium);
   text-align: left;
   white-space: nowrap;
 }
@@ -266,7 +266,7 @@
   height: 24px;
   margin: 12px 16px 0;
   color: var(--text-heading);
-  font-weight: 600;
+  font-weight: var(--fw-semibold);
 }
 
 .dop-sub {
@@ -301,7 +301,7 @@
 .dop-chip[aria-pressed="true"] {
   background: var(--bg-chip-on);
   color: var(--text-primary);
-  font-weight: 600;
+  font-weight: var(--fw-semibold);
 }
 
 /* ---------- footer ---------- */
@@ -319,7 +319,7 @@
 
 .dop-footer-reset {
   color: var(--text-heading);
-  font-weight: 500;
+  font-weight: var(--fw-medium);
   white-space: nowrap;
 }
 

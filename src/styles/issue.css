@@ -18,7 +18,7 @@
 .issue-title {
   margin: 0 0 26px;
   font-size: 24px;
-  font-weight: 600;
+  font-weight: var(--fw-semibold);
   line-height: 32px;
   color: var(--text-primary);
   letter-spacing: -0.01em;
@@ -34,7 +34,7 @@
   color: var(--text-primary);
   font: inherit;
   font-size: 24px;
-  font-weight: 600;
+  font-weight: var(--fw-semibold);
   line-height: 32px;
   letter-spacing: -0.01em;
 }
@@ -166,7 +166,7 @@
   text-overflow: ellipsis;
   white-space: nowrap;
   font-size: 13px;
-  font-weight: 500;
+  font-weight: var(--fw-medium);
   color: var(--text-primary);
 }
 
@@ -201,7 +201,7 @@
 .activity-head h2 {
   margin: 0;
   font-size: 15px;
-  font-weight: 600;
+  font-weight: var(--fw-semibold);
   color: var(--text-primary);
 }
 
@@ -225,7 +225,7 @@
 
 .activity-actor {
   color: var(--text-body);
-  font-weight: 500;
+  font-weight: var(--fw-medium);
 }
 
 .activity-item p {
@@ -299,7 +299,7 @@
   background: var(--bg-sunken);
   color: var(--text-default);
   font-size: 13px;
-  font-weight: 500;
+  font-weight: var(--fw-medium);
 }
 
 .build-sep {
@@ -371,7 +371,7 @@
   position: absolute;
   top: 100%;
   left: 0;
-  z-index: 30;
+  z-index: var(--z-menu);
   min-width: 200px;
   max-height: min(420px, calc(100vh - 140px));
   overflow-y: auto;
@@ -438,7 +438,7 @@
 
 .cal-title {
   font-size: 12px;
-  font-weight: 500;
+  font-weight: var(--fw-medium);
   color: var(--text-default);
 }
 
@@ -537,7 +537,7 @@
   position: absolute;
   top: 26px;
   right: 0;
-  z-index: 30;
+  z-index: var(--z-menu);
   min-width: 190px;
   padding: 4px;
   background: var(--bg-popover);
@@ -924,7 +924,7 @@
 .fs-backdrop {
   position: fixed;
   inset: 0;
-  z-index: 60;
+  z-index: var(--z-fullscreen);
   display: flex;
   background: var(--bg-fullscreen);
 }
