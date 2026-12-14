@@ -1,3 +1,13 @@
+# Hoopoe 0.3.1
+
+The app's own logo, everywhere it was missing.
+
+## Logo
+
+The workspace home, the browser title bar and the favicon now show the hoopoe
+logo instead of a letter, and the window and installer icons are generated from
+the same image.
+
 # Hoopoe 0.3.0
 
 The last of the reference's screens, and the checks that keep them honest.
