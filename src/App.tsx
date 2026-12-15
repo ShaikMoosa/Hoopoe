@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { PALETTE } from "./palette";
 import { activeTab, openerOf, useApp } from "./store";
+import { PaneContext } from "./pane";
 import { Header, Shell } from "./components/Shell";
 import { IssueList } from "./components/IssueList";
 import { IssueDetail, IssueHeader } from "./components/IssueDetail";
@@ -121,6 +122,9 @@ export function App() {
   const [advanced, setAdvanced] = useState({ open: false, query: "" });
   /** The list's filter panel; the window stands shortcuts down while it is up. */
   const [filterOpen, setFilterOpen] = useState(false);
+  // The split view's right pane has its own display and filter panels.
+  const [splitDisplayOpen, setSplitDisplayOpen] = useState(false);
+  const [splitFilterOpen, setSplitFilterOpen] = useState(false);
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
   const [composer, setComposer] = useState({
     open: false,
@@ -185,9 +189,9 @@ export function App() {
       quickCreate,
       fullscreen: fullscreenIssue !== null,
       composer: composer.open,
-      display: displayOpen,
+      display: displayOpen || splitDisplayOpen,
       advanced: advanced.open,
-      filter: filterOpen,
+      filter: filterOpen || splitFilterOpen,
       command: commandOpen,
       shortcuts: shortcutsOpen,
       help: helpOpen,
@@ -199,7 +203,9 @@ export function App() {
         composer.open ||
         advanced.open ||
         filterOpen ||
+        splitFilterOpen ||
         displayOpen ||
+        splitDisplayOpen ||
         commandOpen ||
         shortcutsOpen ||
         helpOpen ||
@@ -228,10 +234,12 @@ export function App() {
     }
     if (open.display) {
       setDisplayOpen(false);
+      setSplitDisplayOpen(false);
       return true;
     }
     if (open.filter) {
       setFilterOpen(false);
+      setSplitFilterOpen(false);
       return true;
     }
     if (open.command) {
@@ -494,7 +502,8 @@ export function App() {
       case "go-team-archive":
         return open("archive", null, "Archive");
       case "go-initiatives":
-        return open("initiatives", null, "Initiatives");
+        // Initiatives are workspace-wide, so the tab has no team.
+        return openAt("initiatives", null, null, "Initiatives");
       case "go-workspace-settings":
         return state.openInNewTab({
           id: "settings:overview",
@@ -676,67 +685,69 @@ export function App() {
   const { store } = snap;
   const team = tab.team ?? store.teams[0]?.name ?? "";
 
-  const setView = (next: string) => {
-    const tabs: Tab[] = snap.ui.tabs.map((t, i) =>
-      i === snap.ui.active ? { ...t, view: next, title: VIEW_TITLES[next] ?? t.title } : t,
-    );
-    setUi({ tabs });
-  };
-
-  const openIssue = (issue: Issue) => {
-    const key = store.teams.find((t) => t.name === issue.team)?.key ?? "ISS";
-    openTab({
-      id: `issue:${issue.number}`,
-      kind: "issue",
-      team: issue.team,
-      target: String(issue.number),
-      view: null,
-      title: `${key}-${issue.number} ${issue.title}`,
-    });
-  };
-
-  const openDocument = (id: number) => {
-    const doc = useApp.getState().snap?.store.documents.find((d) => d.id === id);
-    openTab({
-      id: `document:${id}`,
-      kind: "document",
-      team: null,
-      target: String(id),
-      view: null,
-      title: doc?.title ?? "Document",
-    });
-  };
-
-  const openScreen = (kind: Tab["kind"], title: string) =>
-    openTab({ id: `${kind}::all`, kind, team: null, target: null, view: "all", title });
-
-  /** Creates a document and opens it, so the new page is where the person is. */
-  const createDocument = (teamName: string | null = null) => {
-    void useApp
-      .getState()
-      .run({ type: "CreateDocument", title: "Untitled document", body: "", team: teamName })
-      .then(() => {
-        const docs = useApp.getState().snap?.store.documents ?? [];
-        const newest = docs.slice().sort((a, b) => b.id - a.id)[0];
-        if (newest) openDocument(newest.id);
+  /** The ways a screen opens another, bound to the pane it is drawn in. */
+  const navigation = (openTab: (tab: Tab) => void) => {
+    const openIssue = (issue: Issue) => {
+      const key = store.teams.find((t) => t.name === issue.team)?.key ?? "ISS";
+      openTab({
+        id: `issue:${issue.number}`,
+        kind: "issue",
+        team: issue.team,
+        target: String(issue.number),
+        view: null,
+        title: `${key}-${issue.number} ${issue.title}`,
       });
-  };
+    };
 
-  const openCycle = (name: string) => {
-    openTab({
-      id: `cycle:${name}`,
-      kind: "cycle",
-      team: null,
-      target: name,
-      view: null,
-      title: name,
-    });
-  };
+    const openDocument = (id: number) => {
+      const doc = useApp.getState().snap?.store.documents.find((d) => d.id === id);
+      openTab({
+        id: `document:${id}`,
+        kind: "document",
+        team: null,
+        target: String(id),
+        view: null,
+        title: doc?.title ?? "Document",
+      });
+    };
 
-  const openIssueByNumber = (n: number) => {
-    const issue = store.issues.find((i) => i.number === n);
-    if (issue) openIssue(issue);
+    const openScreen = (kind: Tab["kind"], title: string) =>
+      openTab({ id: `${kind}::all`, kind, team: null, target: null, view: "all", title });
+
+    /** Creates a document and opens it, so the new page is where the person is. */
+    const createDocument = (teamName: string | null = null) => {
+      void useApp
+        .getState()
+        .run({ type: "CreateDocument", title: "Untitled document", body: "", team: teamName })
+        .then(() => {
+          const docs = useApp.getState().snap?.store.documents ?? [];
+          const newest = docs.slice().sort((a, b) => b.id - a.id)[0];
+          if (newest) openDocument(newest.id);
+        });
+    };
+
+    const openCycle = (name: string) => {
+      openTab({
+        id: `cycle:${name}`,
+        kind: "cycle",
+        team: null,
+        target: name,
+        view: null,
+        title: name,
+      });
+    };
+
+    const openIssueByNumber = (n: number) => {
+      const issue = store.issues.find((i) => i.number === n);
+      if (issue) openIssue(issue);
+    };
+    return { openIssue, openDocument, openScreen, createDocument, openCycle, openIssueByNumber };
   };
+  const { openIssue, openScreen } = navigation(openTab);
+  const openMainTab = openTab;
+  const openInSplit = useApp.getState().openInSplit;
+  const [mainDisplayOpen, setMainDisplayOpen] = [displayOpen, setDisplayOpen];
+  const [mainFilterOpen, setMainFilterOpen] = [filterOpen, setFilterOpen];
 
   // A board column's + starts the new issue with that column's value.
   const newInColumn = (group: string, value: string) => {
@@ -833,9 +844,30 @@ export function App() {
     }
   }
 
-  const renderTabBody = (tab: Tab): React.ReactNode => {
+  const renderTabBody = (tab: Tab, pane: "main" | "split" = "main"): React.ReactNode => {
     const team = tab.team ?? store.teams[0]?.name ?? "";
     const view = tab.view ?? "all";
+    // Everything done in a pane changes that pane's own tab.
+    const split = pane === "split";
+    const openTab = split ? openInSplit : openMainTab;
+    const { openIssue, openDocument, openScreen, createDocument, openCycle, openIssueByNumber } =
+      navigation(openTab);
+    const patchTab = (patch: Partial<Tab>) =>
+      setUi({
+        tabs: snap.ui.tabs.map((t) => (t.id === tab.id ? { ...t, ...patch } : t)),
+        ...(split && patch.id ? { splitTab: patch.id } : {}),
+      });
+    const setView = (next: string) =>
+      patchTab({ view: next, title: VIEW_TITLES[next] ?? tab.title });
+    // Popovers and keyboard requests belong to the active (left) pane.
+    const displayOpen = split ? splitDisplayOpen : mainDisplayOpen;
+    const setDisplayOpen = split ? setSplitDisplayOpen : setMainDisplayOpen;
+    const filterOpen = split ? splitFilterOpen : mainFilterOpen;
+    const setFilterOpen = split ? setSplitFilterOpen : setMainFilterOpen;
+    const requests = split
+      ? {}
+      : { menuRequest: railMenu, focusRequest, subscribersRequest, relationRequest, linkRequest, templateRequest };
+    const headerRequests = split ? {} : { teamRequest, reminderRequest };
   if (tab.kind === "issue") {
     const issue = store.issues.find((i) => String(i.number) === tab.target);
     const openRelated = (n: number) => {
@@ -848,20 +880,11 @@ export function App() {
           issue={issue}
           projectName={issue.project}
           onOpenIssue={openRelated}
-          teamRequest={teamRequest}
-          reminderRequest={reminderRequest}
+          {...headerRequests}
+          onOpenTab={openTab}
           onDelete={() => void deleteIssue(issue)}
         />
-        <IssueDetail
-          issue={issue}
-          onOpenIssue={openRelated}
-          menuRequest={railMenu}
-          focusRequest={focusRequest}
-          subscribersRequest={subscribersRequest}
-          relationRequest={relationRequest}
-          linkRequest={linkRequest}
-          templateRequest={templateRequest}
-        />
+        <IssueDetail issue={issue} onOpenIssue={openRelated} {...requests} />
       </>
     ) : null;
   } else if (tab.kind === "project") {
@@ -875,12 +898,7 @@ export function App() {
             setComposer({ open: true, fullscreen: false, preset: { project: project.name } })
           }
           view={tab.view}
-          onView={(next) => {
-            const tabs: Tab[] = snap.ui.tabs.map((t, i) =>
-              i === snap.ui.active ? { ...t, view: next } : t,
-            );
-            setUi({ tabs });
-          }}
+          onView={(next) => patchTab({ view: next })}
           onOpenIssue={openIssue}
         />
       </>
@@ -961,12 +979,9 @@ export function App() {
           viewKey={`view:${saved.name}`}
           savedView={saved}
           onViewDeleted={() => closeTab(tab.id)}
-          onViewRenamed={(name) => {
-            const tabs = snap.ui.tabs.map((t, i) =>
-              i === snap.ui.active ? { ...t, id: `view:${name}`, target: name, title: name } : t,
-            );
-            setUi({ tabs });
-          }}
+          onViewRenamed={(name) =>
+            patchTab({ id: `view:${name}`, target: name, title: name })
+          }
           onDisplayChange={(next) => setDisplay(`view:${saved.name}`, next)}
           filterOpen={filterOpen}
           onFilterOpen={setFilterOpen}
@@ -1470,7 +1485,9 @@ export function App() {
           <div className="split-panes">
             <div className="split-pane">{body}</div>
             <div className="split-pane split-pane-right">
-              {renderTabBody(splitTab)}
+              <PaneContext.Provider value="split">
+                {renderTabBody(splitTab, "split")}
+              </PaneContext.Provider>
             </div>
           </div>
         ) : (
@@ -1520,6 +1537,7 @@ export function App() {
               issues: "All issues",
               projects: "Projects",
               views: "Views",
+              initiatives: "Initiatives",
               home: "Home",
             };
             const kinds: Record<string, Tab["kind"]> = {
@@ -1527,14 +1545,17 @@ export function App() {
               issues: "issues",
               projects: "projects",
               views: "views",
+              initiatives: "initiatives",
               home: "home",
             };
             const kind = kinds[action.id];
             if (kind) {
+              // Initiatives are workspace-wide; the rest open on the first team.
+              const scope = kind === "initiatives" ? null : teamName;
               openTab({
-                id: `${kind}:${teamName ?? ""}:${kind === "issues" ? "all" : ""}`,
+                id: `${kind}:${scope ?? ""}:${kind === "issues" ? "all" : ""}`,
                 kind,
-                team: teamName,
+                team: scope,
                 target: null,
                 view: kind === "issues" ? "all" : null,
                 title: titles[action.id] ?? action.id,

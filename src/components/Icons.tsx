@@ -189,6 +189,14 @@ export const IconProjects = (p: IconProps) => (
   </Svg>
 );
 
+/** A flag on a pole: an initiative, the outcome a group of projects serves. */
+export const IconInitiatives = (p: IconProps) => (
+  <Svg {...p}>
+    <path d="M3.5 14.2V2" />
+    <path d="M3.5 2.6h8.8l-2 3 2 3H3.5" />
+  </Svg>
+);
+
 export const IconViews = (p: IconProps) => (
   <Svg {...p}>
     <path d="M8 2.2l5.8 3L8 8.2 2.2 5.2z" />
@@ -411,6 +419,13 @@ export const IconSliders = (p: IconProps) => (
 export const IconClose = (p: IconProps) => (
   <Svg {...p}>
     <path d="M4 4l8 8M12 4l-8 8" />
+  </Svg>
+);
+
+/** A bin: deletes the thing it sits on. */
+export const IconTrash = (p: IconProps) => (
+  <Svg {...p}>
+    <path d="M2.8 4.2h10.4M6.2 4.2V2.6h3.6v1.6M4.2 4.2l.7 9.2h6.2l.7-9.2M6.8 6.6v4.6M9.2 6.6v4.6" />
   </Svg>
 );
 

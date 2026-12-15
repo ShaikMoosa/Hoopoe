@@ -185,13 +185,20 @@ export function IssuePicker({
   open,
   onClose,
   onPick,
+  title = "Open an issue",
+  exclude,
 }: {
   open: boolean;
   onClose: () => void;
   onPick: (issue: Issue) => void;
+  title?: string;
+  /** Issues not to offer, such as those a document already links. */
+  exclude?: number[];
 }): JSX.Element | null {
   const snap = useApp((s) => s.snap);
-  const issues = snap ? visibleIssues(snap.store) : [];
+  const issues = (snap ? visibleIssues(snap.store) : []).filter(
+    (i) => !exclude?.includes(i.number),
+  );
   const items = issues.map<PickerItem>((issue) => {
     const key = issueKey(issue, snap!.store.teams);
     return {
@@ -205,7 +212,7 @@ export function IssuePicker({
   return (
     <Picker
       open={open}
-      title="Open an issue"
+      title={title}
       placeholder="Search issues..."
       empty="No issues found"
       items={items}

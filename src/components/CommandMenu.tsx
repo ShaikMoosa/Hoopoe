@@ -95,6 +95,7 @@ const NAVIGATION: { id: string; label: string; shortcut: Shortcut | null }[] = [
   { id: "issues", label: "Go to issues", shortcut: { keys: ["G", "M"], chord: true } },
   { id: "projects", label: "Go to projects", shortcut: { keys: ["G", "P"], chord: true } },
   { id: "views", label: "Go to views", shortcut: { keys: ["O", "V"], chord: true } },
+  { id: "initiatives", label: "Go to initiatives", shortcut: { keys: ["G", "N"], chord: true } },
   { id: "home", label: "Go to home", shortcut: null },
 ];
 

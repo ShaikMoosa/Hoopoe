@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { arrowMenuKeys } from "../menus";
 import { PALETTE } from "../palette";
 import { useApp } from "../store";
+import { usePaneOpenTab } from "../pane";
 import {
   branchName,
   childProgress,
@@ -698,7 +699,7 @@ export function IssueDetail({
   const assignee = store.members.find((m) => m.name === issue.assignee);
   const run = useApp((s) => s.run);
   const setUi = useApp((s) => s.setUi);
-  const openTab = useApp((s) => s.openTab);
+  const openTab = usePaneOpenTab();
   const [editingTitle, setEditingTitle] = useState(false);
   const [titleDraft, setTitleDraft] = useState(issue.title);
   const [editingBody, setEditingBody] = useState(false);
@@ -1726,7 +1727,7 @@ export function IssueHeader({
   const snap = useApp((s) => s.snap)!;
   const run = useApp((s) => s.run);
   const setUi = useApp((s) => s.setUi);
-  const storeOpenTab = useApp((s) => s.openTab);
+  const storeOpenTab = usePaneOpenTab();
   const openTab = onOpenTab ?? storeOpenTab;
   const { store } = snap;
   const key = issueKey(issue, store.teams);
@@ -1779,9 +1780,30 @@ export function IssueHeader({
     ["Tomorrow", today + 1, "tomorrow"],
     ["In a week", today + 7, "in a week"],
   ];
+  /** Reminders are kept by day; this names one the way a person says it. */
+  const remindDay = (day: number) => {
+    if (day === today) return "today";
+    if (day === today + 1) return "tomorrow";
+    return new Date(day * 86400000).toLocaleDateString("en-US", {
+      month: "short",
+      day: "numeric",
+      timeZone: "UTC",
+    });
+  };
   const setReminder = (day: number | null) => {
     setRemindOpen(false);
+    const before = issue.remind;
     void run({ type: "SetReminder", number: issue.number, day });
+    const undo = {
+      label: "Undo",
+      run: () => void run({ type: "SetReminder", number: issue.number, day: before }),
+    };
+    showToast(
+      day === null
+        ? "Reminder cleared"
+        : `Reminder set for ${remindDay(day)}. It will be in your inbox that day.`,
+      undo,
+    );
   };
 
   useEffect(() => {
@@ -1984,23 +2006,19 @@ export function IssueHeader({
         </div>
         <div className="header-menu-wrap">
           <button
-            className="header-icon"
+            className={issue.remind !== null ? "header-icon remind-set" : "header-icon"}
             data-remind-menu-btn
-            title={issue.remind !== null ? "Reminder set" : "Remind me"}
+            title={issue.remind !== null ? `Reminder ${remindDay(issue.remind)}` : "Remind me"}
             onClick={() => setRemindOpen((v) => !v)}
           >
             <IconBell size={15} color={issue.remind !== null ? PALETTE.accent : PALETTE.icon} />
+            {issue.remind !== null ? <span>{remindDay(issue.remind)}</span> : null}
           </button>
           {remindOpen ? (
             <div className="issue-menu" data-remind-menu>
               {issue.remind !== null ? (
                 <div className="issue-menu-item menu-dim">
-                  Reminder on{" "}
-                  {new Date(issue.remind * 86400000).toLocaleDateString("en-US", {
-                    month: "short",
-                    day: "numeric",
-                    timeZone: "UTC",
-                  })}
+                  Reminder {remindDay(issue.remind)}, in your inbox that day
                 </div>
               ) : null}
               {remindOptions.map(([label, day, hint]) => (
