@@ -2,7 +2,7 @@ import { Fragment, useEffect, useMemo, useState } from "react";
 import { PALETTE } from "../palette";
 import { useApp, displayFor } from "../store";
 import { usePaneOpenTab } from "../pane";
-import { childProgress, PRIORITY_LABEL } from "../selectors";
+import { childProgress, isClosedStatus, PRIORITY_LABEL } from "../selectors";
 import { projectsTab } from "../navigation";
 import { CrumbSep, TeamCrumb, TeamGlyph } from "./Crumbs";
 import "../styles/project.css";
@@ -301,7 +301,7 @@ export function ProjectRail({
     </div>
   );
   const issues = store.issues.filter((i) => i.project === project.name && !i.deleted);
-  const done = issues.filter((i) => i.status === "Done").length;
+  const done = issues.filter((i) => isClosedStatus(store.workflow_states, i.status)).length;
   const lead = store.members.find((m) => m.name === project.lead);
   const members = project.members
     .map((n) => store.members.find((m) => m.name === n))
@@ -329,7 +329,10 @@ export function ProjectRail({
     day === null ? "" : new Date(day * 86400000).toISOString().slice(0, 10);
   const milestoneProgress = (name: string) => {
     const inIt = issues.filter((i) => i.milestone === name);
-    return { done: inIt.filter((i) => i.status === "Done").length, total: inIt.length };
+    return {
+      done: inIt.filter((i) => isClosedStatus(store.workflow_states, i.status)).length,
+      total: inIt.length,
+    };
   };
   const createMilestone = () => {
     if (!msForm) return;

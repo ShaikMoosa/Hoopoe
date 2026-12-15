@@ -124,6 +124,16 @@ export function groupOfStatus(
   return (STATUS_TYPE[builtinStatus(status) ?? ""] as StatusGroup) ?? "Unstarted";
 }
 
+/** Whether an issue's status closes it out: finished or set aside. Canceled and
+ *  Duplicate count, so a project whose last issues were cut still reaches 100%. */
+export function isClosedStatus(
+  states: readonly WorkflowState[] | undefined,
+  status: string,
+): boolean {
+  const group = groupOfStatus(states, status);
+  return group === "Completed" || group === "Canceled";
+}
+
 /** A status's place in list order: by group, then by the state's position. */
 function statusRank(status: string, states?: readonly WorkflowState[]): number {
   const group = LIST_GROUP_ORDER.indexOf(groupOfStatus(states, status));

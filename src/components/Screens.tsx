@@ -6,6 +6,7 @@ import { askConfirm } from "../feedback";
 import {
   describeView,
   issuesForSavedView,
+  isClosedStatus,
   issueKey,
   orderedStates,
   statusFlavor,
@@ -74,7 +75,7 @@ export function ProjectsScreen({
   const issuesOf = (p: Project) => store.issues.filter((i) => i.project === p.name && !i.deleted);
   const progressOf = (p: Project) => {
     const issues = issuesOf(p);
-    const done = issues.filter((i) => i.status === "Done").length;
+    const done = issues.filter((i) => isClosedStatus(store.workflow_states, i.status)).length;
     return issues.length === 0 ? 0 : Math.round((done / issues.length) * 100);
   };
   const leadOf = (p: Project) => store.members.find((m) => m.name === p.lead) ?? null;

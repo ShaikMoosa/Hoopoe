@@ -15,6 +15,7 @@ import {
   filterFromView,
   groupDocumentsByMonth,
   groupIssues,
+  isClosedStatus,
   issuesForView,
   issuesForSavedView,
   issueMarkdown,
@@ -591,4 +592,20 @@ test("issue neighbours follow the list the issue was opened from", () => {
   const outside = of(4, order);
   assert.equal(outside.total, 3);
   assert.equal(outside.next.number, 2);
+});
+
+test("isClosedStatus counts Done, Canceled, Duplicate and custom closed states", () => {
+  assert.equal(isClosedStatus(undefined, "Done"), true);
+  assert.equal(isClosedStatus(undefined, "Canceled"), true);
+  assert.equal(isClosedStatus(undefined, "Duplicate"), true);
+  assert.equal(isClosedStatus(undefined, "In Progress"), false);
+  assert.equal(isClosedStatus(undefined, "Todo"), false);
+  const states = [
+    { name: "Shipped", group: "Completed", position: 0, rgb: [0, 0, 0], default: false },
+    { name: "Parked", group: "Canceled", position: 1, rgb: [0, 0, 0], default: false },
+    { name: "Doing", group: "Started", position: 2, rgb: [0, 0, 0], default: false },
+  ];
+  assert.equal(isClosedStatus(states, "Shipped"), true);
+  assert.equal(isClosedStatus(states, "Parked"), true);
+  assert.equal(isClosedStatus(states, "Doing"), false);
 });
