@@ -1,3 +1,30 @@
+# Hoopoe 0.11.0
+
+Two QA passes of fixes: navigation, feedback, split view and small windows.
+
+Breadcrumbs link back to the team and project, and previous/next on an issue
+walks the list it was opened from (filters, grouping and board columns
+included). Statuses are read by name everywhere, so renamed workflow states
+sort, filter and show in Reviews and Ctrl K as they should. Confirms and
+alerts are in-app dialogs instead of system pop-ups; deleting an issue offers
+Undo, and filing one says so with a link to open it. New issues start with no
+project. Comments and status changes on an issue show in the order they
+happened. Features Hoopoe doesn't have (agent, automations, dashboards,
+customers, integrations) no longer show in the sidebar, shortcuts or Settings.
+
+Split view works pane by pane: anything done in the right pane changes the
+right pane, it has its own display and filter panels, and with one tab it
+opens a copy rather than showing the same tab twice. Every screen fits the
+window down to the app's minimum size: the issue page moves its properties
+under the issue when narrow, list rows keep their titles and drop chips, and
+the Projects table drops columns instead of scrolling sideways. Scrollbars are
+dark and thin throughout.
+
+Initiatives has a sidebar entry once switched on in Settings and a "Go to
+initiatives" command. Setting a reminder confirms it with Undo and shows its
+day by the bell. Documents link issues through the searchable issue picker and
+delete with a bin icon.
+
 # Hoopoe 0.10.0
 
 Workflow states per team, and initiatives.
