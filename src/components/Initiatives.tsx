@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { PALETTE } from "../palette";
 import { useApp } from "../store";
+import { isClosedStatus } from "../selectors";
 import { askConfirm } from "../feedback";
 import type { Initiative } from "../backend/types";
 import { IconClose, IconPlus, IconTarget } from "./Icons";
@@ -26,10 +27,7 @@ export function InitiativesScreen() {
     const issues = store.issues.filter(
       (i) => projectsOf(ini).some((p) => p.name === i.project) && !i.deleted,
     );
-    const done = issues.filter((i) => {
-      const group = store.workflow_states.find((w) => w.name === i.status)?.group;
-      return group === "Completed" || group === "Canceled";
-    }).length;
+    const done = issues.filter((i) => isClosedStatus(store.workflow_states, i.status)).length;
     return { total: issues.length, done };
   };
 
