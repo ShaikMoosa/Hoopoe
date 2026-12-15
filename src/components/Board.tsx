@@ -242,7 +242,12 @@ export function Board({
   };
   const teamKeyOf = (issue: Issue) =>
     store.teams.find((t) => t.name === issue.team)?.key ?? "ISS";
-  const grouped = groupIssues(issues, { all: store.issues, options, team });
+  const grouped = groupIssues(issues, {
+    all: store.issues,
+    options,
+    team,
+    states: store.workflow_states,
+  });
   const byStatus = options.group === "Status" || options.group === "No grouping";
   const states = orderedStates(store);
   const boardRank = (name: string | null) => {
@@ -292,14 +297,14 @@ export function Board({
     if (options.subGroup === "No grouping") return null;
     const map = new Map<string, { label: string; status: string | null; issues: Issue[] }>();
     for (const issue of issues) {
-      for (const b of bucketOf(issue, options.subGroup)) {
+      for (const b of bucketOf(issue, options.subGroup, store.workflow_states)) {
         const lane = map.get(b.key) ?? { label: b.label, status: b.status, issues: [] };
         lane.issues.push(issue);
         map.set(b.key, lane);
       }
     }
     return [...map.entries()].map(([key, lane]) => ({ key, ...lane }));
-  }, [issues, options.subGroup]);
+  }, [issues, options.subGroup, store.workflow_states]);
 
   const head = (group: {
     key: string;

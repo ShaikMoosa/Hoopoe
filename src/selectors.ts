@@ -97,36 +97,77 @@ export function orderedStates(store: Store): WorkflowState[] {
   );
 }
 
-/** A state's group, or the built-in group for a state the store does not list. */
-export function statusGroupOf(store: Store, name: string): StatusGroup {
-  const state = store.workflow_states.find((s) => s.name === name);
+// What a status *means* comes from its workflow state: the group it belongs to
+// and its position. A state can be renamed ("In Progress" to "Doing") or added,
+// so the list's tabs, ordering and review grouping read the group, never the
+// built-in name. Without the states (older callers, tests) the built-in seven
+// fall back to their own groups.
+
+/** The order the list shows status groups in: work under way first. */
+const LIST_GROUP_ORDER: StatusGroup[] = ["Started", "Unstarted", "Backlog", "Completed", "Canceled"];
+
+function stateOf(
+  states: readonly WorkflowState[] | undefined,
+  status: string,
+): WorkflowState | undefined {
+  const name = statusName(status);
+  return states?.find((s) => s.name === name);
+}
+
+/** A status's group, read from its workflow state when the states are given. */
+export function groupOfStatus(
+  states: readonly WorkflowState[] | undefined,
+  status: string,
+): StatusGroup {
+  const state = stateOf(states, status);
   if (state) return state.group;
-  return (STATUS_TYPE[builtinStatus(name) ?? ""] as StatusGroup) ?? "Unstarted";
+  return (STATUS_TYPE[builtinStatus(status) ?? ""] as StatusGroup) ?? "Unstarted";
 }
 
-/** A state's display name; a custom name shows as itself. */
-export function statusLabel(store: Store, name: string): string {
-  return store.workflow_states.find((s) => s.name === name)?.name ?? statusName(name);
+/** A status's place in list order: by group, then by the state's position. */
+function statusRank(status: string, states?: readonly WorkflowState[]): number {
+  const group = LIST_GROUP_ORDER.indexOf(groupOfStatus(states, status));
+  const state = stateOf(states, status);
+  const builtin = builtinStatus(status);
+  const within = state ? state.position : builtin ? STATUS_ORDER.indexOf(builtin) : 999;
+  return group * 1000 + within;
 }
 
-/** The built-in flavour an icon reads a state by: the state itself when it is
- *  one of the seven (by id or name), else a representative of its group. */
-export function statusFlavor(store: Store, name: string): Status {
-  const builtin = builtinStatus(name);
+/** The built-in flavour a state reads as: itself when it is one of the seven
+ *  (by id or name), else a representative of its group. Icons draw by it, and
+ *  Reviews uses it to tell a state that means "in review". */
+export function flavorOf(states: readonly WorkflowState[] | undefined, status: string): Status {
+  const builtin = builtinStatus(status);
   if (builtin) return builtin;
-  switch (statusGroupOf(store, name)) {
+  switch (groupOfStatus(states, status)) {
     case "Backlog":
       return "Backlog";
     case "Unstarted":
       return "Todo";
     case "Started":
-      return /review|qa|test/i.test(name) ? "InReview" : "InProgress";
+      return /review|qa|test/i.test(status) ? "InReview" : "InProgress";
     case "Completed":
       return "Done";
     case "Canceled":
       return "Canceled";
   }
 }
+
+/** A state's group, or the built-in group for a state the store does not list. */
+export function statusGroupOf(store: Store, name: string): StatusGroup {
+  return groupOfStatus(store.workflow_states, name);
+}
+
+/** A state's display name; a custom name shows as itself. */
+export function statusLabel(store: Store, name: string): string {
+  return stateOf(store.workflow_states, name)?.name ?? statusName(name);
+}
+
+/** The built-in flavour an icon reads a state by. */
+export function statusFlavor(store: Store, name: string): Status {
+  return flavorOf(store.workflow_states, name);
+}
+
 
 export const PRIORITY_ORDER: Priority[] = ["Urgent", "High", "Medium", "Low", "None"];
 
@@ -411,6 +452,9 @@ export interface GroupContext {
   all: Issue[];
   options: DisplayOptions;
   team: string | null;
+  /** The workspace's workflow states, so renamed and custom states group,
+   *  order and count as completed by their group rather than their name. */
+  states?: readonly WorkflowState[];
 }
 
 /** "Completed issues" keeps every done issue, none of them, or only the ones
@@ -420,12 +464,17 @@ const COMPLETED_WINDOWS: Record<string, number> = {
   "Past month": 30,
 };
 
-function isCompleted(issue: Issue): boolean {
-  return issue.status === "Done";
+function isCompleted(issue: Issue, states?: readonly WorkflowState[]): boolean {
+  return groupOfStatus(states, issue.status) === "Completed";
 }
 
-function keepsCompleted(issue: Issue, mode: string, today: number): boolean {
-  if (!isCompleted(issue)) return true;
+function keepsCompleted(
+  issue: Issue,
+  mode: string,
+  today: number,
+  states?: readonly WorkflowState[],
+): boolean {
+  if (!isCompleted(issue, states)) return true;
   if (mode === "Hidden") return false;
   const days = COMPLETED_WINDOWS[mode];
   return days === undefined ? true : today - issue.updated <= days;
@@ -435,19 +484,15 @@ function keepsCompleted(issue: Issue, mode: string, today: number): boolean {
 export function bucketOf(
   issue: Issue,
   grouping: string,
+  states?: readonly WorkflowState[],
 ): { key: string; label: string; status: string | null; kind: GroupKind }[] {
   switch (grouping) {
     case "No grouping":
       return [{ key: "all", label: "", status: null, kind: "status" }];
-    case "Status type":
-      return [
-        {
-          key: STATUS_TYPE[builtinStatus(issue.status) ?? ""] ?? "Unstarted",
-          label: STATUS_TYPE[builtinStatus(issue.status) ?? ""] ?? "Unstarted",
-          status: issue.status,
-          kind: "statusType",
-        },
-      ];
+    case "Status type": {
+      const group = groupOfStatus(states, issue.status);
+      return [{ key: group, label: group, status: issue.status, kind: "statusType" }];
+    }
     case "Priority":
       return [
         { key: issue.priority, label: PRIORITY_LABEL[issue.priority], status: null, kind: "priority" },
@@ -484,20 +529,18 @@ export function bucketOf(
   }
 }
 
-/** A state's rank in the built-in order; a custom name sorts after the seven. */
-function statusRank(name: string): number {
-  const builtin = builtinStatus(name);
-  const at = builtin ? STATUS_ORDER.indexOf(builtin) : -1;
-  return at >= 0 ? at : 50;
-}
-
 /** The order groups appear in for each grouping. */
-function groupRank(kind: GroupKind, key: string, status: string | null): number {
+function groupRank(
+  kind: GroupKind,
+  key: string,
+  status: string | null,
+  states?: readonly WorkflowState[],
+): number {
   switch (kind) {
     case "status":
-      return status ? statusRank(status) : 99;
+      return status ? statusRank(status, states) : 99_999;
     case "statusType":
-      return status ? statusRank(status) : 99;
+      return status ? statusRank(status, states) : 99_999;
     case "priority":
       return PRIORITY_ORDER.indexOf(key as Priority);
     case "assignee":
@@ -510,17 +553,19 @@ function groupRank(kind: GroupKind, key: string, status: string | null): number 
 }
 
 export function groupIssues(issues: Issue[], ctx: GroupContext): Group[] {
-  const { options, all } = ctx;
+  const { options, all, states } = ctx;
   const today = Math.floor(Date.now() / 86400000);
   const visible = (options.showSubIssues ? issues : issues.filter((i) => i.parent === null))
-    .filter((i) => keepsCompleted(i, options.completed, today));
+    .filter((i) => keepsCompleted(i, options.completed, today, states));
   const sorted = sortIssues(visible, options.order);
   const ordered = options.orderCompletedByRecency
     ? [
-        ...sorted.filter((i) => !isCompleted(i)),
-        ...sorted.filter(isCompleted).sort((a, b) => b.updated - a.updated),
+        ...sorted.filter((i) => !isCompleted(i, states)),
+        ...sorted.filter((i) => isCompleted(i, states)).sort((a, b) => b.updated - a.updated),
       ]
     : sorted;
+  const rank = (g: { kind: GroupKind; key: string; status: string | null }) =>
+    groupRank(g.kind, g.key, g.status, states);
 
   const buckets = new Map<
     string,
@@ -538,7 +583,7 @@ export function groupIssues(issues: Issue[], ctx: GroupContext): Group[] {
   };
 
   for (const issue of ordered) {
-    for (const b of bucketOf(issue, options.group)) push(b, issue);
+    for (const b of bucketOf(issue, options.group, states)) push(b, issue);
   }
 
   const subGroupsOf = (issues: Issue[]): SubGroup[] => {
@@ -548,7 +593,7 @@ export function groupIssues(issues: Issue[], ctx: GroupContext): Group[] {
       { label: string; status: string | null; kind: GroupKind; issues: Issue[] }
     >();
     for (const issue of issues) {
-      for (const b of bucketOf(issue, options.subGroup)) {
+      for (const b of bucketOf(issue, options.subGroup, states)) {
         const s = subs.get(b.key) ?? { label: b.label, status: b.status, kind: b.kind, issues: [] };
         s.issues.push(issue);
         subs.set(b.key, s);
@@ -563,7 +608,7 @@ export function groupIssues(issues: Issue[], ctx: GroupContext): Group[] {
         rows: buildRows(s.issues, all, options.nested),
         count: s.issues.length,
       }))
-      .sort((a, b) => groupRank(a.kind, a.key, a.status) - groupRank(b.kind, b.key, b.status) || a.label.localeCompare(b.label));
+      .sort((a, b) => rank(a) - rank(b) || a.label.localeCompare(b.label));
   };
 
   const groups: Group[] = [];
@@ -580,16 +625,13 @@ export function groupIssues(issues: Issue[], ctx: GroupContext): Group[] {
     });
   }
 
-  groups.sort(
-    (a, b) =>
-      groupRank(a.kind, a.key, a.status) - groupRank(b.kind, b.key, b.status) ||
-      a.label.localeCompare(b.label),
-  );
+  groups.sort((a, b) => rank(a) - rank(b) || a.label.localeCompare(b.label));
 
   if (options.group === "Status" && options.showEmptyGroups) {
-    for (const s of STATUS_ORDER) {
-      const name = statusName(s);
-      if (!groups.some((g) => g.status !== null && sameStatus(g.status, s))) {
+    // Every state gets a group: the workspace's own when known, else the seven.
+    const names = states ? states.map((s) => s.name) : STATUS_ORDER.map(statusName);
+    for (const name of names) {
+      if (!groups.some((g) => g.status !== null && sameStatus(g.status, name))) {
         groups.push({
           key: name,
           label: name,
@@ -602,7 +644,9 @@ export function groupIssues(issues: Issue[], ctx: GroupContext): Group[] {
         });
       }
     }
-    groups.sort((a, b) => statusRank(a.status ?? "Backlog") - statusRank(b.status ?? "Backlog"));
+    groups.sort(
+      (a, b) => statusRank(a.status ?? "Backlog", states) - statusRank(b.status ?? "Backlog", states),
+    );
   }
   return groups;
 }
@@ -702,16 +746,18 @@ export function issuesForView(
   view: string | null,
   team: string | null,
   me?: string,
+  /** The workspace's workflow states; Active and Backlog go by their groups. */
+  states?: readonly WorkflowState[],
 ): Issue[] {
   const mine = team ? all.filter((i) => i.team === team) : all;
   switch (view) {
     case "active":
       return mine.filter((i) => {
-        const s = builtinStatus(i.status);
-        return s === "Todo" || s === "InProgress" || s === "InReview";
+        const group = groupOfStatus(states, i.status);
+        return group === "Unstarted" || group === "Started";
       });
     case "backlog":
-      return mine.filter((i) => sameStatus(i.status, "Backlog"));
+      return mine.filter((i) => groupOfStatus(states, i.status) === "Backlog");
     // The workspace issues screen's own tabs.
     case "assigned":
       return mine.filter((i) => me !== undefined && i.assignee === me);
@@ -774,7 +820,13 @@ export interface ReviewEntry {
 /** Pull-request links read as reviews. Open requests on an issue in review
  *  are ready to merge; other open requests are drafts; merged ones are done.
  *  A closed pull request is neither merged nor waiting, so it is left out. */
-export function reviewEntries(issues: Issue[], tab: "review" | "created", me: string): ReviewEntry[] {
+export function reviewEntries(
+  issues: Issue[],
+  tab: "review" | "created",
+  me: string,
+  /** The workspace's workflow states, so a renamed review state still counts. */
+  states?: readonly WorkflowState[],
+): ReviewEntry[] {
   const out: ReviewEntry[] = [];
   for (const issue of issues) {
     if (issue.deleted) continue;
@@ -785,7 +837,7 @@ export function reviewEntries(issues: Issue[], tab: "review" | "created", me: st
         link.state === "Merged"
           ? "Merged"
           : link.state === "Open"
-            ? sameStatus(issue.status, "InReview")
+            ? flavorOf(states, issue.status) === "InReview"
               ? "Ready to merge"
               : "Draft"
             : null;

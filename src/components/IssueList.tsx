@@ -254,14 +254,14 @@ export function IssueList({
     ? shown.filter((i) => i.cycle === cycle)
     : savedView
       ? shown
-      : issuesForView(shown, view, team, store.me);
+      : issuesForView(shown, view, team, store.me, store.workflow_states);
   // The filter in force: the view's own saved filters until they are edited,
   // and the stored filter after that.
   const savedFilter = savedView ? filterFromView(savedView, store.me) : null;
   const filter: ViewFilter = snap.ui.filters?.[key] ?? savedFilter ?? emptyFilter();
   const filtered = applyFilter(scoped, filter);
   const issues = project ? filtered.filter((i) => i.project === project) : filtered;
-  const groups = groupIssues(issues, { all: shown, options, team });
+  const groups = groupIssues(issues, { all: shown, options, team, states: store.workflow_states });
   // Parents fold their run away, and the fold and the scroll survive leaving
   // the list for an issue tab.
   const [folded, setFolded] = useState<number[]>(() => memoryFor(key).folded);

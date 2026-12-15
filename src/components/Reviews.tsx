@@ -17,9 +17,10 @@ export function ReviewsScreen({ onOpenIssue }: { onOpenIssue: (n: number) => voi
   const { store } = snap;
   const [tab, setTab] = useState<"review" | "created">("review");
   const visible = visibleIssues(store);
-  const entries = reviewEntries(visible, tab, store.me);
-  const reviewCount = reviewEntries(visible, "review", store.me).length;
-  const createdCount = reviewEntries(visible, "created", store.me).length;
+  const states = store.workflow_states;
+  const entries = reviewEntries(visible, tab, store.me, states);
+  const reviewCount = reviewEntries(visible, "review", store.me, states).length;
+  const createdCount = reviewEntries(visible, "created", store.me, states).length;
 
   return (
     <div className="reviews-screen">

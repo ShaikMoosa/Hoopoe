@@ -349,6 +349,50 @@ test("an open pull request on an issue in review by name is ready to merge", () 
   assert.equal(reviewEntries([ready], "review", "Avery Quinn")[0].group, "Ready to merge");
 });
 
+// Settings › Workflow can rename a state (every issue follows the new name) or
+// add one. What a status means then comes from its state's group and position.
+const workflow = [
+  { name: "Backlog", group: "Backlog", rgb: [0, 0, 0], position: 0, default: false },
+  { name: "Todo", group: "Unstarted", rgb: [0, 0, 0], position: 1, default: true },
+  { name: "Doing", group: "Started", rgb: [0, 0, 0], position: 2, default: false },
+  { name: "Needs QA", group: "Started", rgb: [0, 0, 0], position: 3, default: false },
+  { name: "Shipped", group: "Completed", rgb: [0, 0, 0], position: 4, default: false },
+  { name: "Canceled", group: "Canceled", rgb: [0, 0, 0], position: 5, default: false },
+];
+
+test("renamed and custom states group and order by their workflow group", () => {
+  const doing = issue({ status: "Doing" });
+  const qa = issue({ status: "Needs QA" });
+  const todo = issue({ status: "Todo" });
+  const shipped = issue({ status: "Shipped" });
+  const all = [shipped, todo, qa, doing];
+  const ctx = (over = {}) => ({ all, options: options(over), team: "Design", states: workflow });
+
+  assert.deepEqual(groupIssues(all, ctx()).map((g) => g.key), ["Doing", "Needs QA", "Todo", "Shipped"]);
+  assert.deepEqual(
+    groupIssues(all, ctx({ group: "Status type" })).map((g) => g.key),
+    ["Started", "Unstarted", "Completed"],
+  );
+  // A renamed done state still counts as completed.
+  assert.equal(groupIssues(all, ctx({ completed: "Hidden" })).some((g) => g.key === "Shipped"), false);
+  // Empty groups come from the workspace's states, not the built-in seven.
+  const keys = groupIssues(all, ctx({ showEmptyGroups: true })).map((g) => g.key);
+  assert.deepEqual(keys, ["Doing", "Needs QA", "Todo", "Backlog", "Shipped", "Canceled"]);
+});
+
+test("Active, Backlog and Reviews read renamed and custom states by group", () => {
+  const doing = issue({ status: "Doing" });
+  const qa = issue({
+    status: "Needs QA",
+    links: [{ kind: "PullRequest", label: "#10", url: "u10", state: "Open" }],
+  });
+  const shipped = issue({ status: "Shipped" });
+  const all = [doing, qa, shipped];
+  assert.deepEqual(issuesForView(all, "active", "Design", undefined, workflow), [doing, qa]);
+  assert.deepEqual(issuesForView(all, "backlog", "Design", undefined, workflow), []);
+  assert.equal(reviewEntries([qa], "review", "Avery Quinn", workflow)[0].group, "Ready to merge");
+});
+
 test("the Markdown and prompt copies name the state, not undefined", () => {
   const store = {
     teams: [{ name: "Design", key: "DSN" }],
