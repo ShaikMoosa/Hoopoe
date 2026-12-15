@@ -22,6 +22,7 @@ import {
 } from "./Icons";
 import { GroupIcon } from "./GroupIcon";
 import { childProgress } from "../selectors";
+import { rememberListOrder } from "../navigation";
 
 function BoardCard({
   issue,
@@ -222,7 +223,7 @@ export function Board({
   // timed, so a lost dragend cannot swallow a later click.
   const openUnlessDragged = (issue: Issue) => {
     if (Date.now() - dragAt.current < 400) return;
-    onOpenIssue(issue);
+    openFromBoard(issue);
   };
   const startDrag = (issue: Issue, from: string) => {
     dragAt.current = Date.now();
@@ -300,6 +301,22 @@ export function Board({
     }
     return [...map.entries()].map(([key, lane]) => ({ key, ...lane }));
   }, [issues, options.subGroup]);
+
+  // The cards in the order the board shows them: swimlane by swimlane, then
+  // column by column left to right, each column top to bottom. Hidden columns
+  // are left out. Opening a card remembers this order, so the issue's previous
+  // and next buttons walk the board rather than the list layout.
+  const cardsOf = (group: (typeof columns)[number], laneIssues?: Issue[]) =>
+    laneIssues
+      ? laneIssues.filter((i) => group.issues.some((g) => g.number === i.number))
+      : group.issues;
+  const boardOrder = (lanes ?? [{ issues: undefined as Issue[] | undefined }]).flatMap((lane) =>
+    columns.flatMap((group) => cardsOf(group, lane.issues).map((i) => i.number)),
+  );
+  const openFromBoard = (issue: Issue) => {
+    rememberListOrder(boardOrder);
+    onOpenIssue(issue);
+  };
 
   const head = (group: {
     key: string;
@@ -390,22 +407,20 @@ export function Board({
                   onDragLeave={leave}
                   onDrop={drop(group)}
                 >
-                  {lane.issues
-                    .filter((i) => group.issues.some((g) => g.number === i.number))
-                    .map((issue) => (
-                      <BoardCard
-                        key={issue.number}
-                        issue={issue}
-                        teamKey={teamKeyOf(issue)}
-                        options={options}
-                        columnKey={group.key}
-                        dragging={draggingId === issue.number}
-                        onOpen={openUnlessDragged}
-                        onOpenParent={onOpenIssue}
-                        onDragStart={startDrag}
-                        onDragEnd={endDrag}
-                      />
-                    ))}
+                  {cardsOf(group, lane.issues).map((issue) => (
+                    <BoardCard
+                      key={issue.number}
+                      issue={issue}
+                      teamKey={teamKeyOf(issue)}
+                      options={options}
+                      columnKey={group.key}
+                      dragging={draggingId === issue.number}
+                      onOpen={openUnlessDragged}
+                      onOpenParent={openFromBoard}
+                      onDragStart={startDrag}
+                      onDragEnd={endDrag}
+                    />
+                  ))}
                 </div>
               ))}
             </div>
@@ -436,7 +451,7 @@ export function Board({
               columnKey={group.key}
               dragging={draggingId === issue.number}
               onOpen={openUnlessDragged}
-              onOpenParent={onOpenIssue}
+              onOpenParent={openFromBoard}
               onDragStart={startDrag}
               onDragEnd={endDrag}
             />

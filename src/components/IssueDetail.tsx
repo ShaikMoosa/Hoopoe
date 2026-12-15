@@ -29,6 +29,7 @@ import type {
   Priority,
   RelationKind,
   Status,
+  Tab,
 } from "../backend/types";
 import {
   Avatar,
@@ -1676,6 +1677,7 @@ export function IssueHeader({
   onDelete,
   teamRequest,
   reminderRequest,
+  onOpenTab,
 }: {
   issue: Issue;
   projectName: string;
@@ -1685,11 +1687,15 @@ export function IssueHeader({
   teamRequest?: { nonce: number } | null;
   /** Shift H asked for the reminder menu. */
   reminderRequest?: { nonce: number } | null;
+  /** Where the team and project crumbs go. The full-screen view passes one
+   *  that closes itself first; otherwise the crumb opens the tab in place. */
+  onOpenTab?: (tab: Tab) => void;
 }) {
   const snap = useApp((s) => s.snap)!;
   const run = useApp((s) => s.run);
   const setUi = useApp((s) => s.setUi);
-  const openTab = useApp((s) => s.openTab);
+  const storeOpenTab = useApp((s) => s.openTab);
+  const openTab = onOpenTab ?? storeOpenTab;
   const { store } = snap;
   const key = issueKey(issue, store.teams);
   const parent =

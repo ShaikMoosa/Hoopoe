@@ -860,7 +860,8 @@ export function IssueList({
           issues={issues}
           team={team}
           options={options}
-          onOpenIssue={openFromList}
+          // The board remembers its own card order for previous and next.
+          onOpenIssue={onOpenIssue}
           onNewInColumn={onNewInColumn}
           onChange={onDisplayChange}
         />
