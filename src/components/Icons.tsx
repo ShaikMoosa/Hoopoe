@@ -1,5 +1,7 @@
 import type { Priority, Status } from "../backend/types";
 import { PALETTE } from "../palette";
+import { flavorOf } from "../selectors";
+import { useApp } from "../store";
 
 interface IconProps {
   size?: number;
@@ -31,7 +33,10 @@ const Svg = ({
 
 export const StatusIcon = ({ status, size = 16 }: { status: Status | string; size?: number }) => {
   const stroke = 1.4;
-  switch (status) {
+  // A status may be a built-in id, a stored name, or a renamed or custom state;
+  // each draws as the built-in it stands for, read from its workflow group.
+  const states = useApp((s) => s.snap?.store.workflow_states);
+  switch (flavorOf(states, status)) {
     case "Backlog":
       return (
         <svg width={size} height={size} viewBox="0 0 16 16" fill="none" aria-hidden="true">

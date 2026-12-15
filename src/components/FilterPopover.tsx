@@ -1,20 +1,10 @@
 import { useEffect, useRef, useState } from "react";
 import type { JSX } from "react";
 import { useApp } from "../store";
-import { STATUS_LABEL, emptyFilter, filterActive } from "../selectors";
-import type { Status, ViewFilter } from "../backend/types";
+import { emptyFilter, filterActive, orderedStates, sameStatus, statusFlavor } from "../selectors";
+import type { ViewFilter } from "../backend/types";
 import { StatusIcon } from "./Icons";
 import "../styles/filter.css";
-
-const STATUSES: Status[] = [
-  "Backlog",
-  "Todo",
-  "InProgress",
-  "InReview",
-  "Done",
-  "Canceled",
-  "Duplicate",
-];
 
 /** The filter panel under the filter button. The reference never shows it
  *  open, so the layout follows the display-options popover. */
@@ -94,10 +84,13 @@ export function FilterPopover({
   if (!open || !snap) return null;
   const { store } = snap;
 
-  const toggleStatus = (status: Status) => {
-    const next = filter.statuses.includes(status)
-      ? filter.statuses.filter((s) => s !== status)
-      : [...filter.statuses, status];
+  // A filter saved before states were data may hold the old id ("InProgress");
+  // it still lights and toggles the state it means.
+  const isOn = (name: string) => filter.statuses.some((s) => sameStatus(s, name));
+  const toggleStatus = (name: string) => {
+    const next = isOn(name)
+      ? filter.statuses.filter((s) => !sameStatus(s, name))
+      : [...filter.statuses, name];
     onChange({ ...filter, statuses: next });
   };
 
@@ -106,15 +99,15 @@ export function FilterPopover({
       <div className="fp-group">
         <div className="fp-heading">Status</div>
         <div className="fp-chips">
-          {STATUSES.map((s) => (
+          {orderedStates(store).map(({ name }) => (
             <button
-              key={s}
-              className={`fp-chip${filter.statuses.includes(s) ? " on" : ""}`}
-              aria-pressed={filter.statuses.includes(s)}
-              onClick={() => toggleStatus(s)}
+              key={name}
+              className={`fp-chip${isOn(name) ? " on" : ""}`}
+              aria-pressed={isOn(name)}
+              onClick={() => toggleStatus(name)}
             >
-              <StatusIcon status={s} size={12} />
-              {STATUS_LABEL[s]}
+              <StatusIcon status={statusFlavor(store, name)} size={12} />
+              {name}
             </button>
           ))}
         </div>

@@ -1,10 +1,17 @@
 import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import { PALETTE } from "../palette";
 import type { JSX } from "react";
-import type { Command, Issue, Snapshot, Status } from "../backend/types";
+import type { Command, Issue, Snapshot } from "../backend/types";
 import { useApp } from "../store";
 import { IMPLEMENTED, NEEDS_FOCUS, SHORTCUTS } from "../keyboard";
-import { PRIORITY_LABEL, PRIORITY_ORDER, STATUS_LABEL } from "../selectors";
+import {
+  PRIORITY_LABEL,
+  PRIORITY_ORDER,
+  orderedStates,
+  sameStatus,
+  statusFlavor,
+  statusLabel,
+} from "../selectors";
 import {
   IconCube,
   IconDocuments,
@@ -291,16 +298,6 @@ function matchEntities(snap: Snapshot | null, query: string): Group[] {
   return groups;
 }
 
-const STATUS_CHOICES: Status[] = [
-  "Backlog",
-  "Todo",
-  "InProgress",
-  "InReview",
-  "Done",
-  "Canceled",
-  "Duplicate",
-];
-
 /** The keys one registry entry shows, split the way the row draws them. */
 function keysOf(keys: string): Shortcut {
   const [first, second] = keys.split(" then ");
@@ -396,8 +393,12 @@ function choiceRows(snap: Snapshot, number: number, choice: ChoiceKind): Row[] {
 
   switch (choice) {
     case "status":
-      return STATUS_CHOICES.map((s) =>
-        row(`status:${s}`, `${STATUS_LABEL[s]}${s === issue.status ? " · current" : ""}`, run({ status: s })),
+      return orderedStates(store).map(({ name }) =>
+        row(
+          `status:${name}`,
+          `${name}${sameStatus(name, issue.status) ? " · current" : ""}`,
+          run({ status: name }),
+        ),
       );
     case "priority":
       return PRIORITY_ORDER.map((p) =>
@@ -871,11 +872,11 @@ export function CommandMenu(props: {
           <div className="cm-preview">
             <div className="cm-preview-head">
               <span className="cm-row-id">{identifierOf(previewIssue, snap)}</span>
-              <StatusIcon status={previewIssue.status} size={14} />
+              <StatusIcon status={statusFlavor(snap.store, previewIssue.status)} size={14} />
               <span className="cm-preview-title">{previewIssue.title}</span>
             </div>
             <div className="cm-preview-meta">
-              <span>{STATUS_LABEL[previewIssue.status]}</span>
+              <span>{statusLabel(snap.store, previewIssue.status)}</span>
               <span>{PRIORITY_LABEL[previewIssue.priority]}</span>
               <span>{previewIssue.project}</span>
               {previewIssue.assignee ? <span>{previewIssue.assignee}</span> : null}

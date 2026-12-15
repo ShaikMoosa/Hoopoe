@@ -6,12 +6,13 @@ import {
   describeView,
   issuesForSavedView,
   issueKey,
+  orderedStates,
+  statusFlavor,
   visibleIssues,
   PRIORITY_ORDER,
-  STATUS_LABEL,
 } from "../selectors";
 import "../styles/screens.css";
-import type { Issue, Project, SavedView, Status } from "../backend/types";
+import type { Issue, Project, SavedView } from "../backend/types";
 import {
   Avatar,
   IconAt,
@@ -213,7 +214,7 @@ export function ViewsScreen({
   const [creating, setCreating] = useState(false);
   const [name, setName] = useState("");
   const [project, setProject] = useState<string>("");
-  const [statuses, setStatuses] = useState<Status[]>([]);
+  const [statuses, setStatuses] = useState<string[]>([]);
   const [label, setLabel] = useState("");
   const [assignee, setAssignee] = useState("");
   const [text, setText] = useState("");
@@ -336,7 +337,7 @@ export function ViewsScreen({
     void run({ type: "RenameView", name: viewName, new_name: next });
   };
 
-  const toggleStatus = (s: Status) =>
+  const toggleStatus = (s: string) =>
     setStatuses((current) =>
       current.includes(s) ? current.filter((x) => x !== s) : [...current, s],
     );
@@ -393,16 +394,20 @@ export function ViewsScreen({
                 ))}
             </select>
             <div className="view-statuses">
-              {(["Backlog", "Todo", "InProgress", "InReview", "Done"] as Status[]).map((s) => (
-                <button
-                  key={s}
-                  className={statuses.includes(s) ? "view-status on" : "view-status"}
-                  onClick={() => toggleStatus(s)}
-                >
-                  <StatusIcon status={s} size={12} />
-                  {STATUS_LABEL[s]}
-                </button>
-              ))}
+              {/* Every workflow state a view can narrow to, custom ones too;
+                  the canceled group is left out as it was before. */}
+              {orderedStates(store)
+                .filter((st) => st.group !== "Canceled")
+                .map(({ name: s }) => (
+                  <button
+                    key={s}
+                    className={statuses.includes(s) ? "view-status on" : "view-status"}
+                    onClick={() => toggleStatus(s)}
+                  >
+                    <StatusIcon status={statusFlavor(store, s)} size={12} />
+                    {s}
+                  </button>
+                ))}
             </div>
             <select aria-label="Filter by label" value={label} onChange={(e) => setLabel(e.target.value)}>
               <option value="">Any label</option>
