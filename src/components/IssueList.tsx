@@ -23,6 +23,7 @@ import { DisplayOptionsPopover } from "./DisplayOptions";
 import { Row } from "./Row";
 import { FilterPopover } from "./FilterPopover";
 import { isOverlayOpen, isTyping } from "../keyboard";
+import { rememberListOrder } from "../navigation";
 import type {
   DisplayOptions,
   Issue,
@@ -396,6 +397,19 @@ export function IssueList({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [groups, options.collapsed, folded]);
 
+  // Opening a row remembers this list's order, so the issue's previous and
+  // next buttons walk the same rows.
+  const openFromList = useCallback(
+    (issue: Issue) => {
+      rememberListOrder(
+        issue.number,
+        flat.map((r) => r.issue.number),
+      );
+      onOpenIssue(issue);
+    },
+    [flat, onOpenIssue],
+  );
+
   useEffect(() => {
     if (cursor === null) return;
     rowRefs.current.get(cursor)?.scrollIntoView({ block: "nearest" });
@@ -457,13 +471,13 @@ export function IssueList({
         const row = cursor === null ? null : flat.find((r) => r.key === cursor);
         if (row) {
           e.preventDefault();
-          onOpenIssue(row.issue);
+          openFromList(row.issue);
         }
       }
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [flat, cursor, onOpenIssue, options.layout, openBulk]);
+  }, [flat, cursor, openFromList, options.layout, openBulk]);
 
   const setFilter = (next: ViewFilter) => {
     setUi({ filters: { ...(snap.ui.filters ?? {}), [key]: next } });
@@ -535,7 +549,7 @@ export function IssueList({
     }
     // A plain click opens the issue and leaves the picked set alone.
     pickAnchor(issue.number);
-    onOpenIssue(issue);
+    openFromList(issue);
   };
 
   // A bulk change is one command, so it is applied and saved once.
@@ -849,6 +863,7 @@ export function IssueList({
           issues={issues}
           team={team}
           options={options}
+          // The board remembers its own card order for previous and next.
           onOpenIssue={onOpenIssue}
           onNewInColumn={onNewInColumn}
           onChange={onDisplayChange}

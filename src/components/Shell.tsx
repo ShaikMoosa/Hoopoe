@@ -4,6 +4,8 @@ import { PALETTE } from "../palette";
 import logo from "../../assets/logo.png";
 import { activeTab, useApp } from "../store";
 import { inTauri } from "../backend";
+import type { ReactNode } from "react";
+import { CrumbSep, TeamCrumb, TeamGlyph } from "./Crumbs";
 import type { Snapshot, Tab } from "../backend/types";
 import {
   Avatar,
@@ -197,7 +199,6 @@ export const SIDEBAR_SECTIONS = [
   { id: "personal", label: "Personal" },
   { id: "workspace", label: "Workspace" },
   { id: "teams", label: "Your teams" },
-  { id: "whatsNew", label: "What's new" },
 ];
 
 function Sidebar() {
@@ -615,14 +616,6 @@ function Sidebar() {
           </div>
         ) : null}
       </div>
-
-      {shows("whatsNew") ? (
-        <div className="whats-new">
-          <div className="whats-new-art" />
-          <div className="whats-new-title">What&apos;s new in Hoopoe</div>
-          <div className="whats-new-body">Issues, projects and cycles, kept on this machine</div>
-        </div>
-      ) : null}
     </aside>
   );
 }
@@ -638,23 +631,23 @@ export function Header({
 }) {
   const snap = useApp((s) => s.snap);
   const team = snap?.store.teams.find((t) => t.name === context);
+  // A team context is a link to its issues; any other context is plain text.
+  let lead: ReactNode = <TeamGlyph />;
+  if (team) {
+    lead = <TeamCrumb team={team} />;
+  } else if (context) {
+    lead = (
+      <>
+        <TeamGlyph />
+        <span className="header-context">{context}</span>
+      </>
+    );
+  }
   return (
     <header className="header">
       <div className="header-left">
-        <span
-          className="header-team-glyph"
-          style={team ? { background: `rgb(${team.rgb.join(",")})` } : undefined}
-        >
-          <IconIssues size={11} color={PALETTE.white} />
-        </span>
-        {context ? (
-          <>
-            <span className="header-context">{context}</span>
-            <span className="header-sep">
-              <IconArrowRight size={13} color={PALETTE.dim} />
-            </span>
-          </>
-        ) : null}
+        {lead}
+        {context ? <CrumbSep /> : null}
         <span className="header-title">{title}</span>
         <button className="header-icon">
           <IconStar size={15} color={PALETTE.icon} />

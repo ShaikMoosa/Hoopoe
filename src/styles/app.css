@@ -113,6 +113,9 @@
 .main {
   flex: 1;
   min-width: 0;
+  /* A flex child grows to fit its content unless told otherwise; without this
+     a tall page pushes the window itself to scroll, hiding the titlebar. */
+  min-height: 0;
   display: flex;
   flex-direction: column;
 }
@@ -261,44 +264,12 @@
   padding-left: 10px;
 }
 
-.whats-new {
-  margin-top: auto;
-  margin-bottom: 10px;
-  border-radius: 10px;
-  background: var(--bg-sunken);
-  border: 1px solid var(--line-soft);
-  padding: 10px;
-}
-
-.whats-new-art {
-  height: 78px;
-  border-radius: 6px;
-  background: repeating-linear-gradient(
-    90deg,
-    var(--bg-raised) 0 1px,
-    transparent 1px 22px
-  );
-  margin-bottom: 10px;
-}
-
-.whats-new-title {
-  font-size: 12px;
-  font-weight: var(--fw-semibold);
-  color: var(--text-heading);
-}
-
-.whats-new-body {
-  font-size: 12px;
-  color: var(--text-secondary);
-  margin-top: 3px;
-  line-height: 1.35;
-}
-
 /* Content */
 
 .content {
   flex: 1;
   min-width: 0;
+  min-height: 0;
   display: flex;
   flex-direction: column;
   background: var(--bg-content);

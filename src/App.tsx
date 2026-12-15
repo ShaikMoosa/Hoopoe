@@ -793,6 +793,12 @@ export function App() {
               onOpenIssue={openInFull}
               teamRequest={teamRequest}
               reminderRequest={reminderRequest}
+              onOpenTab={(next) => {
+                // A crumb leaves the issue for another screen, so the
+                // full-screen view closes rather than covering it.
+                setFullscreenIssue(null);
+                openTab(next);
+              }}
               onDelete={() => {
                 setFullscreenIssue(null);
                 const t = snap.ui.tabs.find(
