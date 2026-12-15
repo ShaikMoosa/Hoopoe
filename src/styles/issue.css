@@ -81,6 +81,23 @@
   margin-top: 44px;
 }
 
+.sub-add {
+  height: 28px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 8px;
+  margin-left: -8px;
+  border-radius: 6px;
+  color: var(--text-secondary);
+  font-size: 13px;
+}
+
+.sub-add:hover {
+  background: var(--bg-menu-hover);
+  color: var(--text-body);
+}
+
 .sub-head {
   height: 32px;
   display: flex;
@@ -304,6 +321,11 @@
   color: var(--text-primary);
 }
 
+.comment-edit-actions button:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
 .comment-box {
   width: 790px;
   min-height: 80px;
@@ -436,10 +458,12 @@
   background: var(--bg-menu-hover);
 }
 
+/* The rail sits at the window's right edge, so its menus open leftwards from
+   the row's right edge; anchored on the left they ran past the window. */
 .rail-menu {
   position: absolute;
   top: 100%;
-  left: 0;
+  right: 0;
   z-index: var(--z-menu);
   min-width: 200px;
   max-height: min(420px, calc(100vh - 140px));

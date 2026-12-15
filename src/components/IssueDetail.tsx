@@ -17,6 +17,7 @@ import {
 } from "../selectors";
 import { copyText } from "../clipboard";
 import { listOrderFor, projectTab, rememberListOrder } from "../navigation";
+import { askConfirm, showToast } from "../feedback";
 import { CrumbSep, TeamCrumb } from "./Crumbs";
 import { Markdown } from "./Markdown";
 import "../styles/issue.css";
@@ -412,15 +413,25 @@ function ActivityBlock({
         { kind: "Created" as const, actor: issue.creator, day: issue.created, from: null, to: null },
         ...issue.events,
       ];
+  // Within a day, the sequence number the core stamps on each event and
+  // comment says which came first; items from before it existed carry 0 and
+  // keep their stored order.
   const items = [
     ...events.map((event) => ({
       day: event.day,
+      seq: event.seq ?? 0,
       event,
       comment: null as Comment | null,
       index: -1,
     })),
-    ...issue.comments.map((comment, index) => ({ day: comment.day, event: null, comment, index })),
-  ].sort((a, b) => a.day - b.day);
+    ...issue.comments.map((comment, index) => ({
+      day: comment.day,
+      seq: comment.seq ?? 0,
+      event: null,
+      comment,
+      index,
+    })),
+  ].sort((a, b) => a.day - b.day || a.seq - b.seq);
 
   return (
     <section className="activity">
@@ -470,14 +481,17 @@ function ActivityBlock({
                     Edit
                   </button>
                   <button
-                    onClick={() => {
-                      if (!window.confirm("Delete this comment?")) return;
-                      void run({
-                        type: "DeleteComment",
-                        number: issue.number,
-                        index: item.index,
-                      });
-                    }}
+                    onClick={() =>
+                      void askConfirm({
+                        title: "Delete this comment?",
+                        body: "This can't be undone.",
+                        confirmLabel: "Delete comment",
+                        danger: true,
+                      }).then((ok) => {
+                        if (!ok) return;
+                        void run({ type: "DeleteComment", number: issue.number, index: item.index });
+                      })
+                    }
                   >
                     Delete
                   </button>
@@ -505,8 +519,11 @@ function ActivityBlock({
                   />
                   <div className="comment-edit-actions">
                     <button onClick={() => setEditing(null)}>Cancel</button>
+                    {/* An emptied comment is not saved; deleting it is its own action. */}
                     <button
                       className="primary"
+                      disabled={!editing.body.trim()}
+                      title={editing.body.trim() ? undefined : "A comment cannot be empty. Use Delete to remove it."}
                       onClick={() => {
                         const body = editing.body.trim();
                         if (!body) return;
@@ -947,6 +964,10 @@ export function IssueDetail({
         const choices = store.projects.filter((p) => !p.archived && p.team === issue.team);
         return (
           <RailMenu>
+            <RailOption on={!issue.project} onClick={() => patch({ project: "", milestone: null })}>
+              <IconCube size={14} color={PALETTE.dim} />
+              No project
+            </RailOption>
             {choices.map((p) => (
               <RailOption key={p.name} on={p.name === issue.project} onClick={() => patch({ project: p.name })}>
                 <IconCube size={14} color={PALETTE.icon} />
@@ -1102,6 +1123,8 @@ export function IssueDetail({
   // The sub-issues block folds away, and the choice is kept with the window.
   const [adding, setAdding] = useState(false);
   const [newTitle, setNewTitle] = useState("");
+  /** No sub-issues and none being typed: the block is just an "Add" button. */
+  const noSubIssues = children.length === 0 && !adding;
   const folded = snap.ui.foldedSubIssues?.includes(issue.number) ?? false;
   const toggleFold = () =>
     setUi({
@@ -1256,6 +1279,14 @@ export function IssueDetail({
         )}
 
         <section className="sub-issues">
+          {/* With none yet, one quiet button stands in for an empty "0/0" header. */}
+          {noSubIssues ? (
+            <button className="sub-add" onClick={() => setAdding(true)}>
+              <IconPlus size={13} color={PALETTE.icon} />
+              Add sub-issue
+            </button>
+          ) : null}
+          {noSubIssues ? null : (
           <div className="sub-head">
             <button
               className="sub-fold"
@@ -1286,6 +1317,7 @@ export function IssueDetail({
               </button>
             </span>
           </div>
+          )}
           {adding ? (
             <input
               className="sub-new"
@@ -1662,7 +1694,7 @@ export function IssueDetail({
 
         <div className="rail-group">
           <div className="rail-heading">Project</div>
-          {row("project", <IconCube size={16} color={PALETTE.icon} />, issue.project)}
+          {row("project", <IconCube size={16} color={PALETTE.icon} />, issue.project || "No project")}
         </div>
       </aside>
     </div>
@@ -1681,6 +1713,7 @@ export function IssueHeader({
   issue: Issue;
   projectName: string;
   onOpenIssue: (n: number) => void;
+  /** Asks to delete this issue; the app confirms, deletes and offers Undo. */
   onDelete: () => void;
   /** Ctrl Shift M asked for the team picker. */
   teamRequest?: { nonce: number } | null;
@@ -1765,20 +1798,22 @@ export function IssueHeader({
   /** Moving to another team keeps the issue's project only when that project
    *  belongs to the new team; otherwise the issue lands in the new team's
    *  first project, and a milestone from the old project is cleared. */
-  const moveToTeam = (name: string) => {
+  const moveToTeam = async (name: string) => {
     setTeamOpen(false);
     if (name === issue.team) return;
     const project = store.projects.find((p) => p.name === issue.project);
     const needsProject = project !== undefined && project.team !== name;
     const fallback = store.projects.find((p) => p.team === name);
     if (needsProject && !fallback) {
-      window.alert(`Team ${name} has no project to hold the issue. Create one first.`);
+      showToast(`Team ${name} has no project to hold the issue. Create one first.`);
       return;
     }
     if (needsProject) {
-      const ok = window.confirm(
-        `Move ${key} to ${name}? Its project ${project!.name} belongs to ${project!.team}, so the issue will move to ${fallback!.name}.`,
-      );
+      const ok = await askConfirm({
+        title: `Move ${key} to ${name}?`,
+        body: `Its project ${project!.name} belongs to ${project!.team}, so the issue will move to ${fallback!.name}.`,
+        confirmLabel: "Move issue",
+      });
       if (!ok) return;
     }
     void run({
@@ -1939,8 +1974,8 @@ export function IssueHeader({
                 "Ctrl Del",
                 () => {
                   setMenuOpen(false);
-                  if (!window.confirm(`Delete ${key}? Its sub-issues are deleted too.`)) return;
-                  void run({ type: "DeleteIssue", number: issue.number }).then(onDelete);
+                  // The app asks, deletes, leaves the tab and offers Undo.
+                  onDelete();
                 },
                 true,
               )}
@@ -1998,7 +2033,7 @@ export function IssueHeader({
                   <button
                     key={t.name}
                     className="issue-menu-item"
-                    onClick={() => moveToTeam(t.name)}
+                    onClick={() => void moveToTeam(t.name)}
                   >
                     <span>
                       {t.name} <span className="menu-dim">{t.key}</span>

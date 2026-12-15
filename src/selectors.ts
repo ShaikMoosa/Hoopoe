@@ -509,7 +509,9 @@ export function bucketOf(
         },
       ];
     case "Project":
-      return [{ key: issue.project, label: issue.project, status: null, kind: "project" }];
+      return [
+        { key: issue.project, label: issue.project || "No project", status: null, kind: "project" },
+      ];
     case "Label":
       if (issue.labels.length === 0) {
         return [{ key: "No label", label: "No label", status: null, kind: "label" }];
@@ -681,6 +683,23 @@ export function estimateLabel(scale: string | undefined, points: number): string
 export function visibleIssues(store: Store): Issue[] {
   const hidden = new Set(store.projects.filter((p) => p.archived).map((p) => p.name));
   return store.issues.filter((i) => !i.deleted && !hidden.has(i.project));
+}
+
+/** An issue and every sub-issue under it, at any depth: what deleting or
+ *  restoring the issue takes with it. */
+export function issueTree(issues: readonly Issue[], number: number): Set<number> {
+  const tree = new Set<number>([number]);
+  let grew = true;
+  while (grew) {
+    grew = false;
+    for (const i of issues) {
+      if (i.parent !== null && tree.has(i.parent) && !tree.has(i.number)) {
+        tree.add(i.number);
+        grew = true;
+      }
+    }
+  }
+  return tree;
 }
 
 /** Where an issue sits in its team's issue list, newest first, and its

@@ -222,7 +222,7 @@ export const Row = memo(function Row({
             {prs.length === 1 ? prs[0].label : `${prs.length} PRs`}
           </span>
         ) : null}
-        {show("Project") ? (
+        {show("Project") && issue.project ? (
           <span className="chip project">
             <ChipIcon>
               <IconCube size={13} color={PALETTE.icon} />

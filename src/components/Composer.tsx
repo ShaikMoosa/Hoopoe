@@ -2,7 +2,8 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { PALETTE } from "../palette";
 import { useApp } from "../store";
 import "../styles/composer.css";
-import type { Priority, Status } from "../backend/types";
+import type { Issue, Priority, Status } from "../backend/types";
+import { showToast } from "../feedback";
 import { Avatar, IconClose, IconPerson, IconPlus, PriorityIcon, StatusIcon } from "./Icons";
 import { issueKey, orderedStates, statusFlavor, statusLabel } from "../selectors";
 
@@ -24,7 +25,10 @@ export function IssueComposer({
   project,
   preset,
   onClose,
+  onCreated,
 }: {
+  /** Opens an issue the composer just filed, from the "Created" toast. */
+  onCreated?: (issue: Issue) => void;
   open: boolean;
   fullscreen: boolean;
   team: string;
@@ -84,7 +88,9 @@ export function IssueComposer({
     setPriority(preset?.priority ?? "None");
     setAssignee(preset?.assignee ?? null);
     setLabels(preset?.labels ?? []);
-    setProjectName(preset?.project ?? project ?? projects[0]?.name ?? "");
+    // A project is filled in only when the composer opens from one (its page
+    // or a preset); otherwise the issue starts with no project.
+    setProjectName(preset?.project ?? project ?? "");
     setParent(preset?.parent ?? null);
     setTriage(false);
     setTargetTeam(preset?.team ?? team);
@@ -143,6 +149,16 @@ export function IssueComposer({
     }).then(() => {
       if (preset?.draftId) void run({ type: "DeleteDraft", id: preset.draftId });
       onClose();
+      // The newest issue is the one just filed: say so, with a way to it.
+      const created = useApp
+        .getState()
+        .snap?.store.issues.reduce<Issue | null>(
+          (top, i) => (top === null || i.number > top.number ? i : top),
+          null,
+        );
+      if (!created) return;
+      const key = issueKey(created, useApp.getState().snap!.store.teams);
+      showToast(`Created ${key}`, { label: "Open", run: () => onCreated?.(created) });
     });
   };
 
@@ -351,16 +367,16 @@ export function IssueComposer({
                   ))
               : null}
             {menu === "project"
-              ? projects.map((p) => (
+              ? [{ name: "" }, ...projects].map((p) => (
                   <button
-                    key={p.name}
+                    key={p.name || "none"}
                     className={`cp-option${p.name === projectName ? " on" : ""}`}
                     onClick={() => {
                       setProjectName(p.name);
                       setMenu(null);
                     }}
                   >
-                    {p.name}
+                    {p.name || "No project"}
                   </button>
                 ))
               : null}

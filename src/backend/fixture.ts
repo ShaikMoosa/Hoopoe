@@ -323,7 +323,14 @@ function recordEvents(
       to: after.labels.length === 0 ? "No labels" : after.labels.join(", "),
     });
   }
-  after.events.push(...events);
+  after.events.push(...events.map((e) => ({ ...e, seq: takeSeq(store) })));
+}
+
+/** The next event or comment sequence number, as `Store::take_seq` in the
+ *  core: later things get larger numbers, so a day's activity has an order. */
+function takeSeq(store: Snapshot["store"]): number {
+  store.seq = (store.seq ?? 0) + 1;
+  return store.seq;
 }
 
 /** Applies one patch to one issue: guards the parent, records the change and
@@ -523,7 +530,9 @@ export function fixtureBackend() {
             subscribers: [store.me],
             relations: [],
             status_since: now,
-            events: [{ kind: "Created", actor: store.me, day: now, from: null, to: null }],
+            events: [
+              { kind: "Created", actor: store.me, day: now, seq: takeSeq(store), from: null, to: null },
+            ],
             deleted: false,
           };
           store.issues.unshift(issue);
@@ -574,7 +583,14 @@ export function fixtureBackend() {
           }
           if (back > 0) {
             const issue = store.issues.find((i) => i.number === command.number);
-            issue?.events.push({ kind: "Restored", actor: store.me, day: now, from: null, to: null });
+            issue?.events.push({
+              kind: "Restored",
+              actor: store.me,
+              day: now,
+              seq: takeSeq(store),
+              from: null,
+              to: null,
+            });
             if (store.last_deleted === command.number) store.last_deleted = null;
           }
           break;
@@ -720,6 +736,7 @@ export function fixtureBackend() {
               author: store.me,
               body: command.body,
               day: now,
+              seq: takeSeq(store),
               attachment: command.attachment ?? null,
               reactions: [],
             });

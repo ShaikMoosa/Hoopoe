@@ -117,16 +117,19 @@ const scenarios = [
     },
   },
   {
-    name: "says what is not in Hoopoe",
+    name: "does not offer what is not in Hoopoe",
     async run(page) {
-      await page.locator(".rail-item", { hasText: "Agent" }).first().click();
-      await page.waitForSelector(".not-in-hoopoe");
-      const agent = await page.locator(".not-in-hoopoe").innerText();
-      if (!/hosted model/i.test(agent)) fail(this.name, "the agent screen does not say why");
-      await page.locator(".rail-item", { hasText: "Automations" }).first().click();
-      await page.waitForSelector(".not-in-hoopoe");
-      const automations = await page.locator(".not-in-hoopoe").innerText();
-      if (!/scheduler/i.test(automations)) fail(this.name, "automations do not say why");
+      for (const label of ["Agent", "Automations"]) {
+        const items = await page.locator(".rail-item", { hasText: label }).count();
+        if (items > 0) fail(this.name, `the sidebar still offers ${label}`);
+      }
+      await chord(page, "g", "k");
+      await page.waitForSelector(".set-list");
+      const listed = await page.locator(".set-list").innerText();
+      for (const label of ["AI & agents", "Automations", "SLAs", "Pulse"]) {
+        if (listed.includes(label)) fail(this.name, `settings still list ${label}`);
+      }
+      if ((await page.locator(".cm-ask").count()) > 0) fail(this.name, "Ctrl K still offers Ask");
     },
   },
   {

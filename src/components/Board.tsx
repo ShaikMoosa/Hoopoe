@@ -102,7 +102,7 @@ function BoardCard({
       </div>
       <div className="card-chips">
         {show("Priority") ? <PriorityIcon priority={issue.priority} size={14} /> : null}
-        {show("Project") ? (
+        {show("Project") && issue.project ? (
           <span className="chip project">
             <IconCube size={13} color={PALETTE.icon} />
             {issue.project}

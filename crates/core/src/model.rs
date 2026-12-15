@@ -587,6 +587,10 @@ pub struct Comment {
     pub author: String,
     pub body: String,
     pub day: i64,
+    /// Order within the day across comments and events (`Store::take_seq`);
+    /// 0 in a file written before it existed.
+    #[serde(default)]
+    pub seq: u64,
     /// The file attached to the comment. The store keeps its name and size;
     /// the file itself stays where the person picked it from.
     #[serde(default)]
@@ -633,6 +637,10 @@ pub struct IssueEvent {
     pub kind: IssueEventKind,
     pub actor: String,
     pub day: i64,
+    /// Order within the day across comments and events (`Store::take_seq`);
+    /// 0 in a file written before it existed.
+    #[serde(default)]
+    pub seq: u64,
     #[serde(default)]
     pub from: Option<String>,
     #[serde(default)]
@@ -833,6 +841,10 @@ pub struct Store {
     pub issues: Vec<Issue>,
     pub views: Vec<SavedView>,
     pub next_number: u32,
+    /// The last sequence number handed to an issue event or comment. Days
+    /// alone cannot order two things that happened on the same day.
+    #[serde(default)]
+    pub seq: u64,
     /// The day the inbox was last opened; comments after it count as unread.
     #[serde(default)]
     pub inbox_seen: i64,
@@ -1023,6 +1035,13 @@ impl Store {
         let n = self.next_number;
         self.next_number += 1;
         n
+    }
+
+    /// The next sequence number for an event or comment: later things get
+    /// larger numbers, so the activity thread can order a single day.
+    pub fn take_seq(&mut self) -> u64 {
+        self.seq += 1;
+        self.seq
     }
 
     /// Removes an issue. Returns false when there is no such issue.

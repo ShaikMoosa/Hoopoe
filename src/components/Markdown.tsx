@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { linkAt } from "../markdown";
 import "../styles/markdown.css";
 
 /** Only these schemes become links; anything else renders as plain text, so a
@@ -55,20 +56,20 @@ function inlineNodes(text: string, next: () => number): ReactNode[] {
       }
     }
     if (rest[0] === "[") {
-      const match = /^\[([^\]]*)\]\(([^)\s]+)\)/.exec(rest);
-      if (match) {
+      const link = linkAt(rest);
+      if (link) {
         flush();
-        const label = inlineNodes(match[1], next);
+        const label = inlineNodes(link.label, next);
         nodes.push(
-          SAFE_URL.test(match[2]) ? (
-            <a key={next()} href={match[2]} target="_blank" rel="noreferrer">
+          SAFE_URL.test(link.url) ? (
+            <a key={next()} href={link.url} target="_blank" rel="noreferrer">
               {label}
             </a>
           ) : (
             label
           ),
         );
-        i += match[0].length;
+        i += link.length;
         continue;
       }
     }

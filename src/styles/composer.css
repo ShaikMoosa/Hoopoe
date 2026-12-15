@@ -9,6 +9,8 @@
   align-items: flex-start;
   /* A dialog centres on the content, not on the window behind the sidebar. */
   padding-left: var(--sidebar-w);
+  /* Dim the page so the dialog reads as in front of it. */
+  background: rgba(8, 8, 9, 0.45);
 }
 
 .cp-backdrop.no-sidebar,

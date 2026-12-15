@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { useApp } from "../store";
+import { askConfirm } from "../feedback";
 import { documentsForTab, groupDocumentsByMonth, issueKey, type DocumentTab } from "../selectors";
 import { PALETTE } from "../palette";
 import type { Document, Issue } from "../backend/types";
@@ -257,10 +258,15 @@ export function DocumentPage({
         <button
           className="round-btn"
           title="Delete this document"
-          onClick={() => {
-            if (!window.confirm(`Delete ${doc.title}?`)) return;
-            void run({ type: "DeleteDocument", id: doc.id }).then(onDeleted);
-          }}
+          onClick={() =>
+            void askConfirm({
+              title: `Delete ${doc.title}?`,
+              confirmLabel: "Delete document",
+              danger: true,
+            }).then((ok) => {
+              if (ok) void run({ type: "DeleteDocument", id: doc.id }).then(onDeleted);
+            })
+          }
         >
           <IconClose size={14} color={PALETTE.icon} />
         </button>
