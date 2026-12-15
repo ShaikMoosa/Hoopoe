@@ -689,10 +689,23 @@ export function visibleIssues(store: Store): Issue[] {
 export function issueNeighbours(
   store: Store,
   issue: Issue,
+  /** The rows of the list the issue was opened from, top to bottom. When the
+   *  issue is one of them, previous and next walk that list; otherwise they
+   *  walk the team's issues, newest first. */
+  order: readonly number[] | null = null,
 ): { index: number; total: number; prev: Issue | null; next: Issue | null } {
-  const siblings = store.issues
-    .filter((i) => i.team === issue.team && !i.deleted)
-    .sort((a, b) => b.number - a.number);
+  const byNumber = new Map(store.issues.map((i) => [i.number, i]));
+  const fromList =
+    order && order.includes(issue.number)
+      ? Array.from(new Set(order))
+          .map((n) => byNumber.get(n))
+          .filter((i): i is Issue => i !== undefined && !i.deleted)
+      : null;
+  const siblings =
+    fromList ??
+    store.issues
+      .filter((i) => i.team === issue.team && !i.deleted)
+      .sort((a, b) => b.number - a.number);
   const at = siblings.findIndex((i) => i.number === issue.number);
   return {
     index: at,

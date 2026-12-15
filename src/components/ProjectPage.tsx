@@ -2,6 +2,8 @@ import { Fragment, useEffect, useMemo, useState } from "react";
 import { PALETTE } from "../palette";
 import { useApp, displayFor } from "../store";
 import { childProgress, PRIORITY_LABEL } from "../selectors";
+import { projectsTab } from "../navigation";
+import { CrumbSep, TeamCrumb, TeamGlyph } from "./Crumbs";
 import "../styles/project.css";
 import type { Issue, Priority, Project, ProjectStatus, Status, Store } from "../backend/types";
 import {
@@ -1181,20 +1183,22 @@ export function ProjectPage({
 export function ProjectHeader({ project }: { project: Project }) {
   const snap = useApp((s) => s.snap)!;
   const run = useApp((s) => s.run);
+  const openTab = useApp((s) => s.openTab);
   const team = snap.store.teams.find((t) => t.name === project.team);
   const favourite = snap.store.favourite_projects.includes(project.name);
   return (
     <header className="header">
       <div className="header-left">
-        <span
-          className="header-team-glyph"
-          style={team ? { background: `rgb(${team.rgb.join(",")})` } : undefined}
+        {team ? <TeamCrumb team={team} /> : <TeamGlyph />}
+        {team ? <CrumbSep /> : null}
+        <button
+          className="header-crumb"
+          title="Open projects"
+          onClick={() => openTab(projectsTab(team ? team.name : null))}
         >
-          <IconPerson size={11} color={PALETTE.white} />
-        </span>
-        <span className="header-sep">
-          <IconArrowRight size={13} color={PALETTE.dim} />
-        </span>
+          Projects
+        </button>
+        <CrumbSep />
         <IconCube size={15} color={PALETTE.icon} />
         <span className="header-title">{project.name}</span>
         <button

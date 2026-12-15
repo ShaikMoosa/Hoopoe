@@ -569,3 +569,26 @@ test("issue neighbours step newest first and skip deleted issues", () => {
   assert.equal(lonely.prev, null);
   assert.equal(lonely.next, null);
 });
+
+test("issue neighbours follow the list the issue was opened from", () => {
+  const a = issue({ number: 1 });
+  const b = issue({ number: 2 });
+  const gone = issue({ number: 3, deleted: true });
+  const d = issue({ number: 4 });
+  const other = issue({ number: 5, team: "Other" });
+  const store = { issues: [a, b, gone, d, other], projects: [] };
+  const of = (n, order) => issueNeighbours(store, store.issues.find((i) => i.number === n), order);
+
+  // The list showed 2, 5, 3, 1, with 2 repeated as a parent's context row.
+  const order = [2, 5, 3, 2, 1];
+  const middle = of(5, order);
+  assert.equal(middle.total, 3, "duplicates and deleted rows are dropped");
+  assert.equal(middle.index, 1);
+  assert.equal(middle.prev.number, 2);
+  assert.equal(middle.next.number, 1, "next is the next row, across teams, skipping deleted 3");
+
+  // An issue the list does not hold falls back to the team order.
+  const outside = of(4, order);
+  assert.equal(outside.total, 3);
+  assert.equal(outside.next.number, 2);
+});
