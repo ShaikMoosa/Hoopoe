@@ -1781,16 +1781,15 @@ export function IssueHeader({
     ["In a week", today + 7, "in a week"],
   ];
   /** Reminders are kept by day; this names one the way a person says it. */
-  const remindDay = (day: number) =>
-    day === today
-      ? "today"
-      : day === today + 1
-        ? "tomorrow"
-        : new Date(day * 86400000).toLocaleDateString("en-US", {
-            month: "short",
-            day: "numeric",
-            timeZone: "UTC",
-          });
+  const remindDay = (day: number) => {
+    if (day === today) return "today";
+    if (day === today + 1) return "tomorrow";
+    return new Date(day * 86400000).toLocaleDateString("en-US", {
+      month: "short",
+      day: "numeric",
+      timeZone: "UTC",
+    });
+  };
   const setReminder = (day: number | null) => {
     setRemindOpen(false);
     const before = issue.remind;

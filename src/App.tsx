@@ -687,61 +687,61 @@ export function App() {
 
   /** The ways a screen opens another, bound to the pane it is drawn in. */
   const navigation = (openTab: (tab: Tab) => void) => {
-  const openIssue = (issue: Issue) => {
-    const key = store.teams.find((t) => t.name === issue.team)?.key ?? "ISS";
-    openTab({
-      id: `issue:${issue.number}`,
-      kind: "issue",
-      team: issue.team,
-      target: String(issue.number),
-      view: null,
-      title: `${key}-${issue.number} ${issue.title}`,
-    });
-  };
-
-  const openDocument = (id: number) => {
-    const doc = useApp.getState().snap?.store.documents.find((d) => d.id === id);
-    openTab({
-      id: `document:${id}`,
-      kind: "document",
-      team: null,
-      target: String(id),
-      view: null,
-      title: doc?.title ?? "Document",
-    });
-  };
-
-  const openScreen = (kind: Tab["kind"], title: string) =>
-    openTab({ id: `${kind}::all`, kind, team: null, target: null, view: "all", title });
-
-  /** Creates a document and opens it, so the new page is where the person is. */
-  const createDocument = (teamName: string | null = null) => {
-    void useApp
-      .getState()
-      .run({ type: "CreateDocument", title: "Untitled document", body: "", team: teamName })
-      .then(() => {
-        const docs = useApp.getState().snap?.store.documents ?? [];
-        const newest = docs.slice().sort((a, b) => b.id - a.id)[0];
-        if (newest) openDocument(newest.id);
+    const openIssue = (issue: Issue) => {
+      const key = store.teams.find((t) => t.name === issue.team)?.key ?? "ISS";
+      openTab({
+        id: `issue:${issue.number}`,
+        kind: "issue",
+        team: issue.team,
+        target: String(issue.number),
+        view: null,
+        title: `${key}-${issue.number} ${issue.title}`,
       });
-  };
+    };
 
-  const openCycle = (name: string) => {
-    openTab({
-      id: `cycle:${name}`,
-      kind: "cycle",
-      team: null,
-      target: name,
-      view: null,
-      title: name,
-    });
-  };
+    const openDocument = (id: number) => {
+      const doc = useApp.getState().snap?.store.documents.find((d) => d.id === id);
+      openTab({
+        id: `document:${id}`,
+        kind: "document",
+        team: null,
+        target: String(id),
+        view: null,
+        title: doc?.title ?? "Document",
+      });
+    };
 
-  const openIssueByNumber = (n: number) => {
-    const issue = store.issues.find((i) => i.number === n);
-    if (issue) openIssue(issue);
-  };
-  return { openIssue, openDocument, openScreen, createDocument, openCycle, openIssueByNumber };
+    const openScreen = (kind: Tab["kind"], title: string) =>
+      openTab({ id: `${kind}::all`, kind, team: null, target: null, view: "all", title });
+
+    /** Creates a document and opens it, so the new page is where the person is. */
+    const createDocument = (teamName: string | null = null) => {
+      void useApp
+        .getState()
+        .run({ type: "CreateDocument", title: "Untitled document", body: "", team: teamName })
+        .then(() => {
+          const docs = useApp.getState().snap?.store.documents ?? [];
+          const newest = docs.slice().sort((a, b) => b.id - a.id)[0];
+          if (newest) openDocument(newest.id);
+        });
+    };
+
+    const openCycle = (name: string) => {
+      openTab({
+        id: `cycle:${name}`,
+        kind: "cycle",
+        team: null,
+        target: name,
+        view: null,
+        title: name,
+      });
+    };
+
+    const openIssueByNumber = (n: number) => {
+      const issue = store.issues.find((i) => i.number === n);
+      if (issue) openIssue(issue);
+    };
+    return { openIssue, openDocument, openScreen, createDocument, openCycle, openIssueByNumber };
   };
   const { openIssue, openScreen } = navigation(openTab);
   const openMainTab = openTab;
