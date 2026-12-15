@@ -401,7 +401,10 @@ export function IssueList({
   // next buttons walk the same rows.
   const openFromList = useCallback(
     (issue: Issue) => {
-      rememberListOrder(flat.map((r) => r.issue.number));
+      rememberListOrder(
+        issue.number,
+        flat.map((r) => r.issue.number),
+      );
       onOpenIssue(issue);
     },
     [flat, onOpenIssue],

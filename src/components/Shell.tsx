@@ -4,7 +4,8 @@ import { PALETTE } from "../palette";
 import logo from "../../assets/logo.png";
 import { activeTab, useApp } from "../store";
 import { inTauri } from "../backend";
-import { teamIssuesTab } from "../navigation";
+import type { ReactNode } from "react";
+import { CrumbSep, TeamCrumb, TeamGlyph } from "./Crumbs";
 import type { Snapshot, Tab } from "../backend/types";
 import {
   Avatar,
@@ -629,35 +630,24 @@ export function Header({
   onNewIssue: () => void;
 }) {
   const snap = useApp((s) => s.snap);
-  const openTab = useApp((s) => s.openTab);
   const team = snap?.store.teams.find((t) => t.name === context);
+  // A team context is a link to its issues; any other context is plain text.
+  let lead: ReactNode = <TeamGlyph />;
+  if (team) {
+    lead = <TeamCrumb team={team} />;
+  } else if (context) {
+    lead = (
+      <>
+        <TeamGlyph />
+        <span className="header-context">{context}</span>
+      </>
+    );
+  }
   return (
     <header className="header">
       <div className="header-left">
-        <span
-          className="header-team-glyph"
-          style={team ? { background: `rgb(${team.rgb.join(",")})` } : undefined}
-        >
-          <IconIssues size={11} color={PALETTE.white} />
-        </span>
-        {context ? (
-          <>
-            {team ? (
-              <button
-                className="header-crumb"
-                title={`Open ${team.name} issues`}
-                onClick={() => openTab(teamIssuesTab(team.name))}
-              >
-                {context}
-              </button>
-            ) : (
-              <span className="header-context">{context}</span>
-            )}
-            <span className="header-sep">
-              <IconArrowRight size={13} color={PALETTE.dim} />
-            </span>
-          </>
-        ) : null}
+        {lead}
+        {context ? <CrumbSep /> : null}
         <span className="header-title">{title}</span>
         <button className="header-icon">
           <IconStar size={15} color={PALETTE.icon} />

@@ -171,8 +171,8 @@ export function SettingsScreen({
     },
     asks: { reason: "Asks are a hosted question-and-answer surface. Hoopoe has none." },
   };
-  const notBuilt = deferred[current.id];
-  if (notBuilt) {
+  const placeholderPage = deferred[current.id];
+  if (placeholderPage) {
     return (
       <ShellFrame title={`Settings › ${current.label}`} sidebar={sidebar}>
         <div className="set-page">
@@ -180,10 +180,10 @@ export function SettingsScreen({
           <p className="set-blurb">{current.blurb}</p>
           <NotInHoopoe
             title={
-              notBuilt.built ? "Nothing to configure" : `${current.label} is not part of Hoopoe`
+              placeholderPage.built ? "Nothing to configure" : `${current.label} is not part of Hoopoe`
             }
-            reason={notBuilt.reason}
-            action={notBuilt.action}
+            reason={placeholderPage.reason}
+            action={placeholderPage.action}
           />
         </div>
       </ShellFrame>

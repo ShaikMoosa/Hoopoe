@@ -2,7 +2,8 @@ import { Fragment, useEffect, useMemo, useState } from "react";
 import { PALETTE } from "../palette";
 import { useApp, displayFor } from "../store";
 import { childProgress, PRIORITY_LABEL } from "../selectors";
-import { projectsTab, teamIssuesTab } from "../navigation";
+import { projectsTab } from "../navigation";
+import { CrumbSep, TeamCrumb, TeamGlyph } from "./Crumbs";
 import "../styles/project.css";
 import type { Issue, Priority, Project, ProjectStatus, Status, Store } from "../backend/types";
 import {
@@ -16,7 +17,6 @@ import {
   IconCube,
   IconDisplay,
   IconFilter,
-  IconIssues,
   IconMore,
   IconPerson,
   IconPlus,
@@ -1189,26 +1189,8 @@ export function ProjectHeader({ project }: { project: Project }) {
   return (
     <header className="header">
       <div className="header-left">
-        <span
-          className="header-team-glyph"
-          style={team ? { background: `rgb(${team.rgb.join(",")})` } : undefined}
-        >
-          <IconIssues size={11} color={PALETTE.white} />
-        </span>
-        {team ? (
-          <>
-            <button
-              className="header-crumb"
-              title={`Open ${team.name} issues`}
-              onClick={() => openTab(teamIssuesTab(team.name))}
-            >
-              {team.name}
-            </button>
-            <span className="header-sep">
-              <IconArrowRight size={13} color={PALETTE.dim} />
-            </span>
-          </>
-        ) : null}
+        {team ? <TeamCrumb team={team} /> : <TeamGlyph />}
+        {team ? <CrumbSep /> : null}
         <button
           className="header-crumb"
           title="Open projects"
@@ -1216,9 +1198,7 @@ export function ProjectHeader({ project }: { project: Project }) {
         >
           Projects
         </button>
-        <span className="header-sep">
-          <IconArrowRight size={13} color={PALETTE.dim} />
-        </span>
+        <CrumbSep />
         <IconCube size={15} color={PALETTE.icon} />
         <span className="header-title">{project.name}</span>
         <button

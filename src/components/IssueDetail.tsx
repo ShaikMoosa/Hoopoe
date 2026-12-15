@@ -16,7 +16,8 @@ import {
   statusLabel,
 } from "../selectors";
 import { copyText } from "../clipboard";
-import { lastListOrder, projectTab, teamIssuesTab } from "../navigation";
+import { listOrderFor, projectTab, rememberListOrder } from "../navigation";
+import { CrumbSep, TeamCrumb } from "./Crumbs";
 import { Markdown } from "./Markdown";
 import "../styles/issue.css";
 import type {
@@ -42,7 +43,6 @@ import {
   IconClose,
   IconCube,
   IconFilter,
-  IconIssues,
   IconPaperclip,
   IconPerson,
   IconPlus,
@@ -50,7 +50,6 @@ import {
   IconSliders,
   IconStar,
   IconStarFilled,
-  IconArrowRight,
   IconBell,
   IconLink,
   IconCopy,
@@ -1708,7 +1707,14 @@ export function IssueHeader({
   const [teamOpen, setTeamOpen] = useState(false);
   const [remindOpen, setRemindOpen] = useState(false);
   const lastRemind = useRef(reminderRequest?.nonce ?? 0);
-  const neighbours = issueNeighbours(store, issue, lastListOrder());
+  const listOrder = listOrderFor(issue.number);
+  const neighbours = issueNeighbours(store, issue, listOrder);
+  // Stepping to the next issue keeps walking the same list.
+  const step = (to: Issue | null) => {
+    if (!to) return;
+    if (listOrder) rememberListOrder(to.number, listOrder);
+    onOpenIssue(to.number);
+  };
   const lastTeam = useRef(teamRequest?.nonce ?? 0);
 
   useEffect(() => {
@@ -1833,30 +1839,10 @@ export function IssueHeader({
   return (
     <header className="header">
       <div className="header-left">
-        {team ? (
-          <>
-            <span
-              className="header-team-glyph"
-              style={{ background: `rgb(${team.rgb.join(",")})` }}
-            >
-              <IconIssues size={11} color={PALETTE.white} />
-            </span>
-            <button
-              className="header-crumb"
-              title={`Open ${team.name} issues`}
-              onClick={() => openTab(teamIssuesTab(team.name))}
-            >
-              {team.name}
-            </button>
-          </>
-        ) : null}
+        {team ? <TeamCrumb team={team} onOpenTab={onOpenTab} /> : null}
+        {team && project ? <CrumbSep /> : null}
         {project ? (
           <>
-            {team ? (
-              <span className="header-sep">
-                <IconArrowRight size={13} color={PALETTE.dim} />
-              </span>
-            ) : null}
             <IconCube size={15} color={PALETTE.icon} />
             <button
               className="header-crumb"
@@ -1869,17 +1855,13 @@ export function IssueHeader({
         ) : null}
         {parent ? (
           <>
-            <span className="header-sep">
-              <IconArrowRight size={13} color={PALETTE.dim} />
-            </span>
+            <CrumbSep />
             <button className="header-crumb" onClick={() => onOpenIssue(parent.number)}>
               {issueKey(parent, store.teams)} {parent.title}
             </button>
           </>
         ) : null}
-        <span className="header-sep">
-          <IconArrowRight size={13} color={PALETTE.dim} />
-        </span>
+        <CrumbSep />
         <span className="header-title">
           {key} {issue.title}
         </span>
@@ -2040,7 +2022,7 @@ export function IssueHeader({
               className="header-icon"
               title="Previous issue"
               disabled={!neighbours.prev}
-              onClick={() => neighbours.prev && onOpenIssue(neighbours.prev.number)}
+              onClick={() => step(neighbours.prev)}
             >
               ↑
             </button>
@@ -2048,7 +2030,7 @@ export function IssueHeader({
               className="header-icon"
               title="Next issue"
               disabled={!neighbours.next}
-              onClick={() => neighbours.next && onOpenIssue(neighbours.next.number)}
+              onClick={() => step(neighbours.next)}
             >
               ↓
             </button>

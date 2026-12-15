@@ -316,7 +316,7 @@ export function Board({
       columns.flatMap((group) => cardsOf(group, lane.issues).map((i) => i.number)),
     );
   const openFromBoard = (issue: Issue) => {
-    rememberListOrder(boardOrder());
+    rememberListOrder(issue.number, boardOrder());
     onOpenIssue(issue);
   };
 
