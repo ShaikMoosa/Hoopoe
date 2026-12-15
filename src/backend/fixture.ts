@@ -1,4 +1,7 @@
 import seed from "../../seed/workspace.json";
+// Statuses are workflow state names; an old built-in id ("InProgress") from a
+// file written before states were data reads as its name.
+import { statusName } from "../selectors";
 import type {
   Command,
   Issue,
@@ -195,17 +198,6 @@ function under(store: Snapshot["store"], candidate: number, of: number): boolean
   return false;
 }
 
-// Statuses are workflow state names ("In Progress", or any custom name). A file
-// written before states were data can still hold an old built-in id
-// ("InProgress"), which reads as its display name.
-const LEGACY_STATUS_LABEL: Record<string, string> = {
-  InProgress: "In Progress",
-  InReview: "In Review",
-};
-
-function statusName(status: string): string {
-  return LEGACY_STATUS_LABEL[status] ?? status;
-}
 
 /** The seed workflow states, mirroring the core's built-in seven. */
 function defaultWorkflowStates() {
