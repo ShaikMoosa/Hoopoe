@@ -268,8 +268,8 @@ function SettingsBody({ page: current }: { page: SettingsPage }) {
       return (
         <>
         <p className="set-note">
-          The reference configures update reminders here. Hoopoe has no reminders; this lists the
-          updates already written on each project.
+          Every update written on a project. Hoopoe does not ask for updates on a schedule; post
+          one from the project's page.
         </p>
         <section className="set-card">
           <h2>Project updates</h2>

@@ -25,7 +25,7 @@ function formatShort(day: number): string {
 
 function LabelChip({ name, rgb }: { name: string; rgb: [number, number, number] }) {
   return (
-    <span className="chip">
+    <span className="chip label">
       <ChipIcon>
         <i className="chip-dot" style={{ background: `rgb(${rgb.join(",")})` }} />
       </ChipIcon>
@@ -238,7 +238,7 @@ export const Row = memo(function Row({
           )
         ) : null}
         {show("Milestone") && issue.milestone ? (
-          <span className="chip">
+          <span className="chip milestone">
             <ChipIcon>
               <IconTarget size={12} color={PALETTE.icon} />
             </ChipIcon>

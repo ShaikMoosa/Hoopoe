@@ -65,3 +65,42 @@ export function projectTab(project: { name: string; team: string | null }): Tab 
     title: project.name,
   };
 }
+
+/** The tab strip as split view needs it. */
+export interface SplitState {
+  tabs: Tab[];
+  active: number;
+  splitTab: string | null;
+}
+
+/** What opening `tab` in split view's right pane changes: that pane's own
+ *  tab, never the active one. A tab already open is shown rather than
+ *  opened twice; the left pane's own tab closes the split, since both panes
+ *  would show the same screen. Null when nothing changes. */
+export function openInSplitPatch(
+  ui: SplitState,
+  tab: Tab,
+): Partial<SplitState> | null {
+  const pane = ui.tabs.findIndex((t) => t.id === ui.splitTab);
+  if (pane < 0 || ui.tabs[pane].id === tab.id) return null;
+  const at = ui.tabs.findIndex((t) => t.id === tab.id);
+  if (at === ui.active) return { splitTab: null };
+  if (at >= 0) return { splitTab: tab.id };
+  const tabs = [...ui.tabs];
+  tabs[pane] = tab;
+  return { tabs, splitTab: tab.id };
+}
+
+/** What starting split view changes: the right pane shows the tab after the
+ *  active one, or any other. With a single tab it gets a copy of it under a
+ *  new id, so the panes can then go separate ways. */
+export function startSplitPatch(ui: SplitState): Partial<SplitState> | null {
+  const active = ui.tabs[ui.active];
+  if (!active) return null;
+  const other = ui.tabs[ui.active + 1] ?? ui.tabs.find((t) => t !== active);
+  if (other) return { splitTab: other.id };
+  const taken = new Set(ui.tabs.map((t) => t.id));
+  let id = `${active.id}:2`;
+  for (let n = 3; taken.has(id); n += 1) id = `${active.id}:${n}`;
+  return { tabs: [...ui.tabs, { ...active, id }], splitTab: id };
+}

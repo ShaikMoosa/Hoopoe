@@ -1,5 +1,5 @@
 import { PALETTE } from "../palette";
-import { useApp } from "../store";
+import { usePaneOpenTab } from "../pane";
 import { teamIssuesTab } from "../navigation";
 import type { Tab, Team } from "../backend/types";
 import { IconArrowRight, IconIssues } from "./Icons";
@@ -23,7 +23,7 @@ export function TeamGlyph({ team }: { team?: Team }) {
  *  that must leave a covering view first (the full-screen issue) passes its
  *  own `onOpenTab`. */
 export function TeamCrumb({ team, onOpenTab }: { team: Team; onOpenTab?: (tab: Tab) => void }) {
-  const storeOpenTab = useApp((s) => s.openTab);
+  const storeOpenTab = usePaneOpenTab();
   const open = onOpenTab ?? storeOpenTab;
   return (
     <>

@@ -4,13 +4,25 @@
   flex: 1;
   min-height: 0;
   display: flex;
+  /* Once the two columns no longer fit side by side, the properties move
+     under the issue. */
+  flex-wrap: wrap;
+  align-content: flex-start;
+  overflow-x: hidden;
   overflow-y: auto;
+  /* The page sizes itself to its pane, so split view and small windows get
+     the narrow layout too. */
+  container-type: inline-size;
 }
 
+/* The main column keeps its 792px and 219px lead on a wide page, and gives
+   way as the page narrows: the lead shrinks, then the column. It grows
+   ahead of the properties panel, which takes what is left. */
 .issue-main {
-  width: 792px;
-  flex: none;
-  margin-left: 219px;
+  flex: 100 1 420px;
+  max-width: 792px;
+  min-width: 0;
+  margin-left: clamp(32px, calc(100% - 960px), 219px);
   padding-top: 56px;
   padding-bottom: 80px;
 }
@@ -327,7 +339,8 @@
 }
 
 .comment-box {
-  width: 790px;
+  width: 100%;
+  max-width: 790px;
   min-height: 80px;
   border-radius: 8px;
   border: 1px solid var(--line-faint);
@@ -372,9 +385,26 @@
 /* Right rail */
 
 .issue-rail {
-  flex: 1;
+  flex: 1 0 240px;
   min-width: 0;
-  padding: 72px 20px 0 51px;
+  padding: 72px 20px 0 40px;
+}
+
+/* Too narrow for two columns: the properties sit under the issue, lined up
+   with it. The width is where the columns above start to wrap. */
+@container (max-width: 720px) {
+  .issue-page > .issue-main {
+    flex-basis: 100%;
+    max-width: none;
+    margin: 0 24px;
+    padding-top: 32px;
+    padding-bottom: 24px;
+  }
+  .issue-page > .issue-rail {
+    flex-basis: 100%;
+    padding: 20px 24px 48px;
+    border-top: 1px solid var(--line-faint);
+  }
 }
 
 .build {
@@ -1187,4 +1217,15 @@
   cursor: pointer;
   font-size: 13px;
   padding: 1px 4px;
+}
+
+/* A set reminder shows its day beside the bell. */
+.header-icon.remind-set {
+  width: auto;
+  gap: 5px;
+  padding: 0 6px;
+  font-size: 12px;
+  font-weight: var(--fw-medium);
+  color: var(--text-accent-soft);
+  white-space: nowrap;
 }

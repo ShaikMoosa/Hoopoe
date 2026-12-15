@@ -4,8 +4,9 @@ import { askConfirm } from "../feedback";
 import { documentsForTab, groupDocumentsByMonth, issueKey, type DocumentTab } from "../selectors";
 import { PALETTE } from "../palette";
 import type { Document, Issue } from "../backend/types";
-import { Avatar, IconCalendar, IconCheck, IconCube, IconDocuments, IconLink, IconPlus, IconStar, IconStarFilled, IconClose, StatusIcon } from "./Icons";
+import { Avatar, IconCalendar, IconCube, IconDocuments, IconLink, IconPlus, IconStar, IconStarFilled, IconClose, IconTrash, StatusIcon } from "./Icons";
 import { Markdown } from "./Markdown";
+import { IssuePicker } from "./Picker";
 import "../styles/library.css";
 
 const TABS: { id: DocumentTab; label: string }[] = [
@@ -189,13 +190,13 @@ export function DocumentPage({
   const doc = store.documents.find((d) => d.id === id);
   const [title, setTitle] = useState(doc?.title ?? "");
   const [body, setBody] = useState(doc?.body ?? "");
-  const [linkTo, setLinkTo] = useState("");
+  const [linking, setLinking] = useState(false);
   const [editing, setEditing] = useState(false);
 
   useEffect(() => {
     setTitle(doc?.title ?? "");
     setBody(doc?.body ?? "");
-    setLinkTo("");
+    setLinking(false);
     // Only opening another document resets the editor, not a save.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [id]);
@@ -256,7 +257,7 @@ export function DocumentPage({
           {doc.pinned ? <IconStarFilled size={15} /> : <IconStar size={15} color={PALETTE.icon} />}
         </button>
         <button
-          className="round-btn"
+          className="round-btn danger"
           title="Delete this document"
           onClick={() =>
             void askConfirm({
@@ -268,7 +269,7 @@ export function DocumentPage({
             })
           }
         >
-          <IconClose size={14} color={PALETTE.icon} />
+          <IconTrash size={14} color={PALETTE.icon} />
         </button>
       </div>
 
@@ -357,32 +358,18 @@ export function DocumentPage({
           <p className="docs-blank">No issues linked yet.</p>
         )}
         <div className="doc-link-form">
-          <select
-            aria-label="Issue to link"
-            value={linkTo}
-            onChange={(e) => setLinkTo(e.target.value)}
-          >
-            <option value="">Choose an issue...</option>
-            {store.issues
-              .filter((i) => !i.deleted && !doc.issues.includes(i.number))
-              .map((i) => (
-                <option key={i.number} value={i.number}>
-                  {issueKey(i, store.teams)} {i.title}
-                </option>
-              ))}
-          </select>
-          <button
-            className="btn-primary"
-            disabled={!linkTo}
-            onClick={() => {
-              void run({ type: "LinkDocument", document: doc.id, number: Number(linkTo) });
-              setLinkTo("");
-            }}
-          >
-            <IconCheck size={12} color={PALETTE.white} />
-            Link
+          <button className="btn-ghost doc-link-add" onClick={() => setLinking(true)}>
+            <IconPlus size={12} color={PALETTE.icon} />
+            Link an issue
           </button>
         </div>
+        <IssuePicker
+          open={linking}
+          title="Link an issue"
+          exclude={doc.issues}
+          onClose={() => setLinking(false)}
+          onPick={(i) => void run({ type: "LinkDocument", document: doc.id, number: i.number })}
+        />
       </section>
     </div>
   );

@@ -1,5 +1,6 @@
 import { create } from "zustand";
 import { backend } from "./backend";
+import { openInSplitPatch, startSplitPatch } from "./navigation";
 import type { Command, DisplayOptions, Snapshot, Tab, UiState } from "./backend/types";
 
 /** Which tab each new tab was opened from, so leaving it (Settings' "Back to
@@ -23,6 +24,10 @@ interface AppState {
   setUi: (patch: Partial<UiState>) => void;
   openTab: (tab: Tab) => void;
   openInNewTab: (tab: Tab) => void;
+  /** Navigates the split view's right pane, leaving the active tab alone. */
+  openInSplit: (tab: Tab) => void;
+  /** Opens split view; with one tab, the right pane gets a copy of it. */
+  startSplit: () => void;
   closeTab: (id: string) => void;
   activateTab: (index: number) => void;
   visit: (tab: Tab) => void;
@@ -117,6 +122,18 @@ export const useApp = create<AppState>((set, get) => ({
     }
     const tabs = [...snap.ui.tabs, tab];
     setUi({ tabs, active: tabs.length - 1 });
+  },
+
+  openInSplit(tab) {
+    const { snap, setUi } = get();
+    const patch = snap ? openInSplitPatch(snap.ui, tab) : null;
+    if (patch) setUi(patch);
+  },
+
+  startSplit() {
+    const { snap, setUi } = get();
+    const patch = snap ? startSplitPatch(snap.ui) : null;
+    if (patch) setUi(patch);
   },
 
   closeTab(id) {

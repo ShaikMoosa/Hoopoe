@@ -93,19 +93,6 @@
   color: var(--text-primary);
 }
 
-.set-list::-webkit-scrollbar {
-  width: 6px;
-}
-
-.set-list::-webkit-scrollbar-track {
-  background: transparent;
-}
-
-.set-list::-webkit-scrollbar-thumb {
-  background: var(--bg-scrollbar);
-  border-radius: 3px;
-}
-
 .set-none {
   padding: 8px;
   font-size: 12px;

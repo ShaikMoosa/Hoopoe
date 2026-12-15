@@ -26,6 +26,7 @@ import {
   IconSidebar,
   IconSliders,
   IconTarget,
+  IconInitiatives,
   IconStar,
   IconStarFilled,
   IconViews,
@@ -43,6 +44,7 @@ const RAIL = [
 const WORKSPACE = [
   { id: "home", label: "Home", icon: IconHome },
   { id: "projects", label: "Projects", icon: IconProjects },
+  { id: "initiatives", label: "Initiatives", icon: IconInitiatives },
   { id: "views", label: "Views", icon: IconViews },
   { id: "cycles", label: "Cycles", icon: IconTarget },
   { id: "more", label: "More", icon: IconMore },
@@ -107,6 +109,7 @@ function TabStrip() {
   const closeTab = useApp((s) => s.closeTab);
   const openInNewTab = useApp((s) => s.openInNewTab);
   const setUi = useApp((s) => s.setUi);
+  const startSplit = useApp((s) => s.startSplit);
   const tabs = snap?.ui.tabs ?? [];
   const team = snap?.store.teams[0]?.name ?? null;
   return (
@@ -148,14 +151,8 @@ function TabStrip() {
         title={snap?.ui.splitTab ? "Close split view" : "Split view"}
         onClick={() => {
           if (!snap) return;
-          if (snap.ui.splitTab) {
-            void setUi({ splitTab: null });
-          } else {
-            // The right pane starts on the tab after the active one, or the
-            // same tab when there is only one.
-            const other = snap.ui.tabs[snap.ui.active + 1] ?? snap.ui.tabs[0];
-            if (other) void setUi({ splitTab: other.id });
-          }
+          if (snap.ui.splitTab) void setUi({ splitTab: null });
+          else startSplit();
         }}
       >
         <IconSliders size={14} />
@@ -407,6 +404,9 @@ function Sidebar() {
           </div>
           <nav className="rail">
             {WORKSPACE.map((item) => {
+              // Initiatives shows once the feature is on in Settings, which
+              // is what that setting promises.
+              if (item.id === "initiatives" && !snap?.store.initiatives_enabled) return null;
               const Icon = item.icon;
               const on =
               (tab?.kind === item.id && tab?.team === null) ||

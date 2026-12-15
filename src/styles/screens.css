@@ -3,8 +3,11 @@
 .table {
   flex: 1;
   min-height: 0;
+  overflow-x: hidden;
   overflow-y: auto;
   padding: 0 8px;
+  /* Columns drop by the table's own width, so split view narrows it too. */
+  container-type: inline-size;
 }
 
 .table-head,
@@ -15,6 +18,53 @@
   align-items: center;
   padding-left: 35px;
   font-size: 12px;
+}
+
+/* Narrower than every column needs: the lesser ones leave in order, Target
+   date, then Lead, then Issues, then Priority and Health. Columns are
+   1 Name, 2 Health, 3 Priority, 4 Lead, 5 Target date, 6 Issues, 7 Status. */
+@container (max-width: 880px) {
+  .table-head,
+  .table-row {
+    grid-template-columns: minmax(160px, 1fr) 140px 72px 122px 56px 132px;
+  }
+  .table-head > :nth-child(5),
+  .table-row > :nth-child(5) {
+    display: none;
+  }
+}
+@container (max-width: 760px) {
+  .table-head,
+  .table-row {
+    grid-template-columns: minmax(160px, 1fr) 130px 72px 56px 120px;
+  }
+  .table-head > :nth-child(4),
+  .table-row > :nth-child(4) {
+    display: none;
+  }
+}
+@container (max-width: 620px) {
+  .table-head,
+  .table-row {
+    grid-template-columns: minmax(140px, 1fr) 120px 64px 110px;
+  }
+  .table-head > :nth-child(6),
+  .table-row > :nth-child(6) {
+    display: none;
+  }
+}
+@container (max-width: 500px) {
+  .table-head,
+  .table-row {
+    grid-template-columns: minmax(120px, 1fr) 100px;
+    padding-left: 12px;
+  }
+  .table-head > :nth-child(2),
+  .table-row > :nth-child(2),
+  .table-head > :nth-child(3),
+  .table-row > :nth-child(3) {
+    display: none;
+  }
 }
 
 .table-head {

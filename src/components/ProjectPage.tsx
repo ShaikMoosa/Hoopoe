@@ -1,6 +1,7 @@
 import { Fragment, useEffect, useMemo, useState } from "react";
 import { PALETTE } from "../palette";
 import { useApp, displayFor } from "../store";
+import { usePaneOpenTab } from "../pane";
 import { childProgress, PRIORITY_LABEL } from "../selectors";
 import { projectsTab } from "../navigation";
 import { CrumbSep, TeamCrumb, TeamGlyph } from "./Crumbs";
@@ -1183,7 +1184,7 @@ export function ProjectPage({
 export function ProjectHeader({ project }: { project: Project }) {
   const snap = useApp((s) => s.snap)!;
   const run = useApp((s) => s.run);
-  const openTab = useApp((s) => s.openTab);
+  const openTab = usePaneOpenTab();
   const team = snap.store.teams.find((t) => t.name === project.team);
   const favourite = snap.store.favourite_projects.includes(project.name);
   return (
