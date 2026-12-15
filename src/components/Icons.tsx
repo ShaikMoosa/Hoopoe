@@ -51,7 +51,9 @@ export const StatusIcon = ({ status, size = 16 }: { status: Status | string; siz
           <circle cx="8" cy="8" r="6" stroke={PALETTE.icon} strokeWidth={stroke} />
         </svg>
       );
+    // Issues store the state name; the enum id is still used in places.
     case "InProgress":
+    case "In Progress":
       return (
         <svg width={size} height={size} viewBox="0 0 16 16" fill="none" aria-hidden="true">
           <circle cx="8" cy="8" r="6" stroke={PALETTE.warn} strokeWidth={stroke} />
@@ -59,6 +61,7 @@ export const StatusIcon = ({ status, size = 16 }: { status: Status | string; siz
         </svg>
       );
     case "InReview":
+    case "In Review":
       return (
         <svg width={size} height={size} viewBox="0 0 16 16" fill="none" aria-hidden="true">
           <circle cx="8" cy="8" r="6" stroke={PALETTE.info} strokeWidth={stroke} />

@@ -2,22 +2,13 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { PALETTE } from "../palette";
 import type { JSX } from "react";
 import { useApp } from "../store";
-import { issueKey, visibleIssues } from "../selectors";
-import type { Issue, Project, SavedView, Status } from "../backend/types";
+import { issueKey, orderedStates, sameStatus, visibleIssues } from "../selectors";
+import type { Issue, Project, SavedView } from "../backend/types";
 import { IconCube, IconSearch, IconViews, StatusIcon } from "./Icons";
 import "../styles/advanced.css";
 
 const DAY_MS = 86400000;
 const today = () => Math.floor(Date.now() / DAY_MS);
-const STATUSES: Status[] = [
-  "Backlog",
-  "Todo",
-  "InProgress",
-  "InReview",
-  "Done",
-  "Canceled",
-  "Duplicate",
-];
 
 type Row =
   | { key: string; kind: "issue"; issue: Issue }
@@ -41,7 +32,7 @@ export function AdvancedSearch({
   const [query, setQuery] = useState("");
   const [team, setTeam] = useState("");
   const [project, setProject] = useState("");
-  const [status, setStatus] = useState<Status | "">("");
+  const [status, setStatus] = useState("");
   const [assignee, setAssignee] = useState("");
   const [label, setLabel] = useState("");
   const [due, setDue] = useState<"Any" | "Today" | "Next 7 days" | "Overdue">("Any");
@@ -63,7 +54,7 @@ export function AdvancedSearch({
     const issues = visibleIssues(store).filter((i) => {
       if (team && i.team !== team) return false;
       if (project && i.project !== project) return false;
-      if (status && i.status !== status) return false;
+      if (status && !sameStatus(i.status, status)) return false;
       if (assignee === "Unassigned" ? i.assignee !== null : assignee && i.assignee !== assignee) {
         return false;
       }
@@ -248,12 +239,12 @@ export function AdvancedSearch({
           <select
             aria-label="Status"
             value={status}
-            onChange={(e) => setStatus(e.target.value as Status | "")}
+            onChange={(e) => setStatus(e.target.value)}
           >
             <option value="">Any status</option>
-            {STATUSES.map((s) => (
-              <option key={s} value={s}>
-                {s}
+            {orderedStates(snap.store).map(({ name }) => (
+              <option key={name} value={name}>
+                {name}
               </option>
             ))}
           </select>

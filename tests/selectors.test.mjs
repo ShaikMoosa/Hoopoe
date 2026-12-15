@@ -4,6 +4,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   applyFilter,
+  builtinStatus,
   buildRows,
   childProgress,
   childProgressMap,
@@ -16,9 +17,13 @@ import {
   groupIssues,
   issuesForView,
   issuesForSavedView,
+  issueMarkdown,
   issueNeighbours,
+  issuePrompt,
   reviewEntries,
   sameFilter,
+  sameStatus,
+  statusName,
   teamMembers,
   triageIssues,
 } from "../src/selectors.ts";
@@ -283,12 +288,79 @@ test("grouping by status keeps the workflow order", () => {
   const groups = groupIssues(all, { all, options: options(), team: "Design" });
   assert.deepEqual(
     groups.map((g) => g.key),
-    ["InProgress", "Todo", "Done"],
+    ["In Progress", "Todo", "Done"],
   );
   assert.deepEqual(
     groups.map((g) => g.count),
     [1, 1, 1],
   );
+});
+
+/* ---------- statuses stored by name ---------- */
+
+// The core stores a state's name ("In Progress"); older data and parts of the
+// UI spell the built-ins by id ("InProgress"). Both must mean the same state.
+
+test("status helpers read a built-in state by id or by name", () => {
+  assert.equal(statusName("InProgress"), "In Progress");
+  assert.equal(statusName("In Progress"), "In Progress");
+  assert.equal(statusName("Needs QA"), "Needs QA", "a custom state is its own name");
+  assert.equal(builtinStatus("In Review"), "InReview");
+  assert.equal(builtinStatus("InReview"), "InReview");
+  assert.equal(builtinStatus("Needs QA"), null);
+  assert.ok(sameStatus("InProgress", "In Progress"));
+  assert.ok(!sameStatus("In Progress", "In Review"));
+});
+
+test("a stored name groups, ranks and merges with its old id", () => {
+  const byName = issue({ status: "In Progress" });
+  const byId = issue({ status: "InProgress" });
+  const done = issue({ status: "Done" });
+  const all = [done, byName, byId];
+  const groups = groupIssues(all, { all, options: options(), team: "Design" });
+  assert.deepEqual(groups.map((g) => [g.key, g.count]), [["In Progress", 2], ["Done", 1]]);
+
+  // An empty "In Progress" group is not added beside a real one.
+  const withEmpty = groupIssues(all, { all, options: options({ showEmptyGroups: true }), team: "Design" });
+  assert.equal(withEmpty.filter((g) => g.label === "In Progress").length, 1);
+
+  const byType = groupIssues([byName], { all: [byName], options: options({ group: "Status type" }), team: "Design" });
+  assert.equal(byType[0].key, "Started");
+});
+
+test("filters, views and tabs match a stored name against either spelling", () => {
+  const doing = issue({ status: "In Progress" });
+  const review = issue({ status: "In Review" });
+  const backlog = issue({ status: "Backlog" });
+  const all = [doing, review, backlog];
+  assert.deepEqual(applyFilter(all, { ...emptyFilter(), statuses: ["In Progress"] }), [doing]);
+  assert.deepEqual(applyFilter(all, { ...emptyFilter(), statuses: ["InProgress"] }), [doing]);
+  const view = { name: "v", filter_status: ["InReview"], filter_label: null, project: null, mine: false };
+  assert.deepEqual(issuesForSavedView(all, view, "Avery Quinn"), [review]);
+  assert.deepEqual(issuesForView(all, "active", "Design"), [doing, review]);
+  assert.deepEqual(issuesForView(all, "backlog", "Design"), [backlog]);
+});
+
+test("an open pull request on an issue in review by name is ready to merge", () => {
+  const ready = issue({
+    status: "In Review",
+    links: [{ kind: "PullRequest", label: "#9", url: "u9", state: "Open" }],
+  });
+  assert.equal(reviewEntries([ready], "review", "Avery Quinn")[0].group, "Ready to merge");
+});
+
+test("the Markdown and prompt copies name the state, not undefined", () => {
+  const store = {
+    teams: [{ name: "Design", key: "DSN" }],
+    workflow_states: [{ name: "In Progress", group: "Started", rgb: [0, 0, 0], position: 2, default: false }],
+    members: [],
+  };
+  const doing = issue({ number: 7, status: "In Progress" });
+  const custom = issue({ number: 8, status: "Needs QA" });
+  assert.match(issueMarkdown(doing, store), /^- Status: In Progress$/m);
+  assert.match(issueMarkdown(custom, store), /^- Status: Needs QA$/m);
+  assert.match(issuePrompt(doing, store), /^Status: In Progress · /m);
+  assert.doesNotMatch(issueMarkdown(doing, store), /undefined/);
 });
 
 test("no grouping is one group, and the other groupings bucket correctly", () => {

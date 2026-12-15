@@ -65,6 +65,31 @@ export const STATUS_TYPE_REP: Record<string, Status> = {
   Canceled: "Canceled",
 };
 
+// An issue's status is the *name* of a workflow state ("In Progress"), which is
+// what the core stores. Older files, saved views, templates and much of the UI
+// still spell the built-in seven by their enum id ("InProgress"). These helpers
+// read either spelling, so nothing compares one against the other.
+
+const BUILTIN_BY_NAME: Record<string, Status> = Object.fromEntries(
+  Object.entries(STATUS_LABEL).map(([id, label]) => [label, id as Status]),
+);
+
+/** The built-in state a status is, by id or by name; null for a custom state. */
+export function builtinStatus(status: string): Status | null {
+  if (STATUS_LABEL[status] !== undefined) return status as Status;
+  return BUILTIN_BY_NAME[status] ?? null;
+}
+
+/** A status as the stored name: "InProgress" reads as "In Progress". */
+export function statusName(status: string): string {
+  return STATUS_LABEL[status] ?? status;
+}
+
+/** Whether two statuses are the same state, whichever way each is spelled. */
+export function sameStatus(a: string, b: string): boolean {
+  return statusName(a) === statusName(b);
+}
+
 /** The workflow states in board order (by position, then name). */
 export function orderedStates(store: Store): WorkflowState[] {
   return [...store.workflow_states].sort((a, b) =>
@@ -76,18 +101,19 @@ export function orderedStates(store: Store): WorkflowState[] {
 export function statusGroupOf(store: Store, name: string): StatusGroup {
   const state = store.workflow_states.find((s) => s.name === name);
   if (state) return state.group;
-  return (STATUS_TYPE[name] as StatusGroup) ?? "Unstarted";
+  return (STATUS_TYPE[builtinStatus(name) ?? ""] as StatusGroup) ?? "Unstarted";
 }
 
 /** A state's display name; a custom name shows as itself. */
 export function statusLabel(store: Store, name: string): string {
-  return store.workflow_states.find((s) => s.name === name)?.name ?? STATUS_LABEL[name] ?? name;
+  return store.workflow_states.find((s) => s.name === name)?.name ?? statusName(name);
 }
 
-/** The built-in flavour an icon reads a state by: the state's own name when it
- *  is one of the seven, else a representative of its group. */
+/** The built-in flavour an icon reads a state by: the state itself when it is
+ *  one of the seven (by id or name), else a representative of its group. */
 export function statusFlavor(store: Store, name: string): Status {
-  if (STATUS_LABEL[name] !== undefined) return name as Status;
+  const builtin = builtinStatus(name);
+  if (builtin) return builtin;
   switch (statusGroupOf(store, name)) {
     case "Backlog":
       return "Backlog";
@@ -169,7 +195,7 @@ export function issueMarkdown(issue: Issue, store: Store): string {
     "",
     issue.description.trim() || "_No description._",
     "",
-    `- Status: ${STATUS_LABEL[issue.status]}`,
+    `- Status: ${statusLabel(store, issue.status)}`,
     `- Priority: ${PRIORITY_LABEL[issue.priority]}`,
     `- Project: ${issue.project}`,
   ];
@@ -183,7 +209,7 @@ export function issueMarkdown(issue: Issue, store: Store): string {
 export function issuePrompt(issue: Issue, store: Store): string {
   const key = issueKey(issue, store.teams);
   const details = [
-    `Status: ${STATUS_LABEL[issue.status]}`,
+    `Status: ${statusLabel(store, issue.status)}`,
     `Priority: ${PRIORITY_LABEL[issue.priority]}`,
     `Project: ${issue.project}`,
   ];
@@ -251,7 +277,7 @@ export const sameFilter = (a: ViewFilter, b: ViewFilter): boolean =>
 export function applyFilter(issues: Issue[], f: ViewFilter): Issue[] {
   const text = f.text.trim().toLowerCase();
   return issues.filter((i) => {
-    if (f.statuses.length > 0 && !f.statuses.includes(i.status)) return false;
+    if (f.statuses.length > 0 && !f.statuses.some((s) => sameStatus(s, i.status))) return false;
     if (f.label && !i.labels.includes(f.label)) return false;
     if (f.assignee === "Unassigned" ? i.assignee !== null : f.assignee !== null && i.assignee !== f.assignee)
       return false;
@@ -416,8 +442,8 @@ export function bucketOf(
     case "Status type":
       return [
         {
-          key: STATUS_TYPE[issue.status] ?? "Unstarted",
-          label: STATUS_TYPE[issue.status] ?? "Unstarted",
+          key: STATUS_TYPE[builtinStatus(issue.status) ?? ""] ?? "Unstarted",
+          label: STATUS_TYPE[builtinStatus(issue.status) ?? ""] ?? "Unstarted",
           status: issue.status,
           kind: "statusType",
         },
@@ -449,9 +475,9 @@ export function bucketOf(
     default:
       return [
         {
-          key: issue.status,
-          label: STATUS_LABEL[issue.status] ?? issue.status,
-          status: issue.status,
+          key: statusName(issue.status),
+          label: statusName(issue.status),
+          status: statusName(issue.status),
           kind: "status",
         },
       ];
@@ -460,7 +486,8 @@ export function bucketOf(
 
 /** A state's rank in the built-in order; a custom name sorts after the seven. */
 function statusRank(name: string): number {
-  const at = STATUS_ORDER.indexOf(name as Status);
+  const builtin = builtinStatus(name);
+  const at = builtin ? STATUS_ORDER.indexOf(builtin) : -1;
   return at >= 0 ? at : 50;
 }
 
@@ -561,11 +588,12 @@ export function groupIssues(issues: Issue[], ctx: GroupContext): Group[] {
 
   if (options.group === "Status" && options.showEmptyGroups) {
     for (const s of STATUS_ORDER) {
-      if (!groups.some((g) => g.status === s)) {
+      const name = statusName(s);
+      if (!groups.some((g) => g.status !== null && sameStatus(g.status, s))) {
         groups.push({
-          key: s,
-          label: STATUS_LABEL[s],
-          status: s,
+          key: name,
+          label: name,
+          status: name,
           kind: "status",
           rows: [],
           issues: [],
@@ -632,7 +660,9 @@ export function issueNeighbours(
  *  and, when it is mine, only what is assigned to the current person. */
 export function issuesForSavedView(all: Issue[], view: SavedView, me: string): Issue[] {
   return all.filter((i) => {
-    if (view.filter_status.length > 0 && !view.filter_status.includes(i.status)) return false;
+    if (view.filter_status.length > 0 && !view.filter_status.some((s) => sameStatus(s, i.status))) {
+      return false;
+    }
     if (view.filter_label && !i.labels.includes(view.filter_label)) return false;
     if (view.project && i.project !== view.project) return false;
     if (view.mine && i.assignee !== me) return false;
@@ -657,7 +687,7 @@ export function describeView(view: SavedView): string {
   const parts: string[] = [];
   if (view.project) parts.push(view.project);
   if (view.filter_status.length > 0) {
-    parts.push(view.filter_status.map((s) => STATUS_LABEL[s]).join(", "));
+    parts.push(view.filter_status.map(statusName).join(", "));
   }
   if (view.filter_label) parts.push(`Label: ${view.filter_label}`);
   if (view.filter_assignee) parts.push(view.filter_assignee);
@@ -676,9 +706,12 @@ export function issuesForView(
   const mine = team ? all.filter((i) => i.team === team) : all;
   switch (view) {
     case "active":
-      return mine.filter((i) => i.status === "Todo" || i.status === "InProgress" || i.status === "InReview");
+      return mine.filter((i) => {
+        const s = builtinStatus(i.status);
+        return s === "Todo" || s === "InProgress" || s === "InReview";
+      });
     case "backlog":
-      return mine.filter((i) => i.status === "Backlog");
+      return mine.filter((i) => sameStatus(i.status, "Backlog"));
     // The workspace issues screen's own tabs.
     case "assigned":
       return mine.filter((i) => me !== undefined && i.assignee === me);
@@ -752,7 +785,7 @@ export function reviewEntries(issues: Issue[], tab: "review" | "created", me: st
         link.state === "Merged"
           ? "Merged"
           : link.state === "Open"
-            ? issue.status === "InReview"
+            ? sameStatus(issue.status, "InReview")
               ? "Ready to merge"
               : "Draft"
             : null;

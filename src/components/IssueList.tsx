@@ -5,8 +5,6 @@ import { displayFor, useApp } from "../store";
 import {
   PRIORITY_LABEL,
   PRIORITY_ORDER,
-  STATUS_LABEL,
-  STATUS_ORDER,
   applyFilter,
   childProgressMap,
   emptyFilter,
@@ -14,7 +12,9 @@ import {
   filterFromView,
   groupIssues,
   issuesForView,
+  orderedStates,
   sameFilter,
+  statusName,
   visibleIssues,
 } from "../selectors";
 import { Board } from "./Board";
@@ -28,7 +28,6 @@ import type {
   Issue,
   Priority,
   SavedView,
-  Status,
   ViewFilter,
 } from "../backend/types";
 import {
@@ -551,8 +550,8 @@ export function IssueList({
   }[] = [
     {
       label: "Status",
-      options: STATUS_ORDER.map((s) => ({ label: STATUS_LABEL[s], value: s })),
-      apply: (v) => applyBulk({ status: v as Status }),
+      options: orderedStates(store).map(({ name }) => ({ label: name, value: name })),
+      apply: (v) => applyBulk({ status: v }),
     },
     {
       label: "Priority",
@@ -613,10 +612,10 @@ export function IssueList({
             <div className="filter-chips">
               {filter.statuses.map((st) => (
                 <span className="fchip" key={`st-${st}`}>
-                  {STATUS_LABEL[st]}
+                  {statusName(st)}
                   <button
                     className="fchip-clear"
-                    title={`Remove ${STATUS_LABEL[st]}`}
+                    title={`Remove ${statusName(st)}`}
                     onClick={() =>
                       setFilter({ ...filter, statuses: filter.statuses.filter((x) => x !== st) })
                     }
