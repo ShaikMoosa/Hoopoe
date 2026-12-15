@@ -319,8 +319,9 @@ export function App() {
     const store = state.snap!.store;
     const key = issueKey(issue, store.teams);
     const tree = issueTree(store.issues, issue.number);
+    const byNumber = new Map(store.issues.map((i) => [i.number, i]));
     const subs = [...tree].filter((n) => {
-      const sub = store.issues.find((i) => i.number === n);
+      const sub = byNumber.get(n);
       return n !== issue.number && sub !== undefined && !sub.deleted;
     }).length;
     const plural = subs === 1 ? "sub-issue" : "sub-issues";
