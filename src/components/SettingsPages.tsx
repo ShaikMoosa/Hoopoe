@@ -3,9 +3,7 @@ import { useApp } from "../store";
 import { PALETTE } from "../palette";
 import type { Priority, ProjectStatus, Status, Template } from "../backend/types";
 import {
-  IconAutomations,
   IconClose,
-  IconComment,
   IconCube,
   IconDocuments,
   IconPlus,
@@ -85,37 +83,13 @@ const CHANGELOG = [
   },
 ];
 
-const INTEGRATIONS = [
-  {
-    name: "GitHub",
-    summary: "Connect GitHub to link pull requests and branches to issues.",
-  },
-  {
-    name: "Slack",
-    summary: "Create issues from Slack messages and keep threads in step.",
-  },
-  {
-    name: "Sentry",
-    summary: "Create and link issues from Sentry errors.",
-  },
-  {
-    name: "Figma",
-    summary: "Attach design files to issues and projects.",
-  },
-  {
-    name: "Google Sheets",
-    summary: "Keep a project's data in a spreadsheet.",
-  },
-  {
-    name: "Zapier",
-    summary: "Send issues to other tools when something changes.",
-  },
-];
-
-export function SettingsOverview() {
+/** Settings › Overview. A link to another settings page switches the page in
+ *  place (`onPage`); a link to an app screen leaves Settings for it in the
+ *  same tab, so no second Settings tab is left behind. */
+export function SettingsOverview({ onPage }: { onPage: (id: string) => void }) {
   const snap = useApp((s) => s.snap)!;
   const run = useApp((s) => s.run);
-  const openInNewTab = useApp((s) => s.openInNewTab);
+  const openTab = useApp((s) => s.openTab);
   const { store } = snap;
   const [name, setName] = useState(store.workspace);
   const [description, setDescription] = useState(store.workspace_description ?? "");
@@ -127,10 +101,9 @@ export function SettingsOverview() {
     void run({ type: "UpdateWorkspace", name: nextName, description: nextDescription });
   };
   const openScreen = (kind: "members" | "teams" | "customize", title: string) =>
-    openInNewTab({ id: `${kind}::all`, kind, team: null, target: null, view: "all", title });
+    openTab({ id: `${kind}::all`, kind, team: null, target: null, view: "all", title });
   const [showCompleted, setShowCompleted] = useState(false);
   const [allChanges, setAllChanges] = useState(false);
-  const [allIntegrations, setAllIntegrations] = useState(false);
   const done = (id: string) => store.setup_done.includes(id);
   const mark = (id: string) => void run({ type: "SetSetupDone", id, done: true });
 
@@ -143,39 +116,13 @@ export function SettingsOverview() {
       action: "Open triage",
       run: () => {
         mark("triage");
-        openInNewTab({
+        openTab({
           id: "triage::",
           kind: "triage",
           team: null,
           target: null,
           view: "all",
           title: "Triage",
-        });
-      },
-    },
-    {
-      id: "chat",
-      icon: <IconComment size={15} color={PALETTE.icon} />,
-      title: "Slack / Microsoft Teams",
-      blurb: "Create issues and work with the agent from chat",
-      action: "Connect",
-      run: undefined,
-    },
-    {
-      id: "automations",
-      icon: <IconAutomations size={15} color={PALETTE.icon} />,
-      title: "Automations",
-      blurb: "Automate recurring work",
-      action: "Create automation",
-      run: () => {
-        mark("automations");
-        openInNewTab({
-          id: "settings:automations",
-          kind: "settings",
-          team: null,
-          target: "automations",
-          view: null,
-          title: "Settings › Automations",
         });
       },
     },
@@ -233,19 +180,7 @@ export function SettingsOverview() {
             <button className="set-link" onClick={() => openScreen("customize", "Customize sidebar")}>
               Customize sidebar
             </button>
-            <button
-              className="set-link"
-              onClick={() =>
-                openInNewTab({
-                  id: "settings:issue-labels",
-                  kind: "settings",
-                  team: null,
-                  target: "issue-labels",
-                  view: null,
-                  title: "Settings › Labels",
-                })
-              }
-            >
+            <button className="set-link" onClick={() => onPage("issue-labels")}>
               Issue labels
             </button>
           </div>
@@ -271,12 +206,7 @@ export function SettingsOverview() {
                 </span>
                 <span className="set-row-blurb">{s.blurb}</span>
               </span>
-              <button
-                className="set-action"
-                disabled={!s.run}
-                title={s.run ? undefined : "Integrations are not part of Hoopoe yet"}
-                onClick={s.run}
-              >
+              <button className="set-action" onClick={s.run}>
                 {s.action}
               </button>
             </div>
@@ -294,7 +224,6 @@ export function SettingsOverview() {
         <div className="set-grid">
           {(allChanges ? CHANGELOG : CHANGELOG.slice(0, 3)).map((c) => (
             <article className="set-tile" key={c.title}>
-              <span className="set-tile-art" />
               <h3>{c.title}</h3>
               <p>{c.summary}</p>
             </article>
@@ -302,31 +231,6 @@ export function SettingsOverview() {
         </div>
       </section>
 
-      <section className="set-section">
-        <div className="set-section-head">
-          <h2>Integrations</h2>
-          <button className="set-link" onClick={() => setAllIntegrations((v) => !v)}>
-            {allIntegrations ? "Show less" : "View all"}
-          </button>
-        </div>
-        <div className="set-grid">
-          {(allIntegrations ? INTEGRATIONS : INTEGRATIONS.slice(0, 3)).map((i) => (
-            <article className="set-tile is-integration" key={i.name}>
-              <span className="set-integration-head">
-                <span className="set-integration-icon">
-                  <IconCube size={15} color={PALETTE.icon} />
-                </span>
-                <span>
-                  <span className="set-tile-title">{i.name}</span>
-                  <span className="set-state">Unavailable</span>
-                </span>
-              </span>
-              <p>{i.summary}</p>
-            </article>
-          ))}
-        </div>
-        <p className="set-note">Integrations are not part of Hoopoe yet; everything stays on this machine.</p>
-      </section>
     </div>
   );
 }
@@ -556,17 +460,6 @@ export function SettingsInitiatives({ onPage }: { onPage: (id: string) => void }
               </option>
             ))}
           </select>
-        </div>
-
-        <div className="set-row">
-          <span className="set-row-icon">
-            <IconComment size={15} color={PALETTE.icon} />
-          </span>
-          <span className="set-row-text">
-            <span className="set-row-title">Slack notifications</span>
-            <span className="set-row-blurb">Post updates to a channel.</span>
-          </span>
-          <span className="set-state">Unavailable</span>
         </div>
 
         <div className="set-row">

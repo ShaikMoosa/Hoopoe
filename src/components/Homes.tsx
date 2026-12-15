@@ -140,27 +140,10 @@ export function WorkspaceHome({
             <span className="import-card" />
             <span className="import-card" />
           </div>
-          <h2>Import your existing documents</h2>
-          <p>Bring over what you already have, or start a new page here.</p>
+          <h2>Keep your documents here</h2>
+          <p>Start a page for a spec, a handbook or meeting notes.</p>
           <div className="empty-actions">
-            <button
-              className="btn-primary"
-              onClick={() =>
-                void run({
-                  type: "CreateDocument",
-                  title: "Imported handbook",
-                  body: "Imported from another tool. Replace this text with your own.",
-                  team: store.teams[0]?.name ?? null,
-                }).then(() => {
-                  const docs = useApp.getState().snap?.store.documents ?? [];
-                  const newest = docs.slice().sort((a, b) => b.id - a.id)[0];
-                  if (newest) onOpenDocument(newest.id);
-                })
-              }
-            >
-              Import with Agent
-            </button>
-            <button className="btn-ghost" onClick={onNewDocument}>
+            <button className="btn-primary" onClick={onNewDocument}>
               Create document
             </button>
           </div>
@@ -206,7 +189,7 @@ export function TeamHome({
   const snap = useApp((s) => s.snap)!;
   const run = useApp((s) => s.run);
   const { store } = snap;
-  const [tab, setTab] = useState<"overview" | "documents" | "automations">("overview");
+  const [tab, setTab] = useState<"overview" | "documents">("overview");
   const [choosing, setChoosing] = useState(false);
   const members = teamMembers(store, team.name);
   const teamDocs = store.documents.filter((d) => d.team === team.name);
@@ -229,12 +212,6 @@ export function TeamHome({
             onClick={() => setTab("documents")}
           >
             Documents
-          </button>
-          <button
-            className={`screen-tab${tab === "automations" ? " on" : ""}`}
-            onClick={() => setTab("automations")}
-          >
-            Automations
           </button>
         </div>
       </div>
@@ -317,20 +294,17 @@ export function TeamHome({
           {setup ? (
             <section className="setup-home">
               <h2>Set up this home</h2>
-              <p>Group related documents and links into sections your team can browse</p>
+              <p>Add the documents your team keeps coming back to</p>
               <div className="empty-actions">
                 <button className="btn-ghost" onClick={onNewTeamDocument}>
                   <IconPlus size={12} color={PALETTE.icon} />
                   Add document
                 </button>
-                <button className="btn-ghost" disabled title="Not in Hoopoe yet">
-                  Add section
-                </button>
               </div>
             </section>
           ) : null}
         </>
-      ) : tab === "documents" ? (
+      ) : (
         <div className="home-docs">
           {teamDocs.length === 0 ? (
             <p className="docs-blank">No documents for {team.name} yet.</p>
@@ -349,11 +323,6 @@ export function TeamHome({
           <button className="home-all" onClick={onOpenDocuments}>
             All documents
           </button>
-        </div>
-      ) : (
-        <div className="home-empty">
-          <p>Automations are not in Hoopoe yet.</p>
-          <p className="docs-blank">The reference's template gallery is tracked separately.</p>
         </div>
       )}
     </div>

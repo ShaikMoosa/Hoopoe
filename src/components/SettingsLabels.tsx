@@ -1,6 +1,7 @@
 import { useMemo, useState } from "react";
 import { PALETTE } from "../palette";
 import { useApp } from "../store";
+import { askConfirm } from "../feedback";
 import { IconFilter, IconSliders } from "./Icons";
 
 const SWATCHES: [number, number, number][] = [
@@ -374,10 +375,15 @@ export function SettingsProjectLabels() {
                 </span>
                 <button
                   className="labels-delete"
-                  onClick={() => {
-                    if (!window.confirm(`Delete project label ${l.name}?`)) return;
-                    void run({ type: "DeleteProjectLabel", name: l.name });
-                  }}
+                  onClick={() =>
+                    void askConfirm({
+                      title: `Delete project label ${l.name}?`,
+                      confirmLabel: "Delete label",
+                      danger: true,
+                    }).then((ok) => {
+                      if (ok) void run({ type: "DeleteProjectLabel", name: l.name });
+                    })
+                  }
                 >
                   Delete
                 </button>

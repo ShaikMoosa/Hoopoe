@@ -2077,6 +2077,7 @@ fn another_authors_comment_is_left_alone() {
         author: "Someone Else".into(),
         body: "Theirs".into(),
         day: 20000,
+        seq: 0,
         attachment: None,
         reactions: Vec::new(),
     });
@@ -2095,6 +2096,31 @@ fn another_authors_comment_is_left_alone() {
         "Theirs",
         "someone else's comment is not deleted"
     );
+}
+
+#[test]
+fn comments_and_events_carry_the_order_they_happened_in() {
+    // On one day a comment, then a status change: the activity thread can only
+    // put them in that order if their sequence numbers say so.
+    let mut w = ws();
+    run(
+        &mut w,
+        json!({ "type": "AddComment", "number": 2, "body": "First" }),
+    );
+    run(
+        &mut w,
+        json!({ "type": "UpdateIssue", "number": 2, "patch": { "status": "InProgress" } }),
+    );
+    let i = issue(&w, 2);
+    let comment = i.comments.last().expect("the comment was added");
+    let status = i
+        .events
+        .iter()
+        .rfind(|e| e.kind == model::IssueEventKind::Status)
+        .expect("the status change was recorded");
+    assert!(comment.seq > 0, "a new comment gets a sequence number");
+    assert!(status.seq > comment.seq, "the later status change sorts after the comment");
+    assert_eq!(comment.day, status.day, "both happened on the same day");
 }
 
 #[test]

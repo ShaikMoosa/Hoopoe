@@ -4,9 +4,11 @@ import "@fontsource-variable/inter";
 import "./styles/tokens.css";
 import "./styles/app.css";
 import { App } from "./App";
+import { FeedbackLayer } from "./components/Feedback";
 
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
     <App />
+    <FeedbackLayer />
   </StrictMode>,
 );

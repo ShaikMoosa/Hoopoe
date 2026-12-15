@@ -148,8 +148,6 @@ const DEFAULT_COMMANDS: {
     shortcut: { keys: ["Ctrl", "⇧", "↵"], chord: false },
     action: null,
   },
-  { group: "Automations", label: "Create new automation...", shortcut: null, action: null },
-  { group: "Automations", label: "Run automation on the team...", shortcut: null, action: null },
 ];
 
 const MAX_ISSUE_ROWS = 6;
@@ -792,8 +790,6 @@ export function CommandMenu(props: {
             autoFocus
             onChange={(e) => setQuery(e.target.value)}
           />
-          <span className="cm-ask">Ask Hoopoe</span>
-          <kbd className="cm-kbd">Tab</kbd>
         </div>
 
         <div className="cm-list" role="listbox">

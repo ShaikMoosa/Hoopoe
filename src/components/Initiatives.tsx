@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { PALETTE } from "../palette";
 import { useApp } from "../store";
+import { askConfirm } from "../feedback";
 import type { Initiative } from "../backend/types";
 import { IconClose, IconPlus, IconTarget } from "./Icons";
 
@@ -116,10 +117,16 @@ export function InitiativesScreen() {
                   <button
                     className="initiative-remove"
                     title={`Delete ${ini.name}`}
-                    onClick={() => {
-                      if (!window.confirm(`Delete initiative ${ini.name}? Its projects stay.`)) return;
-                      void run({ type: "DeleteInitiative", name: ini.name });
-                    }}
+                    onClick={() =>
+                      void askConfirm({
+                        title: `Delete initiative ${ini.name}?`,
+                        body: "Its projects stay.",
+                        confirmLabel: "Delete initiative",
+                        danger: true,
+                      }).then((ok) => {
+                        if (ok) void run({ type: "DeleteInitiative", name: ini.name });
+                      })
+                    }
                   >
                     <IconClose size={12} color={PALETTE.icon} />
                   </button>

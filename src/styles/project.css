@@ -176,9 +176,13 @@
 
 /* Overview tab */
 
+/* The column shrinks with the window instead of running under the rail: the
+   790px reading width and 220px lead are maxima, not fixed sizes. */
 .project-overview {
-  padding: 40px 0 80px 220px;
-  width: 790px;
+  box-sizing: border-box;
+  width: 100%;
+  max-width: calc(790px + 220px + 32px);
+  padding: 40px 32px 80px clamp(32px, 18%, 220px);
 }
 
 .project-icon {

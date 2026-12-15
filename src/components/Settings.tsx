@@ -43,6 +43,23 @@ export const SETTINGS_PAGES: SettingsPage[] = [
 
 const GROUPS = ["Issues", "Projects", "Features"];
 
+/** Settings pages for features Hoopoe leaves out on purpose (see SMO-425). */
+const NOT_IN_HOOPOE = new Set([
+  "issue-slas",
+  "project-templates",
+  "ai-agents",
+  "code",
+  "automations",
+  "customer-requests",
+  "releases",
+  "pulse",
+  "asks",
+]);
+
+/** What the sidebar lists. Left-out features keep their page, so an old tab
+ *  or link still lands somewhere that explains, but they are not offered. */
+const LISTED_PAGES = SETTINGS_PAGES.filter((p) => !NOT_IN_HOOPOE.has(p.id));
+
 export function SettingsScreen({
   page,
   onPage,
@@ -56,7 +73,7 @@ export function SettingsScreen({
   const current = SETTINGS_PAGES.find((p) => p.id === page) ?? SETTINGS_PAGES[0];
   const shown = useMemo(() => {
     const q = query.trim().toLowerCase();
-    return q ? SETTINGS_PAGES.filter((p) => p.label.toLowerCase().includes(q)) : SETTINGS_PAGES;
+    return q ? LISTED_PAGES.filter((p) => p.label.toLowerCase().includes(q)) : LISTED_PAGES;
   }, [query]);
   const groups = GROUPS.filter((g) => shown.some((p) => p.group === g));
   const top = shown.filter((p) => p.group === "");
@@ -64,7 +81,7 @@ export function SettingsScreen({
   const row = (p: SettingsPage) => (
     <button
       key={p.id}
-      className={p.id === current.id ? "set-row on" : "set-row"}
+      className={p.id === current.id ? "set-nav on" : "set-nav"}
       onClick={() => onPage(p.id)}
     >
       {p.label}
@@ -200,7 +217,7 @@ export function SettingsScreen({
     ) : current.id === "issue-workflow" ? (
       <SettingsWorkflow />
     ) : current.id === "overview" ? (
-      <SettingsOverview />
+      <SettingsOverview onPage={onPage} />
     ) : current.id === "project-statuses" ? (
       <SettingsStatuses />
     ) : current.id === "initiatives" ? (

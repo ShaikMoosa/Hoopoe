@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { arrowMenuKeys } from "../menus";
 import { PALETTE } from "../palette";
 import { useApp } from "../store";
+import { askConfirm } from "../feedback";
 import {
   describeView,
   issuesForSavedView,
@@ -313,9 +314,14 @@ export function ViewsScreen({
     setMenuFor(null);
   };
 
-  const remove = (viewName: string) => {
+  const remove = async (viewName: string) => {
     setMenuFor(null);
-    if (!window.confirm(`Delete ${viewName}?`)) return;
+    const ok = await askConfirm({
+      title: `Delete ${viewName}?`,
+      confirmLabel: "Delete view",
+      danger: true,
+    });
+    if (!ok) return;
     const defaults = { ...(snap.ui.defaultView ?? {}) };
     if (defaults[tab] === viewName) {
       delete defaults[tab];

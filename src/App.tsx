@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { PALETTE } from "./palette";
-import { activeTab, useApp } from "./store";
+import { activeTab, openerOf, useApp } from "./store";
 import { Header, Shell } from "./components/Shell";
 import { IssueList } from "./components/IssueList";
 import { IssueDetail, IssueHeader } from "./components/IssueDetail";
@@ -41,8 +41,11 @@ import {
   issueKey,
   issueMarkdown,
   issuePrompt,
+  issueTree,
   issueUrl,
 } from "./selectors";
+import { askConfirm, showToast } from "./feedback";
+import { teamIssuesTab } from "./navigation";
 import type { Issue, Priority, RelationKind, Snapshot, Status, Tab } from "./backend/types";
 
 const VIEW_TITLES: Record<string, string> = {
@@ -57,7 +60,6 @@ const RAIL_ITEMS: { id: string; label: string }[] = [
   { id: "issues", label: "Issues" },
   { id: "reviews", label: "Reviews" },
   { id: "documents", label: "Documents" },
-  { id: "agent", label: "Agent" },
 ];
 
 type PickerKind =
@@ -112,6 +114,7 @@ export function App() {
   const setUi = useApp((s) => s.setUi);
   const openTab = useApp((s) => s.openTab);
   const closeTab = useApp((s) => s.closeTab);
+  const run = useApp((s) => s.run);
   const setDisplay = useApp((s) => s.setDisplay);
   const [displayOpen, setDisplayOpen] = useState(false);
   const [commandOpen, setCommandOpen] = useState(false);
@@ -283,6 +286,63 @@ export function App() {
 
   const nextRequest = () => (requestSeq.current += 1);
 
+  /** Every tab showing a deleted issue goes back to where the person was
+   *  before it (the list it was opened from, in the same tab); any other tab
+   *  into the deleted tree closes. */
+  const leaveDeletedIssues = (tree: Set<number>) => {
+    const state = useApp.getState();
+    const snap = state.snap!;
+    const gone = (t: Tab) => t.kind === "issue" && tree.has(Number(t.target));
+    const active = snap.ui.tabs[snap.ui.active];
+    const back = state.history
+      .slice(0, state.historyIndex + 1)
+      .reverse()
+      .find((t) => !gone(t));
+    const backOpen = back !== undefined && snap.ui.tabs.some((t) => t.id === back.id);
+    let landing = active && !gone(active) ? active.id : back?.id;
+    let tabs = snap.ui.tabs
+      .map((t) => (t === active && gone(t) && back && !backOpen ? back : t))
+      .filter((t) => !gone(t));
+    if (tabs.length === 0) {
+      const fallback = teamIssuesTab(snap.store.teams[0]?.name ?? "");
+      tabs = [fallback];
+      landing = fallback.id;
+    }
+    const at = tabs.findIndex((t) => t.id === landing);
+    state.setUi({ tabs, active: at >= 0 ? at : Math.min(snap.ui.active, tabs.length - 1) });
+  };
+
+  /** Deletes an issue and its sub-issues after an in-app confirm, leaves its
+   *  tabs, and offers Undo. The issue menu and Ctrl Del both come here. */
+  const deleteIssue = async (issue: Issue) => {
+    const state = useApp.getState();
+    const store = state.snap!.store;
+    const key = issueKey(issue, store.teams);
+    const tree = issueTree(store.issues, issue.number);
+    const subs = [...tree].filter((n) => {
+      const sub = store.issues.find((i) => i.number === n);
+      return n !== issue.number && sub !== undefined && !sub.deleted;
+    }).length;
+    const plural = subs === 1 ? "sub-issue" : "sub-issues";
+    const ok = await askConfirm({
+      title: `Delete ${key}?`,
+      body:
+        subs > 0
+          ? `Its ${subs} ${plural} will be deleted too. You can undo this right after.`
+          : "You can undo this right after.",
+      confirmLabel: "Delete issue",
+      danger: true,
+    });
+    if (!ok) return;
+    setFullscreenIssue(null);
+    await state.run({ type: "DeleteIssue", number: issue.number });
+    leaveDeletedIssues(tree);
+    showToast(`Deleted ${key}`, {
+      label: "Undo",
+      run: () => void useApp.getState().run({ type: "RestoreIssue", number: issue.number }),
+    });
+  };
+
   const dispatchShortcut = (id: string, key: string) => {
     const state = useApp.getState();
     const teamName = state.snap?.store.teams[0]?.name ?? null;
@@ -430,18 +490,10 @@ export function App() {
           view: null,
           title: "Settings › Overview",
         });
-      case "go-agent":
-        return open("agent", null, "Agent");
-      case "go-automations":
-        return open("automations", null, "Automations");
       case "go-team-archive":
         return open("archive", null, "Archive");
       case "go-initiatives":
         return open("initiatives", null, "Initiatives");
-      case "go-dashboards":
-        return open("dashboards", null, "Dashboards");
-      case "go-customers":
-        return open("customers", null, "Customers");
       case "go-workspace-settings":
         return state.openInNewTab({
           id: "settings:overview",
@@ -584,44 +636,7 @@ export function App() {
       case "delete-issue": {
         const issue = activeIssue(state.snap);
         if (!issue) return;
-        const teamKey = issueKey(issue, state.snap!.store.teams);
-        if (!window.confirm(`Delete ${teamKey}? Its sub-issues are deleted too.`)) return;
-        setFullscreenIssue(null);
-        // Every tab into the tree goes with it, not only the one that asked.
-        const tree = new Set<number>([issue.number]);
-        let grew = true;
-        while (grew) {
-          grew = false;
-          for (const i of state.snap!.store.issues) {
-            if (i.parent !== null && tree.has(i.parent) && !tree.has(i.number)) {
-              tree.add(i.number);
-              grew = true;
-            }
-          }
-        }
-        return void state.run({ type: "DeleteIssue", number: issue.number }).then(() => {
-          const tabs = state.snap!.ui.tabs.filter(
-            (t) => !(t.kind === "issue" && tree.has(Number(t.target))),
-          );
-          if (tabs.length > 0) {
-            state.setUi({ tabs, active: Math.min(state.snap!.ui.active, tabs.length - 1) });
-            return;
-          }
-          const teamName = state.snap!.store.teams[0]?.name ?? null;
-          state.setUi({
-            tabs: [
-              {
-                id: `issues:${teamName ?? ""}:all`,
-                kind: "issues",
-                team: teamName,
-                target: null,
-                view: "all",
-                title: "All issues",
-              },
-            ],
-            active: 0,
-          });
-        });
+        return void deleteIssue(issue);
       }
       case "open-parent-issue": {
         const issue = activeIssue(state.snap);
@@ -799,13 +814,7 @@ export function App() {
                 setFullscreenIssue(null);
                 openTab(next);
               }}
-              onDelete={() => {
-                setFullscreenIssue(null);
-                const t = snap.ui.tabs.find(
-                  (tab) => tab.kind === "issue" && tab.target === String(fs.number),
-                );
-                if (t) closeIssueTab(t.id);
-              }}
+              onDelete={() => void deleteIssue(fs)}
             />
             <IssueDetail
               issue={fs}
@@ -840,7 +849,7 @@ export function App() {
           onOpenIssue={openRelated}
           teamRequest={teamRequest}
           reminderRequest={reminderRequest}
-          onDelete={() => closeIssueTab(tab.id)}
+          onDelete={() => void deleteIssue(issue)}
         />
         <IssueDetail
           issue={issue}
@@ -920,6 +929,15 @@ export function App() {
           title={saved.name}
           context={team}
           onNewIssue={() => setComposer({ open: true, fullscreen: false, preset: null })}
+          favourite={{
+            on: store.favourite_views.includes(saved.name),
+            toggle: () =>
+              void run({
+                type: "SetViewFavourite",
+                name: saved.name,
+                favourite: !store.favourite_views.includes(saved.name),
+              }),
+          }}
         />
         <IssueList
           team={team}
@@ -1370,8 +1388,12 @@ export function App() {
             setUi({ tabs });
           }}
           onBack={() => {
-            if (snap.ui.tabs.length > 1) {
-              closeTab(tab.id);
+            // Leave Settings for the tab that opened it.
+            const rest = snap.ui.tabs.filter((t) => t.id !== tab.id);
+            if (rest.length > 0) {
+              const opener = rest.findIndex((t) => t.id === openerOf(tab.id));
+              const fallback = Math.min(snap.ui.active, rest.length - 1);
+              setUi({ tabs: rest, active: opener >= 0 ? opener : fallback });
               return;
             }
             const teamName = store.teams[0]?.name ?? null;
@@ -1425,6 +1447,16 @@ export function App() {
           project={null}
           preset={composer.preset}
           onClose={() => setComposer({ open: false, fullscreen: false, preset: null })}
+          onCreated={(created) =>
+            openTab({
+              id: `issue:${created.number}`,
+              kind: "issue",
+              team: created.team,
+              target: String(created.number),
+              view: null,
+              title: `${issueKey(created, store.teams)} ${created.title}`,
+            })
+          }
         />
       </>
     );
@@ -1635,6 +1667,7 @@ export function App() {
         project={tab.kind === "project" ? tab.target : null}
         preset={composer.preset}
         onClose={() => setComposer({ open: false, fullscreen: false, preset: null })}
+        onCreated={openIssue}
       />
     </>
   );

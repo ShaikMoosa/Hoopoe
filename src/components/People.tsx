@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { useApp } from "../store";
+import { askConfirm } from "../feedback";
 import { teamMembers } from "../selectors";
 import { PALETTE } from "../palette";
 import { Avatar, IconCheck, IconCube, IconPlus } from "./Icons";
@@ -177,10 +178,16 @@ export function TeamsScreen({ onOpenTeam }: { onOpenTeam: (name: string) => void
                 title={
                   store.teams.length <= 1 ? "The last team cannot be deleted" : `Delete ${t.name}`
                 }
-                onClick={() => {
-                  if (!window.confirm(`Delete ${t.name}? Its issues move to another team.`)) return;
-                  void run({ type: "DeleteTeam", name: t.name });
-                }}
+                onClick={() =>
+                  void askConfirm({
+                    title: `Delete ${t.name}?`,
+                    body: "Its issues move to another team.",
+                    confirmLabel: "Delete team",
+                    danger: true,
+                  }).then((ok) => {
+                    if (ok) void run({ type: "DeleteTeam", name: t.name });
+                  })
+                }
               >
                 Delete
               </button>

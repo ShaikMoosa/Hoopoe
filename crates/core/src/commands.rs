@@ -949,6 +949,7 @@ fn record_events(store: &mut Store, number: u32, before: &Issue, day: i64, actor
             kind: model::IssueEventKind::Status,
             actor: actor.to_string(),
             day,
+            seq: 0,
             from: Some(before.status.clone()),
             to: Some(after.status.clone()),
         });
@@ -958,6 +959,7 @@ fn record_events(store: &mut Store, number: u32, before: &Issue, day: i64, actor
             kind: model::IssueEventKind::Assigned,
             actor: actor.to_string(),
             day,
+            seq: 0,
             from: Some(
                 before
                     .assignee
@@ -977,6 +979,7 @@ fn record_events(store: &mut Store, number: u32, before: &Issue, day: i64, actor
             kind: model::IssueEventKind::Priority,
             actor: actor.to_string(),
             day,
+            seq: 0,
             from: Some(before.priority.label().into()),
             to: Some(after.priority.label().into()),
         });
@@ -986,6 +989,7 @@ fn record_events(store: &mut Store, number: u32, before: &Issue, day: i64, actor
             kind: model::IssueEventKind::Title,
             actor: actor.to_string(),
             day,
+            seq: 0,
             from: Some(before.title.clone()),
             to: Some(after.title.clone()),
         });
@@ -995,6 +999,7 @@ fn record_events(store: &mut Store, number: u32, before: &Issue, day: i64, actor
             kind: model::IssueEventKind::Project,
             actor: actor.to_string(),
             day,
+            seq: 0,
             from: Some(before.project.clone()),
             to: Some(after.project.clone()),
         });
@@ -1004,6 +1009,7 @@ fn record_events(store: &mut Store, number: u32, before: &Issue, day: i64, actor
             kind: model::IssueEventKind::Due,
             actor: actor.to_string(),
             day,
+            seq: 0,
             from: Some(
                 before
                     .due
@@ -1023,6 +1029,7 @@ fn record_events(store: &mut Store, number: u32, before: &Issue, day: i64, actor
             kind: model::IssueEventKind::Estimate,
             actor: actor.to_string(),
             day,
+            seq: 0,
             from: Some(
                 before
                     .estimate
@@ -1042,6 +1049,7 @@ fn record_events(store: &mut Store, number: u32, before: &Issue, day: i64, actor
             kind: model::IssueEventKind::Cycle,
             actor: actor.to_string(),
             day,
+            seq: 0,
             from: Some(text(&before.cycle)),
             to: Some(text(&after.cycle)),
         });
@@ -1051,6 +1059,7 @@ fn record_events(store: &mut Store, number: u32, before: &Issue, day: i64, actor
             kind: model::IssueEventKind::Milestone,
             actor: actor.to_string(),
             day,
+            seq: 0,
             from: Some(text(&before.milestone)),
             to: Some(text(&after.milestone)),
         });
@@ -1060,6 +1069,7 @@ fn record_events(store: &mut Store, number: u32, before: &Issue, day: i64, actor
             kind: model::IssueEventKind::Labels,
             actor: actor.to_string(),
             day,
+            seq: 0,
             from: Some(if before.labels.is_empty() {
                 "No labels".into()
             } else {
@@ -1073,6 +1083,9 @@ fn record_events(store: &mut Store, number: u32, before: &Issue, day: i64, actor
         });
     }
     if !events.is_empty() {
+        for event in events.iter_mut() {
+            event.seq = store.take_seq();
+        }
         store.issues[i].events.extend(events);
     }
 }
@@ -1180,6 +1193,7 @@ pub fn apply(store: &mut Store, ui: &mut UiState, command: Command) {
             triage,
         } => {
             let number = store.take_number();
+            let created_seq = store.take_seq();
             // A sub-issue needs a parent that is there.
             let parent = parent.filter(|p| store.issue_index(*p).is_some());
             store.issues.insert(
@@ -1217,6 +1231,7 @@ pub fn apply(store: &mut Store, ui: &mut UiState, command: Command) {
                         kind: model::IssueEventKind::Created,
                         actor: me.clone(),
                         day: today,
+                        seq: created_seq,
                         from: None,
                         to: None,
                     }],
@@ -1232,10 +1247,12 @@ pub fn apply(store: &mut Store, ui: &mut UiState, command: Command) {
         Command::RestoreIssue { number } => {
             if store.restore_issue_tree(number) > 0 {
                 if let Some(i) = store.issue_index(number) {
+                    let seq = store.take_seq();
                     store.issues[i].events.push(model::IssueEvent {
                         kind: model::IssueEventKind::Restored,
                         actor: me.clone(),
                         day: today,
+                        seq,
                         from: None,
                         to: None,
                     });
@@ -1453,10 +1470,12 @@ pub fn apply(store: &mut Store, ui: &mut UiState, command: Command) {
             attachment,
         } => {
             if let Some(i) = store.issue_index(number) {
+                let seq = store.take_seq();
                 store.issues[i].comments.push(model::Comment {
                     author: me.clone(),
                     body: body.clone(),
                     day: today,
+                    seq,
                     attachment,
                     reactions: Vec::new(),
                 });

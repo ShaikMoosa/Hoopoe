@@ -2,6 +2,15 @@ import { create } from "zustand";
 import { backend } from "./backend";
 import type { Command, DisplayOptions, Snapshot, Tab, UiState } from "./backend/types";
 
+/** Which tab each new tab was opened from, so leaving it (Settings' "Back to
+ *  app") returns there rather than to whichever tab happens to sit next to it. */
+const openers = new Map<string, string>();
+
+/** The id of the tab `id` was opened from with openInNewTab, if known. */
+export function openerOf(id: string): string | undefined {
+  return openers.get(id);
+}
+
 interface AppState {
   snap: Snapshot | null;
   /** The tabs visited in order, so back and forward can walk them. */
@@ -99,6 +108,8 @@ export const useApp = create<AppState>((set, get) => ({
   openInNewTab(tab) {
     const { snap, setUi } = get();
     if (!snap) return;
+    const from = snap.ui.tabs[snap.ui.active]?.id;
+    if (from && from !== tab.id) openers.set(tab.id, from);
     const at = snap.ui.tabs.findIndex((t) => t.id === tab.id);
     if (at >= 0) {
       setUi({ active: at });

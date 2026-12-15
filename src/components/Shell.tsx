@@ -9,11 +9,8 @@ import { CrumbSep, TeamCrumb, TeamGlyph } from "./Crumbs";
 import type { Snapshot, Tab } from "../backend/types";
 import {
   Avatar,
-  IconAgent,
   IconArrowLeft,
   IconArrowRight,
-  IconAutomations,
-  IconBell,
   IconChevronDown,
   IconCompose,
   IconDocuments,
@@ -30,6 +27,7 @@ import {
   IconSliders,
   IconTarget,
   IconStar,
+  IconStarFilled,
   IconViews,
   IconHelp,
   StatusIcon,
@@ -40,7 +38,6 @@ const RAIL = [
   { id: "issues", label: "Issues", icon: IconIssues },
   { id: "reviews", label: "Reviews", icon: IconReviews },
   { id: "documents", label: "Documents", icon: IconDocuments },
-  { id: "agent", label: "Agent", icon: IconAgent },
 ];
 
 const WORKSPACE = [
@@ -48,7 +45,6 @@ const WORKSPACE = [
   { id: "projects", label: "Projects", icon: IconProjects },
   { id: "views", label: "Views", icon: IconViews },
   { id: "cycles", label: "Cycles", icon: IconTarget },
-  { id: "automations", label: "Automations", icon: IconAutomations },
   { id: "more", label: "More", icon: IconMore },
 ];
 
@@ -327,10 +323,12 @@ function Sidebar() {
       <div className="switcher-wrap" data-side-menu>
         <button
           className="switcher"
+          title={me ? `${snap?.store.workspace ?? ""} · you are ${me.name}` : undefined}
           onClick={() => setOpenMenu((v) => (v === "switcher" ? null : "switcher"))}
         >
           {me ? <Avatar initials={me.initials} rgb={me.rgb} size={20} /> : null}
-          <span className="switcher-name">{me?.handle ?? ""}</span>
+          {/* The menu is the workspace's, so the button names the workspace. */}
+          <span className="switcher-name">{snap?.store.workspace ?? ""}</span>
           <IconChevronDown size={13} color={PALETTE.icon} />
           <span className="switcher-actions">
             <IconSearch size={15} color={PALETTE.icon} />
@@ -624,10 +622,14 @@ export function Header({
   title,
   context,
   onNewIssue,
+  favourite,
 }: {
   title: string;
   context: string | null;
   onNewIssue: () => void;
+  /** When the screen can be a favourite (a saved view), whether it is one and
+   *  how to change that. Screens that cannot be favourited show no star. */
+  favourite?: { on: boolean; toggle: () => void };
 }) {
   const snap = useApp((s) => s.snap);
   const team = snap?.store.teams.find((t) => t.name === context);
@@ -649,14 +651,18 @@ export function Header({
         {lead}
         {context ? <CrumbSep /> : null}
         <span className="header-title">{title}</span>
-        <button className="header-icon">
-          <IconStar size={15} color={PALETTE.icon} />
-        </button>
+        {favourite ? (
+          <button
+            className="header-icon"
+            title={favourite.on ? "Remove from favourites" : "Add to favourites"}
+            aria-pressed={favourite.on}
+            onClick={favourite.toggle}
+          >
+            {favourite.on ? <IconStarFilled size={15} /> : <IconStar size={15} color={PALETTE.icon} />}
+          </button>
+        ) : null}
       </div>
       <div className="header-right">
-        <button className="header-icon">
-          <IconBell size={15} color={PALETTE.icon} />
-        </button>
         <button className="new-issue" onClick={onNewIssue}>
           <IconPlus size={13} color={PALETTE.icon} />
           <span>New issue</span>
@@ -695,8 +701,6 @@ export function ShellFrame({
         </div>
       </div>
       <div className="status-corner">
-        <IconAgent size={13} color={PALETTE.icon} />
-        <span>Agent</span>
         <button className="status-help" title="Keyboard shortcuts" onClick={onHelp}>
           <IconHelp size={14} color={PALETTE.icon} />
         </button>

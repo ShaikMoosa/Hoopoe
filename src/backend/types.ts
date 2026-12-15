@@ -56,6 +56,9 @@ export interface Comment {
   author: string;
   body: string;
   day: number;
+  /** Order within the day across comments and events; 0 (or missing) in a
+   *  file written before it existed. */
+  seq?: number;
   /** The file attached to the comment: its name and size, not its bytes. */
   attachment: Attachment | null;
   reactions: Reaction[];
@@ -79,6 +82,9 @@ export interface IssueEvent {
   kind: IssueEventKind;
   actor: string;
   day: number;
+  /** Order within the day across comments and events; 0 (or missing) in a
+   *  file written before it existed. */
+  seq?: number;
   from: string | null;
   to: string | null;
 }
@@ -317,6 +323,8 @@ export interface Store {
   notifications: Notification[];
   label_groups: string[];
   next_number: number;
+  /** The last sequence number given to an event or comment. */
+  seq?: number;
   inbox_seen: number;
   favourites: number[];
   favourite_projects: string[];

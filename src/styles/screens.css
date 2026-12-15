@@ -10,7 +10,8 @@
 .table-head,
 .table-row {
   display: grid;
-  grid-template-columns: 996px 140px 72px 122px 94px 56px 152px;
+  /* The name takes what is left, so every column fits the window. */
+  grid-template-columns: minmax(180px, 1fr) 140px 72px 122px 94px 56px 152px;
   align-items: center;
   padding-left: 35px;
   font-size: 12px;
