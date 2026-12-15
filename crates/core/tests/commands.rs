@@ -2119,7 +2119,10 @@ fn comments_and_events_carry_the_order_they_happened_in() {
         .rfind(|e| e.kind == model::IssueEventKind::Status)
         .expect("the status change was recorded");
     assert!(comment.seq > 0, "a new comment gets a sequence number");
-    assert!(status.seq > comment.seq, "the later status change sorts after the comment");
+    assert!(
+        status.seq > comment.seq,
+        "the later status change sorts after the comment"
+    );
     assert_eq!(comment.day, status.day, "both happened on the same day");
 }
 
