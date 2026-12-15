@@ -128,8 +128,10 @@ export function groupOfStatus(
 function statusRank(status: string, states?: readonly WorkflowState[]): number {
   const group = LIST_GROUP_ORDER.indexOf(groupOfStatus(states, status));
   const state = stateOf(states, status);
+  if (state) return group * 1000 + state.position;
   const builtin = builtinStatus(status);
-  const within = state ? state.position : builtin ? STATUS_ORDER.indexOf(builtin) : 999;
+  // Without states a built-in keeps its list place; an unknown one goes last.
+  const within = builtin ? STATUS_ORDER.indexOf(builtin) : 999;
   return group * 1000 + within;
 }
 
