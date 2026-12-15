@@ -593,7 +593,7 @@ test("issue neighbours follow the list the issue was opened from", () => {
   assert.equal(outside.total, 3);
   assert.equal(outside.next.number, 2);
 });
-
+
 test("isClosedStatus counts Done, Canceled, Duplicate and custom closed states", () => {
   assert.equal(isClosedStatus(undefined, "Done"), true);
   assert.equal(isClosedStatus(undefined, "Canceled"), true);
