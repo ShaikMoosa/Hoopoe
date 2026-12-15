@@ -2,6 +2,7 @@ import { Fragment, useEffect, useMemo, useState } from "react";
 import { PALETTE } from "../palette";
 import { useApp, displayFor } from "../store";
 import { childProgress, PRIORITY_LABEL } from "../selectors";
+import { projectsTab, teamIssuesTab } from "../navigation";
 import "../styles/project.css";
 import type { Issue, Priority, Project, ProjectStatus, Status, Store } from "../backend/types";
 import {
@@ -15,6 +16,7 @@ import {
   IconCube,
   IconDisplay,
   IconFilter,
+  IconIssues,
   IconMore,
   IconPerson,
   IconPlus,
@@ -1181,6 +1183,7 @@ export function ProjectPage({
 export function ProjectHeader({ project }: { project: Project }) {
   const snap = useApp((s) => s.snap)!;
   const run = useApp((s) => s.run);
+  const openTab = useApp((s) => s.openTab);
   const team = snap.store.teams.find((t) => t.name === project.team);
   const favourite = snap.store.favourite_projects.includes(project.name);
   return (
@@ -1190,8 +1193,29 @@ export function ProjectHeader({ project }: { project: Project }) {
           className="header-team-glyph"
           style={team ? { background: `rgb(${team.rgb.join(",")})` } : undefined}
         >
-          <IconPerson size={11} color={PALETTE.white} />
+          <IconIssues size={11} color={PALETTE.white} />
         </span>
+        {team ? (
+          <>
+            <button
+              className="header-crumb"
+              title={`Open ${team.name} issues`}
+              onClick={() => openTab(teamIssuesTab(team.name))}
+            >
+              {team.name}
+            </button>
+            <span className="header-sep">
+              <IconArrowRight size={13} color={PALETTE.dim} />
+            </span>
+          </>
+        ) : null}
+        <button
+          className="header-crumb"
+          title="Open projects"
+          onClick={() => openTab(projectsTab(team ? team.name : null))}
+        >
+          Projects
+        </button>
         <span className="header-sep">
           <IconArrowRight size={13} color={PALETTE.dim} />
         </span>

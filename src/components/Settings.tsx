@@ -101,10 +101,10 @@ export function SettingsScreen({
 
   const openTab = useApp((s) => s.openTab);
   // Pages whose feature is descoped say why, instead of pretending to have
-  // settings; a built feature that needs none says where it lives.
+  // settings; a built feature that needs none (`built`) says where it lives.
   const deferred: Record<
     string,
-    { reason: string; action?: { label: string; run: () => void } }
+    { reason: string; built?: boolean; action?: { label: string; run: () => void } }
   > = {
     "issue-slas": {
       reason:
@@ -126,6 +126,7 @@ export function SettingsScreen({
         "Automations need a scheduler that runs when the window is closed. Hoopoe has none; nothing runs on its own.",
     },
     reviews: {
+      built: true,
       reason:
         "Reviews are the pull-request links on issues, shown in the Reviews screen. There is nothing to configure.",
       action: {
@@ -142,6 +143,7 @@ export function SettingsScreen({
       },
     },
     documents: {
+      built: true,
       reason: "Documents are created from the Documents screen. There is nothing to configure.",
       action: {
         label: "Open Documents",
@@ -177,7 +179,9 @@ export function SettingsScreen({
           <h1>{current.label}</h1>
           <p className="set-blurb">{current.blurb}</p>
           <NotInHoopoe
-            title={`${current.label} is not part of Hoopoe`}
+            title={
+              notBuilt.built ? "Nothing to configure" : `${current.label} is not part of Hoopoe`
+            }
             reason={notBuilt.reason}
             action={notBuilt.action}
           />

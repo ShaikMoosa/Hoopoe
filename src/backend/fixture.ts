@@ -195,15 +195,17 @@ function under(store: Snapshot["store"], candidate: number, of: number): boolean
   return false;
 }
 
-const STATUS_LABEL: Record<string, string> = {
-  Backlog: "Backlog",
-  Todo: "Todo",
+// Statuses are workflow state names ("In Progress", or any custom name). A file
+// written before states were data can still hold an old built-in id
+// ("InProgress"), which reads as its display name.
+const LEGACY_STATUS_LABEL: Record<string, string> = {
   InProgress: "In Progress",
   InReview: "In Review",
-  Done: "Done",
-  Canceled: "Canceled",
-  Duplicate: "Duplicate",
 };
+
+function statusName(status: string): string {
+  return LEGACY_STATUS_LABEL[status] ?? status;
+}
 
 /** The seed workflow states, mirroring the core's built-in seven. */
 function defaultWorkflowStates() {
@@ -294,7 +296,7 @@ function recordEvents(
   const events: IssueEvent[] = [];
   const value = (v: string | null) => v ?? "No value";
   if (after.status !== before.status) {
-    events.push({ kind: "Status", actor, day, from: STATUS_LABEL[before.status], to: STATUS_LABEL[after.status] });
+    events.push({ kind: "Status", actor, day, from: statusName(before.status), to: statusName(after.status) });
   }
   if (after.assignee !== before.assignee) {
     events.push({ kind: "Assigned", actor, day, from: before.assignee ?? "No assignee", to: after.assignee ?? "No assignee" });
@@ -372,7 +374,7 @@ function applyPatchTo(
   issue.updated = day;
   recordEvents(store, number, before, day, actor);
   if (issue.status !== before.status) {
-    notify(store, "StatusChange", number, actor, `from ${STATUS_LABEL[before.status]} to ${STATUS_LABEL[issue.status]}`, day, issue.subscribers);
+    notify(store, "StatusChange", number, actor, `from ${statusName(before.status)} to ${statusName(issue.status)}`, day, issue.subscribers);
   }
   if (issue.assignee !== before.assignee && issue.assignee) {
     notify(store, "Assigned", number, actor, "", day, [issue.assignee]);

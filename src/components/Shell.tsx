@@ -4,6 +4,7 @@ import { PALETTE } from "../palette";
 import logo from "../../assets/logo.png";
 import { activeTab, useApp } from "../store";
 import { inTauri } from "../backend";
+import { teamIssuesTab } from "../navigation";
 import type { Snapshot, Tab } from "../backend/types";
 import {
   Avatar,
@@ -197,7 +198,6 @@ export const SIDEBAR_SECTIONS = [
   { id: "personal", label: "Personal" },
   { id: "workspace", label: "Workspace" },
   { id: "teams", label: "Your teams" },
-  { id: "whatsNew", label: "What's new" },
 ];
 
 function Sidebar() {
@@ -615,14 +615,6 @@ function Sidebar() {
           </div>
         ) : null}
       </div>
-
-      {shows("whatsNew") ? (
-        <div className="whats-new">
-          <div className="whats-new-art" />
-          <div className="whats-new-title">What&apos;s new in Hoopoe</div>
-          <div className="whats-new-body">Issues, projects and cycles, kept on this machine</div>
-        </div>
-      ) : null}
     </aside>
   );
 }
@@ -637,6 +629,7 @@ export function Header({
   onNewIssue: () => void;
 }) {
   const snap = useApp((s) => s.snap);
+  const openTab = useApp((s) => s.openTab);
   const team = snap?.store.teams.find((t) => t.name === context);
   return (
     <header className="header">
@@ -649,7 +642,17 @@ export function Header({
         </span>
         {context ? (
           <>
-            <span className="header-context">{context}</span>
+            {team ? (
+              <button
+                className="header-crumb"
+                title={`Open ${team.name} issues`}
+                onClick={() => openTab(teamIssuesTab(team.name))}
+              >
+                {context}
+              </button>
+            ) : (
+              <span className="header-context">{context}</span>
+            )}
             <span className="header-sep">
               <IconArrowRight size={13} color={PALETTE.dim} />
             </span>

@@ -16,6 +16,7 @@ import {
   statusLabel,
 } from "../selectors";
 import { copyText } from "../clipboard";
+import { lastListOrder, projectTab, teamIssuesTab } from "../navigation";
 import { Markdown } from "./Markdown";
 import "../styles/issue.css";
 import type {
@@ -40,6 +41,7 @@ import {
   IconClose,
   IconCube,
   IconFilter,
+  IconIssues,
   IconPaperclip,
   IconPerson,
   IconPlus,
@@ -1687,17 +1689,20 @@ export function IssueHeader({
   const snap = useApp((s) => s.snap)!;
   const run = useApp((s) => s.run);
   const setUi = useApp((s) => s.setUi);
+  const openTab = useApp((s) => s.openTab);
   const { store } = snap;
   const key = issueKey(issue, store.teams);
   const parent =
     issue.parent !== null ? store.issues.find((i) => i.number === issue.parent) : undefined;
+  const team = store.teams.find((t) => t.name === issue.team);
+  const project = projectName ? store.projects.find((p) => p.name === projectName) : undefined;
   const favourite = store.favourites.includes(issue.number);
   const subscribed = issue.subscribers.includes(store.me);
   const [menuOpen, setMenuOpen] = useState(false);
   const [teamOpen, setTeamOpen] = useState(false);
   const [remindOpen, setRemindOpen] = useState(false);
   const lastRemind = useRef(reminderRequest?.nonce ?? 0);
-  const neighbours = issueNeighbours(store, issue);
+  const neighbours = issueNeighbours(store, issue, lastListOrder());
   const lastTeam = useRef(teamRequest?.nonce ?? 0);
 
   useEffect(() => {
@@ -1822,8 +1827,40 @@ export function IssueHeader({
   return (
     <header className="header">
       <div className="header-left">
-        <IconCube size={15} color={PALETTE.icon} />
-        <span className="header-context">{projectName}</span>
+        {team ? (
+          <>
+            <span
+              className="header-team-glyph"
+              style={{ background: `rgb(${team.rgb.join(",")})` }}
+            >
+              <IconIssues size={11} color={PALETTE.white} />
+            </span>
+            <button
+              className="header-crumb"
+              title={`Open ${team.name} issues`}
+              onClick={() => openTab(teamIssuesTab(team.name))}
+            >
+              {team.name}
+            </button>
+          </>
+        ) : null}
+        {project ? (
+          <>
+            {team ? (
+              <span className="header-sep">
+                <IconArrowRight size={13} color={PALETTE.dim} />
+              </span>
+            ) : null}
+            <IconCube size={15} color={PALETTE.icon} />
+            <button
+              className="header-crumb"
+              title={`Open ${project.name}`}
+              onClick={() => openTab(projectTab(project))}
+            >
+              {project.name}
+            </button>
+          </>
+        ) : null}
         {parent ? (
           <>
             <span className="header-sep">
