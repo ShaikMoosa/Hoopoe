@@ -310,11 +310,13 @@ export function Board({
     laneIssues
       ? laneIssues.filter((i) => group.issues.some((g) => g.number === i.number))
       : group.issues;
-  const boardOrder = (lanes ?? [{ issues: undefined as Issue[] | undefined }]).flatMap((lane) =>
-    columns.flatMap((group) => cardsOf(group, lane.issues).map((i) => i.number)),
-  );
+  // Worked out on open rather than on every render: only a click needs it.
+  const boardOrder = () =>
+    (lanes ?? [{ issues: undefined as Issue[] | undefined }]).flatMap((lane) =>
+      columns.flatMap((group) => cardsOf(group, lane.issues).map((i) => i.number)),
+    );
   const openFromBoard = (issue: Issue) => {
-    rememberListOrder(boardOrder);
+    rememberListOrder(boardOrder());
     onOpenIssue(issue);
   };
 
