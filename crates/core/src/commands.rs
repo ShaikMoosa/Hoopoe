@@ -508,6 +508,10 @@ pub enum Command {
         #[serde(default)]
         labels_add: Vec<String>,
     },
+    /// The order issues of one group were left in by dragging.
+    ReorderIssues {
+        numbers: Vec<u32>,
+    },
     CreateIssue {
         title: String,
         #[serde(default)]
@@ -1247,6 +1251,7 @@ pub fn apply(store: &mut Store, ui: &mut UiState, command: Command) {
                     triage,
                     remind: None,
                     snoozed_until: None,
+                    sort_order: None,
                     creator: me.clone(),
                     links: Vec::new(),
                     subscribers: vec![me.clone()],
@@ -1272,6 +1277,13 @@ pub fn apply(store: &mut Store, ui: &mut UiState, command: Command) {
                     attachment: Some(attachment),
                     reactions: Vec::new(),
                 });
+            }
+        }
+        Command::ReorderIssues { numbers } => {
+            for (position, number) in (0u32..).zip(numbers) {
+                if let Some(i) = store.issue_index(number) {
+                    store.issues[i].sort_order = Some(position);
+                }
             }
         }
         Command::DeleteIssue { number } => {

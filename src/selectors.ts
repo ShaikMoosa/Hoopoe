@@ -286,12 +286,63 @@ export function sortIssues(issues: Issue[], order: string): Issue[] {
       return out.sort((a, b) => b.updated - a.updated || a.number - b.number);
     case "Title":
       return out.sort((a, b) => a.title.localeCompare(b.title));
-    default:
-      return out.sort(
-        (a, b) =>
-          PRIORITY_ORDER.indexOf(a.priority) - PRIORITY_ORDER.indexOf(b.priority),
-      );
+    default: {
+      const byPriority = (a: Issue, b: Issue) =>
+        PRIORITY_ORDER.indexOf(a.priority) - PRIORITY_ORDER.indexOf(b.priority);
+      if (order !== "Manual") return out.sort(byPriority);
+      // Dragged issues keep their places; the rest follow by priority.
+      const place = (i: Issue) => i.sort_order ?? Number.MAX_SAFE_INTEGER;
+      return out.sort((a, b) => place(a) - place(b) || byPriority(a, b));
+    }
   }
+}
+
+/** What dropping an issue into a group changes, given how the view groups.
+ *  `from` is the group it left, which matters for labels. */
+export function groupDropPatch(
+  states: readonly WorkflowState[] | undefined,
+  groupBy: string,
+  issue: Issue,
+  group: { key: string; status: string | null },
+  from: string | undefined,
+): Partial<Issue> | null {
+  switch (groupBy) {
+    case "Status":
+      return group.status && group.status !== issue.status ? { status: group.status } : null;
+    case "Status type": {
+      // Dropping back into its own type changes nothing.
+      if (groupOfStatus(states, issue.status) === group.key) return null;
+      const next = STATUS_TYPE_REP[group.key];
+      return next ? { status: next } : null;
+    }
+    case "Priority":
+      return group.key !== issue.priority ? { priority: group.key as Priority } : null;
+    case "Assignee": {
+      const next = group.key === "Unassigned" ? null : group.key;
+      return next !== issue.assignee ? { assignee: next } : null;
+    }
+    case "Project":
+      return group.key !== issue.project ? { project: group.key } : null;
+    case "Label": {
+      // Dropping on a label the issue already carries changes nothing.
+      if (group.key !== "No label" && issue.labels.includes(group.key)) return null;
+      if (group.key === "No label") {
+        if (!from || !issue.labels.includes(from)) return null;
+        return { labels: issue.labels.filter((l) => l !== from) };
+      }
+      return { labels: [...issue.labels.filter((l) => l !== from), group.key] };
+    }
+    default:
+      return null;
+  }
+}
+
+/** A group's issue numbers with `moved` placed before `before`, or last. */
+export function reordered(numbers: readonly number[], moved: number, before: number | null): number[] {
+  const rest = numbers.filter((n) => n !== moved);
+  const at = before === null ? -1 : rest.indexOf(before);
+  rest.splice(at < 0 ? rest.length : at, 0, moved);
+  return rest;
 }
 
 export const emptyFilter = (): ViewFilter => ({

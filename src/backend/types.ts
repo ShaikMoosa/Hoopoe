@@ -130,6 +130,8 @@ export interface Issue {
   remind: number | null;
   /** The day a snoozed triage issue returns to the queue. */
   snoozed_until?: number | null;
+  /** Where the issue was dragged to under Manual ordering. */
+  sort_order?: number | null;
   creator: string;
   links: IssueLink[];
   subscribers: string[];
@@ -474,6 +476,7 @@ export type Command =
       attachment?: Attachment | null;
     }
   | { type: "DeleteIssue"; number: number }
+  | { type: "ReorderIssues"; numbers: number[] }
   | { type: "RestoreIssue"; number: number }
   | { type: "SetIssueSubscribers"; number: number; subscribers: string[] }
   | { type: "UpdateWorkspace"; name: string; description?: string }

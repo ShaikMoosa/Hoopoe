@@ -3,14 +3,14 @@ import { PALETTE } from "../palette";
 import { openIssueMenu } from "./IssueContextMenu";
 import { useApp } from "../store";
 import {
-  STATUS_TYPE_REP,
   bucketOf,
   groupIssues,
   orderedStates,
-  statusGroupOf,
+  groupDropPatch,
+  reordered,
 } from "../selectors";
 import "../styles/board.css";
-import type { DisplayOptions, Issue, Priority, Status } from "../backend/types";
+import type { DisplayOptions, Issue, Status } from "../backend/types";
 import {
   Avatar,
   IconCube,
@@ -63,6 +63,7 @@ function BoardCard({
     <article
       className={`card${dragging ? " is-dragging" : ""}`}
       draggable
+      data-number={issue.number}
       onDragStart={(e) => {
         e.dataTransfer.setData("text/plain", String(issue.number));
         e.dataTransfer.effectAllowed = "move";
@@ -163,43 +164,6 @@ export function Board({
   const [draggingId, setDraggingId] = useState<number | null>(null);
   const [dropKey, setDropKey] = useState<string | null>(null);
 
-  /** What dropping a card into a column changes, given the board's grouping. */
-  const dropPatch = (
-    issue: Issue,
-    group: { key: string; status: string | null },
-    from: string | undefined,
-  ): Partial<Issue> | null => {
-    switch (options.group) {
-      case "Status":
-        return group.status && group.status !== issue.status ? { status: group.status } : null;
-      case "Status type": {
-        // Dropping a card back into its own type changes nothing.
-        if (statusGroupOf(store, issue.status) === group.key) return null;
-        const next = STATUS_TYPE_REP[group.key];
-        return next ? { status: next } : null;
-      }
-      case "Priority":
-        return group.key !== issue.priority ? { priority: group.key as Priority } : null;
-      case "Assignee": {
-        const next = group.key === "Unassigned" ? null : group.key;
-        return next !== issue.assignee ? { assignee: next } : null;
-      }
-      case "Project":
-        return group.key !== issue.project ? { project: group.key } : null;
-      case "Label": {
-        // Dropping on a label the issue already carries changes nothing.
-        if (group.key !== "No label" && issue.labels.includes(group.key)) return null;
-        if (group.key === "No label") {
-          if (!from || !issue.labels.includes(from)) return null;
-          return { labels: issue.labels.filter((l) => l !== from) };
-        }
-        return { labels: [...issue.labels.filter((l) => l !== from), group.key] };
-      }
-      default:
-        return null;
-    }
-  };
-
   const over = (group: { key: string }) => (e: React.DragEvent) => {
     e.preventDefault();
     e.dataTransfer.dropEffect = "move";
@@ -218,8 +182,17 @@ export function Board({
     const from = drag.current?.from;
     drag.current = null;
     if (!issue) return;
-    const patch = dropPatch(issue, group, from);
+    const patch = groupDropPatch(store.workflow_states, options.group, issue, group, from);
     if (patch) void run({ type: "UpdateIssue", number: issue.number, patch });
+    // Under Manual ordering the card also takes the place it was dropped at.
+    if (options.order === "Manual") {
+      const card = (e.target as HTMLElement).closest<HTMLElement>("[data-number]");
+      const before = card ? Number(card.dataset.number) : null;
+      const column = grouped.find((g) => g.key === group.key)?.issues.map((i) => i.number) ?? [];
+      if (before !== number) {
+        void run({ type: "ReorderIssues", numbers: reordered(column, number, before) });
+      }
+    }
   };
   // A click just after a drag is the drag's, not the card's. The window is
   // timed, so a lost dragend cannot swallow a later click.

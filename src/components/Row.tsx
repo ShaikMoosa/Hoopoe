@@ -153,6 +153,8 @@ export const Row = memo(function Row({
       style={{ paddingLeft: ROW_INDENT + depth * TREE_STEP }}
       onClick={(e) => onClickRef.current(issue.number, e)}
       onContextMenu={openIssueMenu(issue.number)}
+      draggable
+      data-number={issue.number}
     >
       {depth > 0 ? (
         <span className="tree-line" style={{ left: ROW_INDENT + TREE_LINE_OFFSET + (depth - 1) * TREE_STEP }} />

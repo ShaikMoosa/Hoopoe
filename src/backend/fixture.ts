@@ -549,6 +549,14 @@ export function fixtureBackend() {
           break;
         }
 
+        case "ReorderIssues": {
+          command.numbers.forEach((n, position) => {
+            const issue = store.issues.find((i) => i.number === n);
+            if (issue) issue.sort_order = position;
+          });
+          break;
+        }
+
         case "DeleteIssue": {
           const tree = new Set<number>([command.number]);
           let grew = true;

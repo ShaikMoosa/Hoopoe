@@ -712,6 +712,9 @@ pub struct Issue {
     /// The day a snoozed triage issue comes back to the queue.
     #[serde(default)]
     pub snoozed_until: Option<i64>,
+    /// Where the issue was dragged to under Manual ordering.
+    #[serde(default)]
+    pub sort_order: Option<u32>,
     /// What happened to the issue, oldest first.
     #[serde(default)]
     pub events: Vec<IssueEvent>,
