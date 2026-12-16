@@ -994,7 +994,6 @@ fn notify(
             to: person.clone(),
             read: false,
             archived: false,
-
             snoozed_until: None,
         });
     }
@@ -2710,7 +2709,6 @@ fn fire_due_reminders(store: &mut Store) {
             to: me.clone(),
             read: false,
             archived: false,
-
             snoozed_until: None,
         });
     }

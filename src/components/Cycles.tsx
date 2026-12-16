@@ -280,9 +280,7 @@ export function CyclePage({ cycle }: { cycle: Cycle }) {
   const { store } = snap;
   const today = dayNow();
   const issues = store.issues.filter((i) => i.cycle === cycle.name && !i.deleted);
-  const completed = issues.filter(
-    (i) => i.status === "Done" || i.status === "Canceled" || i.status === "Duplicate",
-  ).length;
+  const completed = issues.filter((i) => isClosedStatus(store.workflow_states, i.status)).length;
   const scope = issues.length;
   const pct = scope === 0 ? 0 : Math.round((completed / scope) * 100);
   const state = cycleState(cycle, today);

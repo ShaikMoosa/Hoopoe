@@ -464,8 +464,13 @@ export function App() {
       }
       case "toggle-left-sidebar":
         return state.setUi({ sidebarOpen: !state.snap?.ui.sidebarOpen });
-      case "filter":
-        return setFilterOpen(true);
+      case "filter": {
+        // Only a screen with an issue list has a filter panel to open; setting
+        // it elsewhere would hold back every other shortcut.
+        const kind = activeTab(state.snap)?.kind;
+        if (kind === "issues" || kind === "view" || kind === "cycle") setFilterOpen(true);
+        return;
+      }
       case "display-options":
         return setDisplayOpen((v) => !v);
       case "toggle-right-sidebar":
