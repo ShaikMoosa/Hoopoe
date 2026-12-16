@@ -2526,3 +2526,85 @@ fn initiatives_group_projects_and_survive_deletion() {
         None
     );
 }
+
+#[test]
+fn an_issue_filed_with_a_file_keeps_it_as_a_comment() {
+    let mut w = ws();
+    let number = w.store.next_number;
+    run(
+        &mut w,
+        json!({
+            "type": "CreateIssue", "title": "With a file", "project": "Docs", "team": "Design",
+            "status": "Todo", "priority": "None",
+            "attachment": { "name": "spec.pdf", "size": 12 }
+        }),
+    );
+    let comments = &issue(&w, number).comments;
+    assert_eq!(comments.len(), 1);
+    assert_eq!(comments[0].attachment.as_ref().unwrap().name, "spec.pdf");
+}
+
+#[test]
+fn a_comment_brings_back_a_snoozed_triage_issue() {
+    let mut w = ws();
+    run(
+        &mut w,
+        json!({ "type": "UpdateIssue", "number": 2, "patch": { "triage": true, "snoozed_until": 99999 } }),
+    );
+    assert_eq!(issue(&w, 2).snoozed_until, Some(99999));
+    run(
+        &mut w,
+        json!({ "type": "AddComment", "number": 2, "body": "more detail", "attachment": null }),
+    );
+    assert_eq!(issue(&w, 2).snoozed_until, None);
+}
+
+#[test]
+fn dragging_sets_the_order_and_a_notification_can_be_snoozed() {
+    let mut w = ws();
+    run(
+        &mut w,
+        json!({ "type": "ReorderIssues", "numbers": [3, 2] }),
+    );
+    assert_eq!(issue(&w, 3).sort_order, Some(0));
+    assert_eq!(issue(&w, 2).sort_order, Some(1));
+    let id = w.store.notifications.first().map(|n| n.id);
+    if let Some(id) = id {
+        run(
+            &mut w,
+            json!({ "type": "SnoozeNotification", "id": id, "until": 5 }),
+        );
+        let n = w.store.notifications.iter().find(|n| n.id == id).unwrap();
+        assert_eq!(n.snoozed_until, Some(5));
+    }
+}
+
+#[test]
+fn a_document_keeps_comments_and_earlier_versions() {
+    let mut w = ws();
+    run(
+        &mut w,
+        json!({ "type": "CreateDocument", "title": "Notes", "body": "one", "team": null }),
+    );
+    let id = w.store.documents.last().unwrap().id;
+    run(
+        &mut w,
+        json!({ "type": "UpdateDocument", "id": id, "patch": { "body": "two" } }),
+    );
+    run(
+        &mut w,
+        json!({ "type": "AddDocumentComment", "id": id, "body": "why?", "quote": "two" }),
+    );
+    run(
+        &mut w,
+        json!({ "type": "ResolveDocumentComment", "id": id, "index": 0, "resolved": true }),
+    );
+    run(
+        &mut w,
+        json!({ "type": "RestoreDocumentVersion", "id": id, "index": 0 }),
+    );
+    let d = w.store.documents.iter().find(|d| d.id == id).unwrap();
+    assert_eq!(d.body, "one");
+    assert_eq!(d.versions.len(), 2);
+    assert!(d.comments[0].resolved);
+}
