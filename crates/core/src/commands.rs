@@ -220,6 +220,8 @@ pub struct IssuePatch {
     pub triage: Option<bool>,
     #[serde(default, deserialize_with = "some_or_null")]
     pub remind: Option<Option<i64>>,
+    #[serde(default, deserialize_with = "some_or_null")]
+    pub snoozed_until: Option<Option<i64>>,
 }
 
 impl IssuePatch {
@@ -291,6 +293,9 @@ impl IssuePatch {
         }
         if let Some(v) = self.remind {
             issue.remind = v;
+        }
+        if let Some(v) = self.snoozed_until {
+            issue.snoozed_until = v;
         }
         issue.updated = model::today_days();
     }
@@ -1239,6 +1244,7 @@ pub fn apply(store: &mut Store, ui: &mut UiState, command: Command) {
                     team,
                     triage,
                     remind: None,
+                    snoozed_until: None,
                     creator: me.clone(),
                     links: Vec::new(),
                     subscribers: vec![me.clone()],
@@ -1507,6 +1513,8 @@ pub fn apply(store: &mut Store, ui: &mut UiState, command: Command) {
                     reactions: Vec::new(),
                 });
                 store.issues[i].updated = today;
+                // New activity brings a snoozed triage issue back.
+                store.issues[i].snoozed_until = None;
                 let subscribers = store.issues[i].subscribers.clone();
                 let mentioned = mentions(store, &body);
                 // A mention is told as a mention, not twice as a comment.

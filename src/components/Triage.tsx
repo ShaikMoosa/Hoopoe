@@ -1,4 +1,7 @@
+import { useEffect, useState } from "react";
 import { useApp } from "../store";
+import { isOverlayOpen, isTyping } from "../keyboard";
+import { IssuePicker } from "./Picker";
 import { draftPreview, issueKey, triageIssues } from "../selectors";
 import { PALETTE } from "../palette";
 import type { Draft } from "../backend/types";
@@ -11,7 +14,14 @@ const shortDay = (day: number) => {
   return `${MONTHS[d.getUTCMonth()]} ${d.getUTCDate()}`;
 };
 
-/** Issues waiting in triage: accept, move to a team or decline. */
+const SNOOZE: [string, number][] = [
+  ["Tomorrow", 1],
+  ["In a week", 7],
+  ["In a month", 30],
+];
+
+/** Issues waiting in triage: accept, decline, mark as duplicate, snooze or
+ *  move. 1, 2, 3 and H act on the selected row. */
 export function TriageScreen({ onOpenIssue }: { onOpenIssue: (n: number) => void }) {
   const snap = useApp((s) => s.snap)!;
   const run = useApp((s) => s.run);
@@ -22,6 +32,50 @@ export function TriageScreen({ onOpenIssue }: { onOpenIssue: (n: number) => void
     void run({ type: "UpdateIssue", number: n, patch: { triage: false, status: "Todo" } });
   const decline = (n: number) =>
     void run({ type: "UpdateIssue", number: n, patch: { triage: false, status: "Canceled" } });
+  const [cursor, setCursor] = useState(0);
+  /** The issue the duplicate picker or the snooze menu is open for. */
+  const [duplicating, setDuplicating] = useState<number | null>(null);
+  const [snoozing, setSnoozing] = useState<number | null>(null);
+  const at = Math.min(cursor, Math.max(0, waiting.length - 1));
+  const current = waiting[at]?.number;
+  const snooze = (n: number, days: number) => {
+    setSnoozing(null);
+    const until = Math.floor(Date.now() / 86400000) + days;
+    void run({ type: "UpdateIssue", number: n, patch: { snoozed_until: until } });
+  };
+  const markDuplicate = async (n: number, other: number) => {
+    setDuplicating(null);
+    await run({ type: "AddRelation", number: n, kind: "DuplicateOf", other });
+    await run({ type: "UpdateIssue", number: n, patch: { triage: false } });
+  };
+
+  // Capture, so the digits are triage's before they are the sidebar's.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.ctrlKey || e.metaKey || e.altKey || isTyping(e.target) || isOverlayOpen()) return;
+      if (duplicating !== null || current === undefined) return;
+      const key = e.key.toLowerCase();
+      const actions: Record<string, () => void> = {
+        "1": () => accept(current),
+        "2": () => decline(current),
+        "3": () => setDuplicating(current),
+        h: () => setSnoozing(current),
+        j: () => setCursor(Math.min(waiting.length - 1, at + 1)),
+        arrowdown: () => setCursor(Math.min(waiting.length - 1, at + 1)),
+        k: () => setCursor(Math.max(0, at - 1)),
+        arrowup: () => setCursor(Math.max(0, at - 1)),
+        escape: () => setSnoozing(null),
+      };
+      const action = actions[key];
+      if (!action || (key === "escape" && snoozing === null)) return;
+      e.preventDefault();
+      e.stopPropagation();
+      action();
+    };
+    window.addEventListener("keydown", onKey, true);
+    return () => window.removeEventListener("keydown", onKey, true);
+  });
+
   const move = (n: number, team: string) => {
     const issue = store.issues.find((i) => i.number === n);
     const current = store.projects.find((p) => p.name === issue?.project);
@@ -53,8 +107,12 @@ export function TriageScreen({ onOpenIssue }: { onOpenIssue: (n: number) => void
               {waiting.length} {waiting.length === 1 ? "issue" : "issues"} waiting
             </span>
           </div>
-          {waiting.map((issue) => (
-            <div className="triage-row" key={issue.number}>
+          {waiting.map((issue, index) => (
+            <div
+              className={index === at ? "triage-row is-cursor" : "triage-row"}
+              key={issue.number}
+              onMouseEnter={() => setCursor(index)}
+            >
               <StatusIcon status={issue.status} size={14} />
               <button className="triage-main" onClick={() => onOpenIssue(issue.number)}>
                 <span className="triage-key">{issueKey(issue, store.teams)}</span>
@@ -74,19 +132,44 @@ export function TriageScreen({ onOpenIssue }: { onOpenIssue: (n: number) => void
                     </option>
                   ))}
                 </select>
-                <button className="triage-accept" title="Accept into its team" onClick={() => accept(issue.number)}>
+                <button className="triage-accept" title="Accept into its team (1)" onClick={() => accept(issue.number)}>
                   <IconCheck size={12} color={PALETTE.success} />
                   Accept
                 </button>
-                <button className="triage-decline" title="Decline this issue" onClick={() => decline(issue.number)}>
+                <button className="triage-decline" title="Decline this issue (2)" onClick={() => decline(issue.number)}>
                   <IconClose size={12} color={PALETTE.danger} />
                   Decline
                 </button>
+                <button className="triage-decline" title="Mark as duplicate (3)" onClick={() => setDuplicating(issue.number)}>
+                  Duplicate
+                </button>
+                <button
+                  className="triage-decline"
+                  title="Snooze (H)"
+                  aria-expanded={snoozing === issue.number}
+                  onClick={() => setSnoozing((n) => (n === issue.number ? null : issue.number))}
+                >
+                  Snooze
+                </button>
+                {snoozing === issue.number
+                  ? SNOOZE.map(([label, days]) => (
+                      <button className="triage-accept" key={label} onClick={() => snooze(issue.number, days)}>
+                        {label}
+                      </button>
+                    ))
+                  : null}
               </span>
             </div>
           ))}
         </div>
       )}
+      <IssuePicker
+        open={duplicating !== null}
+        title="Mark as duplicate of"
+        exclude={duplicating === null ? [] : [duplicating]}
+        onClose={() => setDuplicating(null)}
+        onPick={(other) => duplicating !== null && void markDuplicate(duplicating, other.number)}
+      />
     </div>
   );
 }

@@ -128,6 +128,8 @@ export interface Issue {
   triage: boolean;
   /** The day a reminder is due, if one is set. */
   remind: number | null;
+  /** The day a snoozed triage issue returns to the queue. */
+  snoozed_until?: number | null;
   creator: string;
   links: IssueLink[];
   subscribers: string[];

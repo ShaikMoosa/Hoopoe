@@ -709,6 +709,9 @@ pub struct Issue {
     /// inbox notification the next time the app opens.
     #[serde(default)]
     pub remind: Option<i64>,
+    /// The day a snoozed triage issue comes back to the queue.
+    #[serde(default)]
+    pub snoozed_until: Option<i64>,
     /// What happened to the issue, oldest first.
     #[serde(default)]
     pub events: Vec<IssueEvent>,

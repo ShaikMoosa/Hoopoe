@@ -751,6 +751,7 @@ export function fixtureBackend() {
               reactions: [],
             });
             issue.updated = now;
+            issue.snoozed_until = null;
             const mentioned = mentions(store, command.body);
             const commentTo = issue.subscribers.filter((s) => !mentioned.includes(s));
             notify(store, "Comment", command.number, store.me, command.body, now, commentTo);

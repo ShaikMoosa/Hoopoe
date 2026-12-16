@@ -2416,6 +2416,7 @@ mod tests {
             milestone: None,
             triage: None,
             remind: None,
+
             clear: None,
         }
     }

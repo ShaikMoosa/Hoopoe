@@ -940,9 +940,11 @@ export function reviewEntries(
   return out;
 }
 
-/** Issues waiting in triage, newest first. */
-export function triageIssues(issues: Issue[]): Issue[] {
-  return issues.filter((i) => i.triage && !i.deleted).sort((a, b) => b.number - a.number);
+/** Issues waiting in triage, newest first. A snoozed one is away until its day. */
+export function triageIssues(issues: Issue[], today = Math.floor(Date.now() / 86400000)): Issue[] {
+  return issues
+    .filter((i) => i.triage && !i.deleted && (i.snoozed_until ?? today) <= today)
+    .sort((a, b) => b.number - a.number);
 }
 
 /** The people a team's home counts: everyone assigned work in it, plus its

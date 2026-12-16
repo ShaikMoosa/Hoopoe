@@ -619,3 +619,13 @@ test("listedIssues leaves out triage, trashed and archived-project issues", () =
   };
   assert.deepEqual(listedIssues(store).map((i) => i.number), [1]);
 });
+
+test("a snoozed triage issue is away until its day", async () => {
+  const { triageIssues } = await import("../src/selectors.ts");
+  const issues = [
+    { number: 1, triage: true, deleted: false },
+    { number: 2, triage: true, deleted: false, snoozed_until: 11 },
+    { number: 3, triage: true, deleted: false, snoozed_until: 10 },
+  ];
+  assert.deepEqual(triageIssues(issues, 10).map((i) => i.number), [3, 1]);
+});
