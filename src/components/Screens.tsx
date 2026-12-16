@@ -11,9 +11,11 @@ import {
   orderedStates,
   statusFlavor,
   listedIssues,
+  PRIORITY_LABEL,
   PRIORITY_ORDER,
 } from "../selectors";
 import "../styles/screens.css";
+import "../styles/filter.css";
 import type { Issue, Project, SavedView } from "../backend/types";
 import {
   Avatar,
@@ -53,6 +55,18 @@ function daysAgo(day: number): string {
   return `${n}d ago`;
 }
 
+type ProjectField = "status" | "lead" | "health" | "priority";
+const projectValue = (p: Project, field: ProjectField): string => p[field] ?? "";
+const SORT_CHOICES: [SortKey, string][] = [
+  ["name", "Name"],
+  ["health", "Health"],
+  ["priority", "Priority"],
+  ["lead", "Lead"],
+  ["target", "Target date"],
+  ["issues", "Issues"],
+  ["status", "Progress"],
+];
+
 const HEALTH_DOT: Record<string, string> = {
   OnTrack: PALETTE.success,
   AtRisk: PALETTE.warn,
@@ -62,15 +76,20 @@ const HEALTH_DOT: Record<string, string> = {
 export function ProjectsScreen({
   team = null,
   onOpenProject,
+  onNewProject,
 }: {
   /** A team screen shows only that team's projects. */
   team?: string | null;
   onOpenProject: (p: Project) => void;
+  onNewProject: () => void;
 }) {
   const snap = useApp((s) => s.snap)!;
   const { store } = snap;
   const [archived, setArchived] = useState(false);
   const [sort, setSort] = useState<{ key: SortKey; dir: 1 | -1 } | null>(null);
+  const [panel, setPanel] = useState<"filter" | "display" | null>(null);
+  /** One value per field; a field that is not set shows everything. */
+  const [narrow, setNarrow] = useState<Partial<Record<ProjectField, string>>>({});
 
   const issuesOf = (p: Project) => store.issues.filter((i) => i.project === p.name && !i.deleted);
   const progressOf = (p: Project) => {
@@ -85,6 +104,9 @@ export function ProjectsScreen({
   const projects = store.projects
     .filter((p) => (team ? p.team === team : true))
     .filter((p) => (archived ? true : !p.archived))
+    .filter((p) =>
+      (Object.keys(narrow) as ProjectField[]).every((field) => projectValue(p, field) === narrow[field]),
+    )
     .sort((a, b) => {
       if (!sort) return 0;
       const by: Record<SortKey, (p: Project) => string | number> = {
@@ -116,6 +138,21 @@ export function ProjectsScreen({
     </button>
   );
 
+  const filterChoices: [ProjectField, string, [string, string][]][] = [
+    ["status", "Status", store.project_statuses.map((s) => [s.name, s.name])],
+    ["lead", "Lead", [["", "No lead"], ...store.members.map((m): [string, string] => [m.name, m.name])]],
+    ["health", "Health", [["OnTrack", "On track"], ["AtRisk", "At risk"], ["OffTrack", "Off track"], ["", "No updates"]]],
+    ["priority", "Priority", PRIORITY_ORDER.map((p) => [p, PRIORITY_LABEL[p]])],
+  ];
+  const filtering = Object.keys(narrow).length > 0;
+  const choose = (field: ProjectField, value: string) =>
+    setNarrow((current) => {
+      const next = { ...current };
+      if (next[field] === value) delete next[field];
+      else next[field] = value;
+      return next;
+    });
+
   return (
     <>
       <div className="viewtabs">
@@ -133,8 +170,71 @@ export function ProjectsScreen({
           >
             Archived
           </button>
+          <button
+            className={filtering || panel === "filter" ? "viewtab on" : "viewtab"}
+            aria-expanded={panel === "filter"}
+            onClick={() => setPanel((v) => (v === "filter" ? null : "filter"))}
+          >
+            Filter
+          </button>
+          <button
+            className={panel === "display" ? "viewtab on" : "viewtab"}
+            aria-expanded={panel === "display"}
+            onClick={() => setPanel((v) => (v === "display" ? null : "display"))}
+          >
+            Display
+          </button>
+          <button className="btn-primary" onClick={onNewProject}>
+            New project
+          </button>
         </div>
       </div>
+      {panel === "filter" ? (
+        <div className="project-panel" role="group" aria-label="Filter projects">
+          {filterChoices.map(([field, heading, choices]) => (
+            <div className="project-panel-row" key={field}>
+              <span className="project-panel-name">{heading}</span>
+              {choices.map(([value, label]) => (
+                <button
+                  key={value}
+                  className={narrow[field] === value ? "fp-chip on" : "fp-chip"}
+                  aria-pressed={narrow[field] === value}
+                  onClick={() => choose(field, value)}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+          ))}
+          {filtering ? (
+            <button className="btn-ghost" onClick={() => setNarrow({})}>
+              Clear all
+            </button>
+          ) : null}
+        </div>
+      ) : null}
+      {panel === "display" ? (
+        <div className="project-panel" role="group" aria-label="Order projects">
+          <div className="project-panel-row">
+            <span className="project-panel-name">Ordering</span>
+            {SORT_CHOICES.map(([key, label]) => (
+              <button
+                key={key}
+                className={sort?.key === key ? "fp-chip on" : "fp-chip"}
+                onClick={() => setSort((s) => ({ key, dir: s?.key === key && s.dir === 1 ? -1 : 1 }))}
+              >
+                {label}
+                {sort?.key === key ? (sort.dir === 1 ? " ↑" : " ↓") : ""}
+              </button>
+            ))}
+            {sort ? (
+              <button className="btn-ghost" onClick={() => setSort(null)}>
+                Reset
+              </button>
+            ) : null}
+          </div>
+        </div>
+      ) : null}
       <div className="table">
         <div className="table-head">
           {header("name", "Name")}

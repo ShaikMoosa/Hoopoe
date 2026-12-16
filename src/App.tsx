@@ -1332,6 +1332,7 @@ export function App() {
         ) : tab.kind === "projects" ? (
           <ProjectsScreen
             team={tab.team}
+            onNewProject={() => setQuickCreate("project")}
             onOpenProject={(p) =>
               openTab({
                 id: `project:${p.name}`,
