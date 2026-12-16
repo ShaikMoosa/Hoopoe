@@ -911,6 +911,9 @@ pub struct Store {
     pub initiatives_enabled: bool,
     #[serde(default)]
     pub initiative_update_schedule: String,
+    /// Weeks a repeating cycle lasts; 0 means cycles are made by hand.
+    #[serde(default)]
+    pub cycle_weeks: u8,
     #[serde(default)]
     pub setup_done: Vec<String>,
 }

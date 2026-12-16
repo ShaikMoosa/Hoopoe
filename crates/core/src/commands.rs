@@ -811,6 +811,8 @@ pub enum Command {
         initiatives_enabled: Option<bool>,
         #[serde(default)]
         initiative_update_schedule: Option<String>,
+        #[serde(default)]
+        cycle_weeks: Option<u8>,
     },
     SetSetupDone {
         id: String,
@@ -2237,7 +2239,11 @@ pub fn apply(store: &mut Store, ui: &mut UiState, command: Command) {
         Command::UpdateFeatures {
             initiatives_enabled,
             initiative_update_schedule,
+            cycle_weeks,
         } => {
+            if let Some(v) = cycle_weeks {
+                store.cycle_weeks = v.min(8);
+            }
             if let Some(v) = initiatives_enabled {
                 store.initiatives_enabled = v;
             }

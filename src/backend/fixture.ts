@@ -1346,6 +1346,7 @@ export function fixtureBackend() {
         }
 
         case "UpdateFeatures": {
+          if (command.cycle_weeks !== undefined) store.cycle_weeks = Math.min(command.cycle_weeks, 8);
           if (command.initiatives_enabled !== undefined) {
             store.initiatives_enabled = command.initiatives_enabled;
           }

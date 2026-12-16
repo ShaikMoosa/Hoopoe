@@ -940,6 +940,29 @@ export function reviewEntries(
   return out;
 }
 
+/** The cycles a repeating schedule still has to add: one covering today once
+ *  the last has ended, and `ahead` of them that have not started. */
+export function cyclesToSchedule(
+  cycles: readonly { name: string; start: number; end: number }[],
+  weeks: number,
+  today: number,
+  ahead = 2,
+): { name: string; start: number; end: number }[] {
+  if (weeks <= 0) return [];
+  const all = [...cycles];
+  const added: { name: string; start: number; end: number }[] = [];
+  let lastEnd = all.reduce((top, c) => Math.max(top, c.end), today - 1);
+  let number = all.length + 1;
+  while (lastEnd < today || all.filter((c) => c.start > today).length < ahead) {
+    while (all.some((c) => c.name === `Cycle ${number}`)) number += 1;
+    const next = { name: `Cycle ${number}`, start: lastEnd + 1, end: lastEnd + weeks * 7 };
+    all.push(next);
+    added.push(next);
+    lastEnd = next.end;
+  }
+  return added;
+}
+
 /** Issues waiting in triage, newest first. A snoozed one is away until its day. */
 export function triageIssues(issues: Issue[], today = Math.floor(Date.now() / 86400000)): Issue[] {
   return issues

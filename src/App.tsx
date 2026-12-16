@@ -9,7 +9,7 @@ import { IssueDetail, IssueHeader } from "./components/IssueDetail";
 import { ProjectHeader, ProjectPage } from "./components/ProjectPage";
 import { ArchiveScreen, InboxScreen, ProjectsScreen, ViewsScreen } from "./components/Screens";
 import { InitiativesScreen } from "./components/Initiatives";
-import { CyclePage, CyclesScreen } from "./components/Cycles";
+import { CyclePage, CyclesScreen, useCycleSchedule } from "./components/Cycles";
 import { AdvancedSearch } from "./components/AdvancedSearch";
 import { DocumentPage, DocumentsScreen } from "./components/Documents";
 import { TeamHome, WorkspaceHome } from "./components/Homes";
@@ -121,6 +121,7 @@ export function App() {
   const setDisplay = useApp((s) => s.setDisplay);
   const [displayOpen, setDisplayOpen] = useState(false);
   const menuOpen = useIssueMenu((s) => s.at !== null);
+  useCycleSchedule();
   const [commandOpen, setCommandOpen] = useState(false);
   const [advanced, setAdvanced] = useState({ open: false, query: "" });
   /** The list's filter panel; the window stands shortcuts down while it is up. */
@@ -1016,12 +1017,7 @@ export function App() {
         />
         {cycle ? (
           <>
-          <CyclePage
-            cycle={cycle}
-            onCloseCycle={(closed) =>
-              void useApp.getState().run({ type: "CloseCycle", name: cycle.name, closed })
-            }
-          />
+          <CyclePage cycle={cycle} />
           <IssueList
             team=""
             view={null}

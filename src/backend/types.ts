@@ -354,6 +354,8 @@ export interface Store {
   next_template: number;
   initiatives_enabled: boolean;
   initiative_update_schedule: string;
+  /** Weeks a repeating cycle lasts; 0 or missing means cycles are made by hand. */
+  cycle_weeks?: number;
   setup_done: string[];
 }
 
@@ -563,6 +565,7 @@ export type Command =
       type: "UpdateFeatures";
       initiatives_enabled?: boolean;
       initiative_update_schedule?: string;
+      cycle_weeks?: number;
     }
   | { type: "SetSetupDone"; id: string; done: boolean }
   | { type: "CreateTeam"; name: string; key: string; rgb?: Rgb | null }

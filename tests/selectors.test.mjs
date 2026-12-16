@@ -629,3 +629,12 @@ test("a snoozed triage issue is away until its day", async () => {
   ];
   assert.deepEqual(triageIssues(issues, 10).map((i) => i.number), [3, 1]);
 });
+
+test("cyclesToSchedule keeps a current cycle and two upcoming", async () => {
+  const { cyclesToSchedule } = await import("../src/selectors.ts");
+  assert.deepEqual(cyclesToSchedule([], 0, 100), []);
+  const first = cyclesToSchedule([], 2, 100);
+  assert.deepEqual(first.map((c) => [c.start, c.end]), [[100, 113], [114, 127], [128, 141]]);
+  assert.deepEqual(cyclesToSchedule(first, 2, 105), []);
+  assert.deepEqual(cyclesToSchedule(first, 2, 114).map((c) => c.start), [142]);
+});
