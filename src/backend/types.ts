@@ -237,6 +237,18 @@ export interface Document {
   pinned: boolean;
   team: string | null;
   issues: number[];
+  comments?: DocumentComment[];
+  /** Earlier bodies, oldest first. */
+  versions?: { body: string; author: string; day: number }[];
+}
+
+export interface DocumentComment {
+  author: string;
+  body: string;
+  /** The passage it is about; empty for the whole page. */
+  quote: string;
+  day: number;
+  resolved: boolean;
 }
 
 /** A composer closed before it was filed. */
@@ -477,6 +489,9 @@ export type Command =
       attachment?: Attachment | null;
     }
   | { type: "DeleteIssue"; number: number }
+  | { type: "AddDocumentComment"; id: number; body: string; quote: string }
+  | { type: "ResolveDocumentComment"; id: number; index: number; resolved: boolean }
+  | { type: "RestoreDocumentVersion"; id: number; index: number }
   | { type: "ReorderIssues"; numbers: number[] }
   | { type: "RestoreIssue"; number: number }
   | { type: "SetIssueSubscribers"; number: number; subscribers: string[] }

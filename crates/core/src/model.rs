@@ -379,7 +379,34 @@ pub struct Document {
     pub team: Option<String>,
     #[serde(default)]
     pub issues: Vec<u32>,
+    /// Remarks on the page, each about a quoted passage or the whole.
+    #[serde(default)]
+    pub comments: Vec<DocumentComment>,
+    /// Earlier bodies, oldest first.
+    #[serde(default)]
+    pub versions: Vec<DocumentVersion>,
 }
+
+#[derive(Serialize, Deserialize, Clone, Debug)]
+pub struct DocumentComment {
+    pub author: String,
+    pub body: String,
+    #[serde(default)]
+    pub quote: String,
+    pub day: i64,
+    #[serde(default)]
+    pub resolved: bool,
+}
+
+#[derive(Serialize, Deserialize, Clone, Debug)]
+pub struct DocumentVersion {
+    pub body: String,
+    pub author: String,
+    pub day: i64,
+}
+
+/// How many earlier versions a document keeps.
+pub const DOCUMENT_VERSIONS: usize = 20;
 
 /// A composer that was closed before it was filed, so the text is not lost.
 #[derive(Serialize, Deserialize, Clone, Debug)]
@@ -1299,6 +1326,8 @@ impl Store {
             pinned: false,
             team: None,
             issues: Vec::new(),
+            comments: Vec::new(),
+            versions: Vec::new(),
         });
         id
     }

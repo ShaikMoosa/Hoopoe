@@ -6,6 +6,8 @@ import { PALETTE } from "../palette";
 import type { Document, Issue } from "../backend/types";
 import { Avatar, IconCalendar, IconCube, IconDocuments, IconLink, IconPlus, IconStar, IconStarFilled, IconClose, IconTrash, StatusIcon } from "./Icons";
 import { Markdown } from "./Markdown";
+import { DocEditor } from "./DocEditor";
+import { DocNotes } from "./DocNotes";
 import { IssuePicker } from "./Picker";
 import "../styles/library.css";
 
@@ -192,6 +194,8 @@ export function DocumentPage({
   const [body, setBody] = useState(doc?.body ?? "");
   const [linking, setLinking] = useState(false);
   const [editing, setEditing] = useState(false);
+  /** The passage a comment was last started on. */
+  const [ask, setAsk] = useState({ quote: "", n: 0 });
 
   useEffect(() => {
     setTitle(doc?.title ?? "");
@@ -286,28 +290,18 @@ export function DocumentPage({
       </div>
 
       {editing ? (
-        <textarea
-          className="doc-body"
-          aria-label="Document body"
-          placeholder="Start writing..."
-          autoFocus
+        <DocEditor
           value={body}
-          onChange={(e) => setBody(e.target.value)}
-          onBlur={() => {
+          onChange={setBody}
+          onDone={() => {
             commitBody();
             setEditing(false);
           }}
-          onKeyDown={(e) => {
-            if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) {
-              e.preventDefault();
-              (e.target as HTMLTextAreaElement).blur();
-            }
-            if (e.key === "Escape") {
-              e.preventDefault();
-              setBody(doc.body);
-              setEditing(false);
-            }
+          onCancel={() => {
+            setBody(doc.body);
+            setEditing(false);
           }}
+          onComment={(quote) => setAsk((a) => ({ quote, n: a.n + 1 }))}
         />
       ) : (
         <div
@@ -330,6 +324,8 @@ export function DocumentPage({
           )}
         </div>
       )}
+
+      <DocNotes key={doc.id} doc={doc} quote={ask.quote} ask={ask.n} onRestored={setBody} />
 
       <section className="doc-links">
         <div className="doc-links-head">

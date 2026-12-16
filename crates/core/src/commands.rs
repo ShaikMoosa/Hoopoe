@@ -733,6 +733,21 @@ pub enum Command {
         id: u32,
         patch: DocumentPatch,
     },
+    AddDocumentComment {
+        id: u32,
+        body: String,
+        #[serde(default)]
+        quote: String,
+    },
+    ResolveDocumentComment {
+        id: u32,
+        index: u32,
+        resolved: bool,
+    },
+    RestoreDocumentVersion {
+        id: u32,
+        index: u32,
+    },
     DeleteDocument {
         id: u32,
     },
@@ -897,6 +912,23 @@ pub enum Command {
     SetUi {
         patch: UiPatch,
     },
+}
+
+/// Changes a document's body, keeping the one it replaces.
+fn replace_body(d: &mut model::Document, body: String, me: &str, today: i64) {
+    if body == d.body {
+        return;
+    }
+    if !d.body.trim().is_empty() {
+        d.versions.push(model::DocumentVersion {
+            body: std::mem::take(&mut d.body),
+            author: me.to_string(),
+            day: today,
+        });
+        let extra = d.versions.len().saturating_sub(model::DOCUMENT_VERSIONS);
+        d.versions.drain(..extra);
+    }
+    d.body = body;
 }
 
 /// The members a piece of text mentions, by `@handle` or `@Name`. A mention
@@ -1931,7 +1963,7 @@ pub fn apply(store: &mut Store, ui: &mut UiState, command: Command) {
                     }
                 }
                 if let Some(b) = patch.body {
-                    d.body = b;
+                    replace_body(d, b, &me, today);
                 }
                 if let Some(p) = patch.pinned {
                     d.pinned = p;
@@ -1940,6 +1972,39 @@ pub fn apply(store: &mut Store, ui: &mut UiState, command: Command) {
                     d.team = t.filter(|n| teams.contains(n));
                 }
                 d.updated = today;
+            }
+        }
+        Command::AddDocumentComment { id, body, quote } => {
+            let body = body.trim().to_string();
+            if let Some(d) = store.documents.iter_mut().find(|d| d.id == id) {
+                if !body.is_empty() {
+                    d.comments.push(model::DocumentComment {
+                        author: me.clone(),
+                        body,
+                        quote,
+                        day: today,
+                        resolved: false,
+                    });
+                }
+            }
+        }
+        Command::ResolveDocumentComment {
+            id,
+            index,
+            resolved,
+        } => {
+            if let Some(d) = store.documents.iter_mut().find(|d| d.id == id) {
+                if let Some(c) = d.comments.get_mut(index as usize) {
+                    c.resolved = resolved;
+                }
+            }
+        }
+        Command::RestoreDocumentVersion { id, index } => {
+            if let Some(d) = store.documents.iter_mut().find(|d| d.id == id) {
+                if let Some(old) = d.versions.get(index as usize).map(|v| v.body.clone()) {
+                    replace_body(d, old, &me, today);
+                    d.updated = today;
+                }
             }
         }
         Command::DeleteDocument { id } => {
