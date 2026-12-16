@@ -50,6 +50,7 @@
   /* Accents */
   --accent: #5e6ad2;
   --danger: #e5484d;
+  --shadow-popover: 0 8px 28px rgba(0, 0, 0, 0.55);
   --warn: #f2c94c;
   --success: #4cb782;
   --purple: #a371f7;

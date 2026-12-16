@@ -1,5 +1,6 @@
 import { memo } from "react";
 import { PALETTE } from "../palette";
+import { openIssueMenu } from "./IssueContextMenu";
 import type { Issue, Member } from "../backend/types";
 import {
   Avatar,
@@ -151,6 +152,7 @@ export const Row = memo(function Row({
       }`}
       style={{ paddingLeft: ROW_INDENT + depth * TREE_STEP }}
       onClick={(e) => onClickRef.current(issue.number, e)}
+      onContextMenu={openIssueMenu(issue.number)}
     >
       {depth > 0 ? (
         <span className="tree-line" style={{ left: ROW_INDENT + TREE_LINE_OFFSET + (depth - 1) * TREE_STEP }} />

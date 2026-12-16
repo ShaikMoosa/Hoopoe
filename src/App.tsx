@@ -4,6 +4,7 @@ import { activeTab, openerOf, useApp } from "./store";
 import { PaneContext } from "./pane";
 import { Header, Shell } from "./components/Shell";
 import { IssueList } from "./components/IssueList";
+import { IssueContextMenu, useIssueMenu } from "./components/IssueContextMenu";
 import { IssueDetail, IssueHeader } from "./components/IssueDetail";
 import { ProjectHeader, ProjectPage } from "./components/ProjectPage";
 import { ArchiveScreen, InboxScreen, ProjectsScreen, ViewsScreen } from "./components/Screens";
@@ -118,6 +119,7 @@ export function App() {
   const run = useApp((s) => s.run);
   const setDisplay = useApp((s) => s.setDisplay);
   const [displayOpen, setDisplayOpen] = useState(false);
+  const menuOpen = useIssueMenu((s) => s.at !== null);
   const [commandOpen, setCommandOpen] = useState(false);
   const [advanced, setAdvanced] = useState({ open: false, query: "" });
   /** The list's filter panel; the window stands shortcuts down while it is up. */
@@ -198,7 +200,8 @@ export function App() {
       picker: picker !== null,
     };
     setOverlayOpen(
-      quickCreate !== null ||
+      menuOpen ||
+        quickCreate !== null ||
         fullscreenIssue !== null ||
         composer.open ||
         advanced.open ||
@@ -1494,6 +1497,10 @@ export function App() {
           body
         )}
       </Shell>
+      <IssueContextMenu
+        onOpenIssue={(issue) => openIssue(issue)}
+        onDelete={(issue) => void deleteIssue(issue)}
+      />
       <CommandMenu
         open={commandOpen}
         onClose={() => setCommandOpen(false)}

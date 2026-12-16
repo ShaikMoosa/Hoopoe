@@ -1,5 +1,6 @@
 import { useMemo, useRef, useState } from "react";
 import { PALETTE } from "../palette";
+import { openIssueMenu } from "./IssueContextMenu";
 import { useApp } from "../store";
 import {
   STATUS_TYPE_REP,
@@ -69,6 +70,7 @@ function BoardCard({
       }}
       onDragEnd={onDragEnd}
       onClick={() => onOpen(issue)}
+      onContextMenu={openIssueMenu(issue.number)}
     >
       <div className="card-top">
         {parent ? (
