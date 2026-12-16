@@ -384,6 +384,8 @@ function applyPatchTo(
   if (patch.milestone !== undefined) issue.milestone = patch.milestone;
   if (patch.team != null) issue.team = patch.team;
   if (patch.triage !== undefined) issue.triage = patch.triage;
+  if (patch.remind !== undefined) issue.remind = patch.remind;
+  if (patch.snoozed_until !== undefined) issue.snoozed_until = patch.snoozed_until;
   issue.updated = day;
   recordEvents(store, number, before, day, actor);
   if (issue.status !== before.status) {
