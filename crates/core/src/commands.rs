@@ -63,6 +63,17 @@ pub struct ViewFilter {
     pub project: Option<String>,
     #[serde(default)]
     pub text: String,
+    /// A priority name, a creator, and the date windows the window offers.
+    #[serde(default)]
+    pub priority: Option<String>,
+    #[serde(default)]
+    pub creator: Option<String>,
+    #[serde(default)]
+    pub due: Option<String>,
+    #[serde(default)]
+    pub created: Option<String>,
+    #[serde(default)]
+    pub updated: Option<String>,
 }
 
 fn views_tab() -> String {
@@ -209,6 +220,8 @@ pub struct IssuePatch {
     pub triage: Option<bool>,
     #[serde(default, deserialize_with = "some_or_null")]
     pub remind: Option<Option<i64>>,
+    #[serde(default, deserialize_with = "some_or_null")]
+    pub snoozed_until: Option<Option<i64>>,
 }
 
 impl IssuePatch {
@@ -280,6 +293,9 @@ impl IssuePatch {
         }
         if let Some(v) = self.remind {
             issue.remind = v;
+        }
+        if let Some(v) = self.snoozed_until {
+            issue.snoozed_until = v;
         }
         issue.updated = model::today_days();
     }
@@ -492,6 +508,10 @@ pub enum Command {
         #[serde(default)]
         labels_add: Vec<String>,
     },
+    /// The order issues of one group were left in by dragging.
+    ReorderIssues {
+        numbers: Vec<u32>,
+    },
     CreateIssue {
         title: String,
         #[serde(default)]
@@ -509,6 +529,10 @@ pub enum Command {
         assignee: Option<String>,
         #[serde(default)]
         triage: bool,
+        /// A file picked in the composer: its name and size, kept as the
+        /// issue's first comment.
+        #[serde(default)]
+        attachment: Option<model::Attachment>,
     },
     DeleteIssue {
         number: u32,
@@ -709,6 +733,21 @@ pub enum Command {
         id: u32,
         patch: DocumentPatch,
     },
+    AddDocumentComment {
+        id: u32,
+        body: String,
+        #[serde(default)]
+        quote: String,
+    },
+    ResolveDocumentComment {
+        id: u32,
+        index: u32,
+        resolved: bool,
+    },
+    RestoreDocumentVersion {
+        id: u32,
+        index: u32,
+    },
     DeleteDocument {
         id: u32,
     },
@@ -791,6 +830,8 @@ pub enum Command {
         initiatives_enabled: Option<bool>,
         #[serde(default)]
         initiative_update_schedule: Option<String>,
+        #[serde(default)]
+        cycle_weeks: Option<u8>,
     },
     SetSetupDone {
         id: String,
@@ -854,6 +895,10 @@ pub enum Command {
         archived: bool,
     },
     ArchiveReadNotifications,
+    SnoozeNotification {
+        id: u32,
+        until: Option<i64>,
+    },
     EditComment {
         number: u32,
         index: u32,
@@ -871,6 +916,23 @@ pub enum Command {
     SetUi {
         patch: UiPatch,
     },
+}
+
+/// Changes a document's body, keeping the one it replaces.
+fn replace_body(d: &mut model::Document, body: String, me: &str, today: i64) {
+    if body == d.body {
+        return;
+    }
+    if !d.body.trim().is_empty() {
+        d.versions.push(model::DocumentVersion {
+            body: std::mem::take(&mut d.body),
+            author: me.to_string(),
+            day: today,
+        });
+        let extra = d.versions.len().saturating_sub(model::DOCUMENT_VERSIONS);
+        d.versions.drain(..extra);
+    }
+    d.body = body;
 }
 
 /// The members a piece of text mentions, by `@handle` or `@Name`. A mention
@@ -932,6 +994,7 @@ fn notify(
             to: person.clone(),
             read: false,
             archived: false,
+            snoozed_until: None,
         });
     }
 }
@@ -1191,6 +1254,7 @@ pub fn apply(store: &mut Store, ui: &mut UiState, command: Command) {
             parent,
             assignee,
             triage,
+            attachment,
         } => {
             let number = store.take_number();
             let created_seq = store.take_seq();
@@ -1223,6 +1287,8 @@ pub fn apply(store: &mut Store, ui: &mut UiState, command: Command) {
                     team,
                     triage,
                     remind: None,
+                    snoozed_until: None,
+                    sort_order: None,
                     creator: me.clone(),
                     links: Vec::new(),
                     subscribers: vec![me.clone()],
@@ -1238,6 +1304,24 @@ pub fn apply(store: &mut Store, ui: &mut UiState, command: Command) {
                     deleted: false,
                 },
             );
+            if let Some(attachment) = attachment {
+                let seq = store.take_seq();
+                store.issues[0].comments.push(model::Comment {
+                    author: me.clone(),
+                    body: String::new(),
+                    day: today,
+                    seq,
+                    attachment: Some(attachment),
+                    reactions: Vec::new(),
+                });
+            }
+        }
+        Command::ReorderIssues { numbers } => {
+            for (position, number) in (0u32..).zip(numbers) {
+                if let Some(i) = store.issue_index(number) {
+                    store.issues[i].sort_order = Some(position);
+                }
+            }
         }
         Command::DeleteIssue { number } => {
             if store.mark_deleted_tree(number) > 0 {
@@ -1480,6 +1564,8 @@ pub fn apply(store: &mut Store, ui: &mut UiState, command: Command) {
                     reactions: Vec::new(),
                 });
                 store.issues[i].updated = today;
+                // New activity brings a snoozed triage issue back.
+                store.issues[i].snoozed_until = None;
                 let subscribers = store.issues[i].subscribers.clone();
                 let mentioned = mentions(store, &body);
                 // A mention is told as a mention, not twice as a comment.
@@ -1882,7 +1968,7 @@ pub fn apply(store: &mut Store, ui: &mut UiState, command: Command) {
                     }
                 }
                 if let Some(b) = patch.body {
-                    d.body = b;
+                    replace_body(d, b, &me, today);
                 }
                 if let Some(p) = patch.pinned {
                     d.pinned = p;
@@ -1891,6 +1977,39 @@ pub fn apply(store: &mut Store, ui: &mut UiState, command: Command) {
                     d.team = t.filter(|n| teams.contains(n));
                 }
                 d.updated = today;
+            }
+        }
+        Command::AddDocumentComment { id, body, quote } => {
+            let body = body.trim().to_string();
+            if let Some(d) = store.documents.iter_mut().find(|d| d.id == id) {
+                if !body.is_empty() {
+                    d.comments.push(model::DocumentComment {
+                        author: me.clone(),
+                        body,
+                        quote,
+                        day: today,
+                        resolved: false,
+                    });
+                }
+            }
+        }
+        Command::ResolveDocumentComment {
+            id,
+            index,
+            resolved,
+        } => {
+            if let Some(d) = store.documents.iter_mut().find(|d| d.id == id) {
+                if let Some(c) = d.comments.get_mut(index as usize) {
+                    c.resolved = resolved;
+                }
+            }
+        }
+        Command::RestoreDocumentVersion { id, index } => {
+            if let Some(d) = store.documents.iter_mut().find(|d| d.id == id) {
+                if let Some(old) = d.versions.get(index as usize).map(|v| v.body.clone()) {
+                    replace_body(d, old, &me, today);
+                    d.updated = today;
+                }
             }
         }
         Command::DeleteDocument { id } => {
@@ -2202,7 +2321,11 @@ pub fn apply(store: &mut Store, ui: &mut UiState, command: Command) {
         Command::UpdateFeatures {
             initiatives_enabled,
             initiative_update_schedule,
+            cycle_weeks,
         } => {
+            if let Some(v) = cycle_weeks {
+                store.cycle_weeks = v.min(8);
+            }
             if let Some(v) = initiatives_enabled {
                 store.initiatives_enabled = v;
             }
@@ -2315,6 +2438,11 @@ pub fn apply(store: &mut Store, ui: &mut UiState, command: Command) {
         Command::SetNotificationRead { id } => {
             if let Some(n) = store.notifications.iter_mut().find(|n| n.id == id) {
                 n.read = true;
+            }
+        }
+        Command::SnoozeNotification { id, until } => {
+            if let Some(n) = store.notifications.iter_mut().find(|n| n.id == id) {
+                n.snoozed_until = until;
             }
         }
         Command::ArchiveNotification { id, archived } => {
@@ -2581,6 +2709,7 @@ fn fire_due_reminders(store: &mut Store) {
             to: me.clone(),
             read: false,
             archived: false,
+            snoozed_until: None,
         });
     }
 }

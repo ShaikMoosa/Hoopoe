@@ -55,6 +55,7 @@ export const SHORTCUTS: Shortcut[] = [
   { id: "open-view", label: "Open view", keys: "O then V", section: "Navigation" },
   { id: "open-document", label: "Open a document", keys: "O then D", section: "Navigation" },
   { id: "display-options", label: "Show display options", keys: "Shift V", section: "Navigation" },
+  { id: "filter", label: "Filter issues", keys: "F", section: "Navigation" },
 
   { id: "new-issue", label: "New issue", keys: "C", section: "Issues" },
   { id: "new-issue-template", label: "New issue from template", keys: "Alt C", section: "Issues" },
@@ -114,6 +115,7 @@ export const IMPLEMENTED = new Set([
   "toggle-left-sidebar",
   "toggle-right-sidebar",
   "display-options",
+  "filter",
   "open-issue",
   "open-parent-issue",
   "go-team",

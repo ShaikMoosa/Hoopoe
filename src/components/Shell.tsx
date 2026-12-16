@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { isSnoozed } from "../selectors";
 import { arrowMenuKeys } from "../menus";
 import { PALETTE } from "../palette";
 import logo from "../../assets/logo.png";
@@ -87,6 +88,7 @@ function tabIcon(tab: Tab, snap: Snapshot | null) {
       return <IconDocuments size={14} />;
     case "reviews":
       return <IconReviews size={14} />;
+    case "search":
     case "triage":
     case "drafts":
       return <IconInbox size={14} />;
@@ -218,6 +220,7 @@ function Sidebar() {
     ? snap.store.notifications.filter(
         (n) =>
           !n.read &&
+          !isSnoozed(n) &&
           (n.to === "" || n.to === snap.store.me) &&
           snap.store.issues.some((i) => i.number === n.issue && !i.deleted),
       ).length

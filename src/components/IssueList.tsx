@@ -15,7 +15,9 @@ import {
   orderedStates,
   sameFilter,
   statusName,
-  visibleIssues,
+  listedIssues,
+  groupDropPatch,
+  reordered,
 } from "../selectors";
 import { Board } from "./Board";
 import { GroupIcon } from "./GroupIcon";
@@ -248,7 +250,7 @@ export function IssueList({
   const { store } = snap;
   const key = viewKey ?? (cycle ? `cycle:${cycle}` : `issues:${team}:${view ?? "all"}`);
   const options = optionsProp ?? displayFor(snap, key);
-  const shown = useMemo(() => visibleIssues(store), [store]);
+  const shown = useMemo(() => listedIssues(store), [store]);
   // A saved view's own filters are the filter bar's starting point, so they
   // are not applied twice: the filter below is the one that narrows.
   const scoped = cycle
@@ -501,6 +503,11 @@ export function IssueList({
     // "Unassigned" is a real choice the view keeps, like any assignee name.
     filter_assignee: filter.assignee,
     filter_text: filter.text.trim(),
+    filter_priority: filter.priority ?? null,
+    filter_creator: filter.creator ?? null,
+    filter_due: filter.due ?? null,
+    filter_created: filter.created ?? null,
+    filter_updated: filter.updated ?? null,
   });
   const saveAsView = () => {
     const name = saveName.trim();
@@ -549,6 +556,42 @@ export function IssueList({
     // A plain click opens the issue and leaves the picked set alone.
     pickAnchor(issue.number);
     openFromList(issue);
+  };
+
+  /** The row being dragged and the group it left. */
+  const dragged = useRef<{ number: number; from: string | undefined } | null>(null);
+  const rowOf = (target: EventTarget) => (target as HTMLElement).closest<HTMLElement>("[data-number]");
+  const groupOf = (target: EventTarget) =>
+    groups.find((g) => g.key === (target as HTMLElement).closest<HTMLElement>("[data-group]")?.dataset.group);
+  const onDragStart = (e: React.DragEvent) => {
+    const row = rowOf(e.target);
+    if (!row) return;
+    const number = Number(row.dataset.number);
+    dragged.current = { number, from: groupOf(e.target)?.key };
+    e.dataTransfer.setData("text/plain", String(number));
+    e.dataTransfer.effectAllowed = "move";
+  };
+  const onDragOver = (e: React.DragEvent) => {
+    if (!dragged.current || !groupOf(e.target)) return;
+    e.preventDefault();
+  };
+  const onDrop = (e: React.DragEvent) => {
+    const moved = dragged.current;
+    dragged.current = null;
+    const group = groupOf(e.target);
+    const issue = moved && store.issues.find((i) => i.number === moved.number);
+    if (!moved || !group || !issue) return;
+    e.preventDefault();
+    const patch = groupDropPatch(store.workflow_states, options.group, issue, group, moved.from);
+    if (patch) void run({ type: "UpdateIssue", number: issue.number, patch });
+    if (options.order !== "Manual") return;
+    const row = rowOf(e.target);
+    const before = row ? Number(row.dataset.number) : null;
+    if (before === issue.number) return;
+    const inGroup = (group.subGroups.length ? group.subGroups.flatMap((s) => s.rows) : group.rows).map(
+      (r) => r.issue.number,
+    );
+    void run({ type: "ReorderIssues", numbers: reordered(inGroup, issue.number, before) });
   };
 
   // A bulk change is one command, so it is applied and saved once.
@@ -674,6 +717,24 @@ export function IssueList({
                   </button>
                 </span>
               ) : null}
+              {(["priority", "creator", "due", "created", "updated"] as const).map((field) => {
+                const value = filter[field];
+                if (!value) return null;
+                const shownValue = field === "priority" ? PRIORITY_LABEL[value as Priority] : value;
+                const name = field === "created" || field === "updated" ? `${field}: ${shownValue}` : shownValue;
+                return (
+                  <span className="fchip" key={field}>
+                    {name}
+                    <button
+                      className="fchip-clear"
+                      title={`Remove ${name}`}
+                      onClick={() => setFilter({ ...filter, [field]: null })}
+                    >
+                      ×
+                    </button>
+                  </span>
+                );
+              })}
               {filter.text.trim() ? (
                 <span className="fchip">
                   “{filter.text.trim()}”
@@ -872,6 +933,9 @@ export function IssueList({
         <div
           className="list"
           ref={listRef}
+          onDragStart={onDragStart}
+          onDragOver={onDragOver}
+          onDrop={onDrop}
           onScroll={() => {
             if (listRef.current) memoryFor(key).scroll = listRef.current.scrollTop;
           }}
@@ -879,7 +943,7 @@ export function IssueList({
           {groups.map((group) => {
             const collapsed = options.collapsed.includes(group.key);
             return (
-              <section key={group.key} className="group">
+              <section key={group.key} className="group" data-group={group.key}>
                 {group.label ? (
                   <div
                     className="group-head"

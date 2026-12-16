@@ -16,6 +16,10 @@ import {
   groupDocumentsByMonth,
   groupIssues,
   isClosedStatus,
+  groupDropPatch,
+  reordered,
+  sortIssues,
+  listedIssues,
   issuesForView,
   issuesForSavedView,
   issueMarkdown,
@@ -608,4 +612,48 @@ test("isClosedStatus counts Done, Canceled, Duplicate and custom closed states",
   assert.equal(isClosedStatus(states, "Shipped"), true);
   assert.equal(isClosedStatus(states, "Parked"), true);
   assert.equal(isClosedStatus(states, "Doing"), false);
+});
+
+test("listedIssues leaves out triage, trashed and archived-project issues", () => {
+  const issue = (number, extra) => ({ number, project: "A", deleted: false, triage: false, ...extra });
+  const store = {
+    projects: [{ name: "A", archived: false }, { name: "Old", archived: true }],
+    issues: [issue(1), issue(2, { triage: true }), issue(3, { deleted: true }), issue(4, { project: "Old" })],
+  };
+  assert.deepEqual(listedIssues(store).map((i) => i.number), [1]);
+});
+
+test("a snoozed triage issue is away until its day", async () => {
+  const { triageIssues } = await import("../src/selectors.ts");
+  const issues = [
+    { number: 1, triage: true, deleted: false },
+    { number: 2, triage: true, deleted: false, snoozed_until: 11 },
+    { number: 3, triage: true, deleted: false, snoozed_until: 10 },
+  ];
+  assert.deepEqual(triageIssues(issues, 10).map((i) => i.number), [3, 1]);
+});
+
+test("cyclesToSchedule keeps a current cycle and two upcoming", async () => {
+  const { cyclesToSchedule } = await import("../src/selectors.ts");
+  assert.deepEqual(cyclesToSchedule([], 0, 100), []);
+  const first = cyclesToSchedule([], 2, 100);
+  assert.deepEqual(first.map((c) => [c.start, c.end]), [[100, 113], [114, 127], [128, 141]]);
+  assert.deepEqual(cyclesToSchedule(first, 2, 105), []);
+  assert.deepEqual(cyclesToSchedule(first, 2, 114).map((c) => c.start), [142]);
+});
+
+test("a drop changes the grouped property and Manual keeps the dropped order", () => {
+  const issue = { priority: "Low", status: "Todo", labels: ["a"], assignee: null, project: "P" };
+  assert.deepEqual(groupDropPatch(undefined, "Priority", issue, { key: "High", status: null }), { priority: "High" });
+  assert.equal(groupDropPatch(undefined, "Priority", issue, { key: "Low", status: null }), null);
+  assert.deepEqual(groupDropPatch(undefined, "Label", issue, { key: "b", status: null }, "a"), { labels: ["b"] });
+  assert.deepEqual(reordered([1, 2, 3], 3, 1), [3, 1, 2]);
+  assert.deepEqual(reordered([1, 2, 3], 1, null), [2, 3, 1]);
+  const list = [
+    { number: 1, priority: "Urgent" },
+    { number: 2, priority: "Low", sort_order: 0 },
+    { number: 3, priority: "High" },
+  ];
+  assert.deepEqual(sortIssues(list, "Manual").map((i) => i.number), [2, 1, 3]);
+  assert.deepEqual(sortIssues(list, "Priority").map((i) => i.number), [1, 3, 2]);
 });

@@ -966,3 +966,118 @@
 .doc-body-view:focus-visible {
   outline: 1px solid var(--line-accent);
 }
+
+.triage-row.is-cursor {
+  background: var(--bg-hover);
+}
+
+/* The document editor's toolbar, "/" menu, comments and versions. */
+.doc-editor {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+}
+.doc-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding-bottom: 6px;
+}
+.doc-toolbar button {
+  min-width: 26px;
+  height: 24px;
+  border: 0;
+  border-radius: 5px;
+  background: var(--bg-chip);
+  color: var(--text-default);
+  cursor: pointer;
+}
+.doc-toolbar-hint,
+.doc-about {
+  color: var(--text-muted);
+  font-size: 12px;
+}
+.doc-slash {
+  display: flex;
+  flex-direction: column;
+  align-self: flex-start;
+  min-width: 190px;
+  padding: 4px;
+  border: 1px solid var(--line-strong);
+  border-radius: 8px;
+  background: var(--bg-popover);
+}
+.doc-slash button {
+  padding: 5px 8px;
+  border: 0;
+  border-radius: 5px;
+  background: none;
+  color: var(--text-default);
+  text-align: left;
+}
+.doc-slash button.on {
+  background: var(--bg-menu-hover);
+}
+.doc-notes {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+  margin-top: 20px;
+}
+.doc-comment {
+  align-self: stretch;
+  padding: 8px 10px;
+  border: 1px solid var(--line-strong);
+  border-radius: 8px;
+}
+.doc-comment p,
+.doc-comment blockquote {
+  margin: 0 0 4px;
+}
+.doc-comment blockquote {
+  padding-left: 8px;
+  border-left: 2px solid var(--line-strong);
+  color: var(--text-muted);
+}
+.doc-comment.resolved {
+  opacity: 0.55;
+}
+.doc-comment-form {
+  display: flex;
+  align-self: stretch;
+  gap: 8px;
+}
+.doc-comment-form input {
+  flex: 1;
+  height: 30px;
+  padding: 0 10px;
+  border: 1px solid var(--line-strong);
+  border-radius: 6px;
+  background: none;
+  color: var(--text-default);
+}
+.doc-version {
+  align-self: stretch;
+}
+
+.people-search {
+  align-self: flex-start;
+  width: 260px;
+  height: 30px;
+  margin-bottom: 8px;
+  padding: 0 10px;
+  border: 1px solid var(--line-strong);
+  border-radius: 6px;
+  background: none;
+  color: var(--text-default);
+}
+.initiative-tabs {
+  display: flex;
+  gap: 6px;
+  padding: 0 16px 10px;
+}
+.initiative-none {
+  padding: 0 16px;
+  color: var(--text-muted);
+}

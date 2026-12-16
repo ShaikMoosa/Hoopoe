@@ -4,11 +4,13 @@ import { activeTab, openerOf, useApp } from "./store";
 import { PaneContext } from "./pane";
 import { Header, Shell } from "./components/Shell";
 import { IssueList } from "./components/IssueList";
+import { SearchScreen } from "./components/Search";
+import { IssueContextMenu, useIssueMenu } from "./components/IssueContextMenu";
 import { IssueDetail, IssueHeader } from "./components/IssueDetail";
 import { ProjectHeader, ProjectPage } from "./components/ProjectPage";
 import { ArchiveScreen, InboxScreen, ProjectsScreen, ViewsScreen } from "./components/Screens";
 import { InitiativesScreen } from "./components/Initiatives";
-import { CyclePage, CyclesScreen } from "./components/Cycles";
+import { CyclePage, CyclesScreen, useCycleSchedule } from "./components/Cycles";
 import { AdvancedSearch } from "./components/AdvancedSearch";
 import { DocumentPage, DocumentsScreen } from "./components/Documents";
 import { TeamHome, WorkspaceHome } from "./components/Homes";
@@ -81,6 +83,7 @@ const GLOBAL_SHORTCUTS = new Set([
   "help",
   "shortcuts",
   "display-options",
+  "filter",
   "toggle-left-sidebar",
   "toggle-right-sidebar",
   "new-issue",
@@ -118,6 +121,8 @@ export function App() {
   const run = useApp((s) => s.run);
   const setDisplay = useApp((s) => s.setDisplay);
   const [displayOpen, setDisplayOpen] = useState(false);
+  const menuOpen = useIssueMenu((s) => s.at !== null);
+  useCycleSchedule();
   const [commandOpen, setCommandOpen] = useState(false);
   const [advanced, setAdvanced] = useState({ open: false, query: "" });
   /** The list's filter panel; the window stands shortcuts down while it is up. */
@@ -198,7 +203,8 @@ export function App() {
       picker: picker !== null,
     };
     setOverlayOpen(
-      quickCreate !== null ||
+      menuOpen ||
+        quickCreate !== null ||
         fullscreenIssue !== null ||
         composer.open ||
         advanced.open ||
@@ -458,6 +464,13 @@ export function App() {
       }
       case "toggle-left-sidebar":
         return state.setUi({ sidebarOpen: !state.snap?.ui.sidebarOpen });
+      case "filter": {
+        // Only a screen with an issue list has a filter panel to open; setting
+        // it elsewhere would hold back every other shortcut.
+        const kind = activeTab(state.snap)?.kind;
+        if (kind === "issues" || kind === "view" || kind === "cycle") setFilterOpen(true);
+        return;
+      }
       case "display-options":
         return setDisplayOpen((v) => !v);
       case "toggle-right-sidebar":
@@ -514,8 +527,9 @@ export function App() {
           title: "Settings › Overview",
         });
       case "command-menu":
-      case "search":
         return setCommandOpen(true);
+      case "search":
+        return openAt("search", null, null, "Search");
       case "advanced-search":
         return setAdvanced({ open: true, query: "" });
       case "back":
@@ -1010,12 +1024,7 @@ export function App() {
         />
         {cycle ? (
           <>
-          <CyclePage
-            cycle={cycle}
-            onCloseCycle={(closed) =>
-              void useApp.getState().run({ type: "CloseCycle", name: cycle.name, closed })
-            }
-          />
+          <CyclePage cycle={cycle} />
           <IssueList
             team=""
             view={null}
@@ -1124,6 +1133,32 @@ export function App() {
           onNewIssue={() => setComposer({ open: true, fullscreen: false, preset: null })}
         />
         <TriageScreen onOpenIssue={openIssueByNumber} />
+      </>
+    );
+  } else if (tab.kind === "search") {
+    return (
+      <>
+        <Header
+          title="Search"
+          context={null}
+          onNewIssue={() => setComposer({ open: true, fullscreen: false, preset: null })}
+        />
+        <SearchScreen
+          onOpen={(hit) => {
+            if (hit.kind === "Documents") openDocument(Number(hit.target));
+            else if (hit.kind === "Projects") {
+              const found = useApp.getState().snap!.store.projects.find((p) => p.name === hit.target);
+              openTab({
+                id: `project:${hit.target}`,
+                kind: "project",
+                team: found?.team ?? null,
+                target: String(hit.target),
+                view: null,
+                title: String(hit.target),
+              });
+            } else openIssueByNumber(Number(hit.target));
+          }}
+        />
       </>
     );
   } else if (tab.kind === "drafts") {
@@ -1326,6 +1361,7 @@ export function App() {
         ) : tab.kind === "projects" ? (
           <ProjectsScreen
             team={tab.team}
+            onNewProject={() => setQuickCreate("project")}
             onOpenProject={(p) =>
               openTab({
                 id: `project:${p.name}`,
@@ -1494,6 +1530,10 @@ export function App() {
           body
         )}
       </Shell>
+      <IssueContextMenu
+        onOpenIssue={(issue) => openIssue(issue)}
+        onDelete={(issue) => void deleteIssue(issue)}
+      />
       <CommandMenu
         open={commandOpen}
         onClose={() => setCommandOpen(false)}

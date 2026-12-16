@@ -1,4 +1,5 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { cyclesToSchedule, isClosedStatus } from "../selectors";
 import { PALETTE } from "../palette";
 import { useApp } from "../store";
 import { IconPlus, IconTarget } from "./Icons";
@@ -28,6 +29,67 @@ export const cycleDaysLeft = (c: Cycle, today = dayNow()): string => {
   const n = c.end - today;
   return `${n} ${n === 1 ? "day" : "days"} left`;
 };
+
+/** Adds the upcoming cycles a repeating schedule calls for. */
+export function useCycleSchedule(): void {
+  const weeks = useApp((s) => s.snap?.store.cycle_weeks ?? 0);
+  const cycles = useApp((s) => s.snap?.store.cycles);
+  const run = useApp((s) => s.run);
+  useEffect(() => {
+    if (!cycles) return;
+    for (const next of cyclesToSchedule(cycles, weeks, dayNow())) {
+      void run({ type: "CreateCycle", ...next });
+    }
+  }, [weeks, cycles, run]);
+}
+
+/** Close or reopen. Closing with work left offers to carry it forward. */
+function CloseCycle({ cycle, className, label }: { cycle: Cycle; className: string; label: string }) {
+  const snap = useApp((s) => s.snap)!;
+  const run = useApp((s) => s.run);
+  const { store } = snap;
+  const [asking, setAsking] = useState(false);
+  const left = store.issues.filter(
+    (i) => i.cycle === cycle.name && !i.deleted && !isClosedStatus(store.workflow_states, i.status),
+  );
+  const next = store.cycles
+    .filter((c) => !c.closed && c.start > cycle.start)
+    .sort((a, b) => a.start - b.start)[0];
+  const close = () => {
+    setAsking(false);
+    void run({ type: "CloseCycle", name: cycle.name, closed: !cycle.closed });
+  };
+  if (asking && next) {
+    return (
+      <span className="cycle-rollover" role="group" aria-label={`Close ${cycle.name}`}>
+        <span>{left.length} unfinished</span>
+        <button
+          className="btn-primary"
+          onClick={() => {
+            void run({ type: "UpdateIssues", numbers: left.map((i) => i.number), patch: { cycle: next.name } });
+            close();
+          }}
+        >
+          Move to {next.name} and close
+        </button>
+        <button className="btn-ghost" onClick={close}>
+          Close only
+        </button>
+        <button className="btn-ghost" onClick={() => setAsking(false)}>
+          Cancel
+        </button>
+      </span>
+    );
+  }
+  return (
+    <button
+      className={className}
+      onClick={() => (!cycle.closed && left.length > 0 && next ? setAsking(true) : close())}
+    >
+      {label}
+    </button>
+  );
+}
 
 /** The cycles screen: every time box with its dates, count and state. */
 export function CyclesScreen({ onOpenCycle }: { onOpenCycle: (name: string) => void }) {
@@ -68,6 +130,21 @@ export function CyclesScreen({ onOpenCycle }: { onOpenCycle: (name: string) => v
     <div className="cycles-screen">
       <div className="cycles-bar">
         <span className="cycles-title">Cycles</span>
+        <label className="cycle-repeat">
+          Repeat
+          <select
+            aria-label="Repeat cycles"
+            value={store.cycle_weeks ?? 0}
+            onChange={(e) => void run({ type: "UpdateFeatures", cycle_weeks: Number(e.target.value) })}
+          >
+            <option value={0}>Off</option>
+            {[1, 2, 3, 4, 6, 8].map((w) => (
+              <option key={w} value={w}>
+                Every {w} {w === 1 ? "week" : "weeks"}
+              </option>
+            ))}
+          </select>
+        </label>
         <button className="btn-primary" onClick={openCreate}>
           <IconPlus size={13} color={PALETTE.white} />
           New cycle
@@ -151,12 +228,7 @@ export function CyclesScreen({ onOpenCycle }: { onOpenCycle: (name: string) => v
                   <span className="cycle-days">{cycleDaysLeft(c, today)}</span>
                   <span className={`cycle-state is-${state.toLowerCase()}`}>{state}</span>
                 </button>
-                <button
-                  className="cycle-toggle"
-                  onClick={() => void run({ type: "CloseCycle", name: c.name, closed: !c.closed })}
-                >
-                  {c.closed ? "Reopen" : "Close"}
-                </button>
+                <CloseCycle cycle={c} className="cycle-toggle" label={c.closed ? "Reopen" : "Close"} />
               </div>
             );
           })}
@@ -203,20 +275,12 @@ export function burndown(
 }
 
 /** One cycle: its dates and state, scope and completion, and a burndown. */
-export function CyclePage({
-  cycle,
-  onCloseCycle,
-}: {
-  cycle: Cycle;
-  onCloseCycle: (closed: boolean) => void;
-}) {
+export function CyclePage({ cycle }: { cycle: Cycle }) {
   const snap = useApp((s) => s.snap)!;
   const { store } = snap;
   const today = dayNow();
   const issues = store.issues.filter((i) => i.cycle === cycle.name && !i.deleted);
-  const completed = issues.filter(
-    (i) => i.status === "Done" || i.status === "Canceled" || i.status === "Duplicate",
-  ).length;
+  const completed = issues.filter((i) => isClosedStatus(store.workflow_states, i.status)).length;
   const scope = issues.length;
   const pct = scope === 0 ? 0 : Math.round((completed / scope) * 100);
   const state = cycleState(cycle, today);
@@ -238,12 +302,7 @@ export function CyclePage({
           {formatDay(cycle.start)} – {formatDay(cycle.end)}
         </span>
         <span className={`cycle-state is-${state.toLowerCase()}`}>{state}</span>
-        <button
-          className="btn-ghost"
-          onClick={() => onCloseCycle(!cycle.closed)}
-        >
-          {cycle.closed ? "Reopen cycle" : "Close cycle"}
-        </button>
+        <CloseCycle cycle={cycle} className="btn-ghost" label={cycle.closed ? "Reopen cycle" : "Close cycle"} />
       </div>
 
       <div className="cycle-stats">

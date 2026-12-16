@@ -4,7 +4,15 @@ import { useApp } from "../store";
 import "../styles/composer.css";
 import type { Issue, Priority, Status } from "../backend/types";
 import { showToast } from "../feedback";
-import { Avatar, IconClose, IconPerson, IconPlus, PriorityIcon, StatusIcon } from "./Icons";
+import {
+  Avatar,
+  IconClose,
+  IconPaperclip,
+  IconPerson,
+  IconPlus,
+  PriorityIcon,
+  StatusIcon,
+} from "./Icons";
 import { issueKey, orderedStates, statusFlavor, statusLabel } from "../selectors";
 
 const PRIORITIES: Priority[] = ["None", "Urgent", "High", "Medium", "Low"];
@@ -65,6 +73,10 @@ export function IssueComposer({
   const [projectName, setProjectName] = useState<string>(project ?? "");
   const [parent, setParent] = useState<number | null>(null);
   const [triage, setTriage] = useState(false);
+  const [attachment, setAttachment] = useState<{ name: string; size: number } | null>(null);
+  /** Keeps the window open for the next issue after one is filed. */
+  const [createMore, setCreateMore] = useState(false);
+  const fileRef = useRef<HTMLInputElement>(null);
   const [menu, setMenu] = useState<Field | null>(null);
   /** The team the issue is filed into: a draft or template can name its own. */
   const [targetTeam, setTargetTeam] = useState(preset?.team ?? team);
@@ -93,6 +105,7 @@ export function IssueComposer({
     setProjectName(preset?.project ?? project ?? "");
     setParent(preset?.parent ?? null);
     setTriage(false);
+    setAttachment(null);
     setTargetTeam(preset?.team ?? team);
     setMenu(preset?.pickTemplate ? "template" : null);
     submitted.current = false;
@@ -112,6 +125,7 @@ export function IssueComposer({
     }
     if (wasOpen.current && !submitted.current && draftId.current === null) {
       const t = title.trim();
+      // A draft keeps text only, so an attachment alone is not worth one.
       if (t || description.trim()) {
         void run({
           type: "SaveDraft",
@@ -146,9 +160,22 @@ export function IssueComposer({
       parent,
       assignee,
       triage,
+      attachment,
     }).then(() => {
-      if (preset?.draftId) void run({ type: "DeleteDraft", id: preset.draftId });
-      onClose();
+      // A finished draft is gone once, however many issues follow it.
+      if (draftId.current !== null) {
+        void run({ type: "DeleteDraft", id: draftId.current });
+        draftId.current = null;
+      }
+      if (createMore) {
+        setTitle("");
+        setDescription("");
+        setAttachment(null);
+        submitted.current = false;
+        titleRef.current?.focus();
+      } else {
+        onClose();
+      }
       // The newest issue is the one just filed: say so, with a way to it.
       const created = useApp
         .getState()
@@ -383,6 +410,40 @@ export function IssueComposer({
           </div>
         ) : null}
         <div className="cp-footer">
+          <button
+            className="cp-attach"
+            title="Attach a file"
+            aria-label="Attach a file"
+            onClick={() => fileRef.current?.click()}
+          >
+            <IconPaperclip size={14} color={PALETTE.icon} />
+          </button>
+          <input
+            ref={fileRef}
+            type="file"
+            hidden
+            onChange={(e) => {
+              const file = e.target.files?.[0];
+              if (file) setAttachment({ name: file.name, size: file.size });
+              e.target.value = "";
+            }}
+          />
+          {attachment ? (
+            <span className="cp-attachment">
+              {attachment.name}
+              <button title="Remove attachment" onClick={() => setAttachment(null)}>
+                ×
+              </button>
+            </span>
+          ) : null}
+          <label className="cp-more">
+            <input
+              type="checkbox"
+              checked={createMore}
+              onChange={(e) => setCreateMore(e.target.checked)}
+            />
+            Create more
+          </label>
           <span className="cp-hint">Ctrl Enter</span>
           <button className="cp-create" disabled={!canSubmit} onClick={submit}>
             <IconPlus size={13} color={PALETTE.white} />

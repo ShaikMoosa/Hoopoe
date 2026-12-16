@@ -379,7 +379,34 @@ pub struct Document {
     pub team: Option<String>,
     #[serde(default)]
     pub issues: Vec<u32>,
+    /// Remarks on the page, each about a quoted passage or the whole.
+    #[serde(default)]
+    pub comments: Vec<DocumentComment>,
+    /// Earlier bodies, oldest first.
+    #[serde(default)]
+    pub versions: Vec<DocumentVersion>,
 }
+
+#[derive(Serialize, Deserialize, Clone, Debug)]
+pub struct DocumentComment {
+    pub author: String,
+    pub body: String,
+    #[serde(default)]
+    pub quote: String,
+    pub day: i64,
+    #[serde(default)]
+    pub resolved: bool,
+}
+
+#[derive(Serialize, Deserialize, Clone, Debug)]
+pub struct DocumentVersion {
+    pub body: String,
+    pub author: String,
+    pub day: i64,
+}
+
+/// How many earlier versions a document keeps.
+pub const DOCUMENT_VERSIONS: usize = 20;
 
 /// A composer that was closed before it was filed, so the text is not lost.
 #[derive(Serialize, Deserialize, Clone, Debug)]
@@ -456,6 +483,9 @@ pub enum NotificationKind {
 
 #[derive(Serialize, Deserialize, Clone, Debug)]
 pub struct Notification {
+    /// The day a snoozed notification comes back to the inbox.
+    #[serde(default)]
+    pub snoozed_until: Option<i64>,
     pub id: u32,
     pub kind: NotificationKind,
     pub issue: u32,
@@ -709,6 +739,12 @@ pub struct Issue {
     /// inbox notification the next time the app opens.
     #[serde(default)]
     pub remind: Option<i64>,
+    /// The day a snoozed triage issue comes back to the queue.
+    #[serde(default)]
+    pub snoozed_until: Option<i64>,
+    /// Where the issue was dragged to under Manual ordering.
+    #[serde(default)]
+    pub sort_order: Option<u32>,
     /// What happened to the issue, oldest first.
     #[serde(default)]
     pub events: Vec<IssueEvent>,
@@ -784,6 +820,17 @@ pub struct SavedView {
     pub filter_assignee: Option<String>,
     #[serde(default)]
     pub filter_text: String,
+    /// Priority, creator and date windows, kept like the other filters.
+    #[serde(default)]
+    pub filter_priority: Option<String>,
+    #[serde(default)]
+    pub filter_creator: Option<String>,
+    #[serde(default)]
+    pub filter_due: Option<String>,
+    #[serde(default)]
+    pub filter_created: Option<String>,
+    #[serde(default)]
+    pub filter_updated: Option<String>,
 }
 
 /// A time box the team commits issues into, e.g. a two week sprint. Cycles are
@@ -897,6 +944,9 @@ pub struct Store {
     pub initiatives_enabled: bool,
     #[serde(default)]
     pub initiative_update_schedule: String,
+    /// Weeks a repeating cycle lasts; 0 means cycles are made by hand.
+    #[serde(default)]
+    pub cycle_weeks: u8,
     #[serde(default)]
     pub setup_done: Vec<String>,
 }
@@ -1112,6 +1162,7 @@ impl Store {
             resources: Vec::new(),
             updates: Vec::new(),
             archived: false,
+
             labels: Vec::new(),
             initiative: None,
         });
@@ -1279,6 +1330,8 @@ impl Store {
             pinned: false,
             team: None,
             issues: Vec::new(),
+            comments: Vec::new(),
+            versions: Vec::new(),
         });
         id
     }

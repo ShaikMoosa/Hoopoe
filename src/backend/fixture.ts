@@ -335,6 +335,20 @@ function takeSeq(store: Snapshot["store"]): number {
 
 /** Applies one patch to one issue: guards the parent, records the change and
  *  tells whoever follows the issue. */
+/** Changes a document's body, keeping the last 20 it replaced. */
+function replaceBody(
+  doc: Snapshot["store"]["documents"][number],
+  body: string,
+  me: string,
+  day: number,
+): void {
+  if (body === doc.body) return;
+  if (doc.body.trim()) {
+    doc.versions = [...(doc.versions ?? []), { body: doc.body, author: me, day }].slice(-20);
+  }
+  doc.body = body;
+}
+
 function applyPatchTo(
   store: Snapshot["store"],
   number: number,
@@ -370,6 +384,8 @@ function applyPatchTo(
   if (patch.milestone !== undefined) issue.milestone = patch.milestone;
   if (patch.team != null) issue.team = patch.team;
   if (patch.triage !== undefined) issue.triage = patch.triage;
+  if (patch.remind !== undefined) issue.remind = patch.remind;
+  if (patch.snoozed_until !== undefined) issue.snoozed_until = patch.snoozed_until;
   issue.updated = day;
   recordEvents(store, number, before, day, actor);
   if (issue.status !== before.status) {
@@ -535,7 +551,25 @@ export function fixtureBackend() {
             ],
             deleted: false,
           };
+          if (command.attachment) {
+            issue.comments.push({
+              author: store.me,
+              body: "",
+              day: now,
+              seq: takeSeq(store),
+              attachment: command.attachment,
+              reactions: [],
+            });
+          }
           store.issues.unshift(issue);
+          break;
+        }
+
+        case "ReorderIssues": {
+          command.numbers.forEach((n, position) => {
+            const issue = store.issues.find((i) => i.number === n);
+            if (issue) issue.sort_order = position;
+          });
           break;
         }
 
@@ -741,6 +775,7 @@ export function fixtureBackend() {
               reactions: [],
             });
             issue.updated = now;
+            issue.snoozed_until = null;
             const mentioned = mentions(store, command.body);
             const commentTo = issue.subscribers.filter((s) => !mentioned.includes(s));
             notify(store, "Comment", command.number, store.me, command.body, now, commentTo);
@@ -1003,6 +1038,31 @@ export function fixtureBackend() {
           break;
         }
 
+        case "AddDocumentComment": {
+          const doc = store.documents.find((d) => d.id === command.id);
+          const body = command.body.trim();
+          if (doc && body) {
+            (doc.comments ??= []).push({ author: store.me, body, quote: command.quote, day: now, resolved: false });
+          }
+          break;
+        }
+
+        case "ResolveDocumentComment": {
+          const comment = store.documents.find((d) => d.id === command.id)?.comments?.[command.index];
+          if (comment) comment.resolved = command.resolved;
+          break;
+        }
+
+        case "RestoreDocumentVersion": {
+          const doc = store.documents.find((d) => d.id === command.id);
+          const old = doc?.versions?.[command.index];
+          if (doc && old) {
+            replaceBody(doc, old.body, store.me, now);
+            doc.updated = now;
+          }
+          break;
+        }
+
         case "CreateDocument": {
           const title = command.title.trim();
           if (title) {
@@ -1040,7 +1100,7 @@ export function fixtureBackend() {
               }
             }
           }
-          if (patch.body != null) doc.body = patch.body;
+          if (patch.body != null) replaceBody(doc, patch.body, store.me, now);
           if (patch.pinned != null) doc.pinned = patch.pinned;
           if (patch.team !== undefined) {
             doc.team =
@@ -1335,6 +1395,7 @@ export function fixtureBackend() {
         }
 
         case "UpdateFeatures": {
+          if (command.cycle_weeks !== undefined) store.cycle_weeks = Math.min(command.cycle_weeks, 8);
           if (command.initiatives_enabled !== undefined) {
             store.initiatives_enabled = command.initiatives_enabled;
           }
@@ -1470,6 +1531,12 @@ export function fixtureBackend() {
         case "SetNotificationRead": {
           const n = store.notifications.find((x) => x.id === command.id);
           if (n) n.read = true;
+          break;
+        }
+
+        case "SnoozeNotification": {
+          const n = store.notifications.find((x) => x.id === command.id);
+          if (n) n.snoozed_until = command.until;
           break;
         }
 

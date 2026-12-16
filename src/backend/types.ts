@@ -128,6 +128,10 @@ export interface Issue {
   triage: boolean;
   /** The day a reminder is due, if one is set. */
   remind: number | null;
+  /** The day a snoozed triage issue returns to the queue. */
+  snoozed_until?: number | null;
+  /** Where the issue was dragged to under Manual ordering. */
+  sort_order?: number | null;
   creator: string;
   links: IssueLink[];
   subscribers: string[];
@@ -233,6 +237,18 @@ export interface Document {
   pinned: boolean;
   team: string | null;
   issues: number[];
+  comments?: DocumentComment[];
+  /** Earlier bodies, oldest first. */
+  versions?: { body: string; author: string; day: number }[];
+}
+
+export interface DocumentComment {
+  author: string;
+  body: string;
+  /** The passage it is about; empty for the whole page. */
+  quote: string;
+  day: number;
+  resolved: boolean;
 }
 
 /** A composer closed before it was filed. */
@@ -268,6 +284,11 @@ export interface SavedView {
   mine: boolean;
   filter_assignee?: string | null;
   filter_text?: string;
+  filter_priority?: string | null;
+  filter_creator?: string | null;
+  filter_due?: string | null;
+  filter_created?: string | null;
+  filter_updated?: string | null;
 }
 
 /** What a view narrows its issues by; an empty field shows everything. */
@@ -277,6 +298,13 @@ export interface ViewFilter {
   assignee: string | null;
   project: string | null;
   text: string;
+  priority?: string | null;
+  creator?: string | null;
+  /** One of DUE_WINDOWS. */
+  due?: string | null;
+  /** One of AGE_WINDOWS. */
+  created?: string | null;
+  updated?: string | null;
 }
 
 export type NotificationKind =
@@ -298,6 +326,8 @@ export interface Notification {
   to: string;
   read: boolean;
   archived: boolean;
+  /** The day a snoozed notification comes back. */
+  snoozed_until?: number | null;
 }
 
 export interface Store {
@@ -340,6 +370,8 @@ export interface Store {
   next_template: number;
   initiatives_enabled: boolean;
   initiative_update_schedule: string;
+  /** Weeks a repeating cycle lasts; 0 or missing means cycles are made by hand. */
+  cycle_weeks?: number;
   setup_done: string[];
 }
 
@@ -361,6 +393,7 @@ export type ScreenKind =
   | "dashboards"
   | "customers"
   | "triage"
+  | "search"
   | "drafts"
   | "members"
   | "teams"
@@ -454,8 +487,15 @@ export type Command =
       parent: number | null;
       assignee: string | null;
       triage?: boolean;
+      /** Kept as the new issue's first comment. */
+      attachment?: Attachment | null;
     }
   | { type: "DeleteIssue"; number: number }
+  | { type: "SnoozeNotification"; id: number; until: number | null }
+  | { type: "AddDocumentComment"; id: number; body: string; quote: string }
+  | { type: "ResolveDocumentComment"; id: number; index: number; resolved: boolean }
+  | { type: "RestoreDocumentVersion"; id: number; index: number }
+  | { type: "ReorderIssues"; numbers: number[] }
   | { type: "RestoreIssue"; number: number }
   | { type: "SetIssueSubscribers"; number: number; subscribers: string[] }
   | { type: "UpdateWorkspace"; name: string; description?: string }
@@ -547,6 +587,7 @@ export type Command =
       type: "UpdateFeatures";
       initiatives_enabled?: boolean;
       initiative_update_schedule?: string;
+      cycle_weeks?: number;
     }
   | { type: "SetSetupDone"; id: string; done: boolean }
   | { type: "CreateTeam"; name: string; key: string; rgb?: Rgb | null }

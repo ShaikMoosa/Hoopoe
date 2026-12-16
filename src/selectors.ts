@@ -286,12 +286,63 @@ export function sortIssues(issues: Issue[], order: string): Issue[] {
       return out.sort((a, b) => b.updated - a.updated || a.number - b.number);
     case "Title":
       return out.sort((a, b) => a.title.localeCompare(b.title));
-    default:
-      return out.sort(
-        (a, b) =>
-          PRIORITY_ORDER.indexOf(a.priority) - PRIORITY_ORDER.indexOf(b.priority),
-      );
+    default: {
+      const byPriority = (a: Issue, b: Issue) =>
+        PRIORITY_ORDER.indexOf(a.priority) - PRIORITY_ORDER.indexOf(b.priority);
+      if (order !== "Manual") return out.sort(byPriority);
+      // Dragged issues keep their places; the rest follow by priority.
+      const place = (i: Issue) => i.sort_order ?? Number.MAX_SAFE_INTEGER;
+      return out.sort((a, b) => place(a) - place(b) || byPriority(a, b));
+    }
   }
+}
+
+/** What dropping an issue into a group changes, given how the view groups.
+ *  `from` is the group it left, which matters for labels. */
+export function groupDropPatch(
+  states: readonly WorkflowState[] | undefined,
+  groupBy: string,
+  issue: Issue,
+  group: { key: string; status: string | null },
+  from: string | undefined,
+): Partial<Issue> | null {
+  switch (groupBy) {
+    case "Status":
+      return group.status && group.status !== issue.status ? { status: group.status } : null;
+    case "Status type": {
+      // Dropping back into its own type changes nothing.
+      if (groupOfStatus(states, issue.status) === group.key) return null;
+      const next = STATUS_TYPE_REP[group.key];
+      return next ? { status: next } : null;
+    }
+    case "Priority":
+      return group.key !== issue.priority ? { priority: group.key as Priority } : null;
+    case "Assignee": {
+      const next = group.key === "Unassigned" ? null : group.key;
+      return next !== issue.assignee ? { assignee: next } : null;
+    }
+    case "Project":
+      return group.key !== issue.project ? { project: group.key } : null;
+    case "Label": {
+      // Dropping on a label the issue already carries changes nothing.
+      if (group.key !== "No label" && issue.labels.includes(group.key)) return null;
+      if (group.key === "No label") {
+        if (!from || !issue.labels.includes(from)) return null;
+        return { labels: issue.labels.filter((l) => l !== from) };
+      }
+      return { labels: [...issue.labels.filter((l) => l !== from), group.key] };
+    }
+    default:
+      return null;
+  }
+}
+
+/** A group's issue numbers with `moved` placed before `before`, or last. */
+export function reordered(numbers: readonly number[], moved: number, before: number | null): number[] {
+  const rest = numbers.filter((n) => n !== moved);
+  const at = before === null ? -1 : rest.indexOf(before);
+  rest.splice(at < 0 ? rest.length : at, 0, moved);
+  return rest;
 }
 
 export const emptyFilter = (): ViewFilter => ({
@@ -309,13 +360,32 @@ export const filterFromView = (view: SavedView, me?: string): ViewFilter => ({
   assignee: view.filter_assignee ?? (view.mine && me ? me : null),
   project: view.project,
   text: view.filter_text ?? "",
+  priority: view.filter_priority ?? null,
+  creator: view.filter_creator ?? null,
+  due: view.filter_due ?? null,
+  created: view.filter_created ?? null,
+  updated: view.filter_updated ?? null,
 });
+
+export const DUE_WINDOWS = ["Overdue", "Due today", "Next 7 days", "No due date"];
+export const AGE_WINDOWS = ["Today", "Past week", "Past month"];
+const AGE_DAYS: Record<string, number> = { Today: 0, "Past week": 7, "Past month": 30 };
+const EXTRA_FILTERS = ["priority", "creator", "due", "created", "updated"] as const;
+
+function inDueWindow(due: number | null, window: string, today: number): boolean {
+  if (window === "No due date") return due === null;
+  if (due === null) return false;
+  if (window === "Overdue") return due < today;
+  if (window === "Due today") return due === today;
+  return due >= today && due <= today + 7;
+}
 
 export const filterActive = (f: ViewFilter): boolean =>
   f.label !== null ||
   f.statuses.length > 0 ||
   f.assignee !== null ||
   f.project !== null ||
+  EXTRA_FILTERS.some((k) => Boolean(f[k])) ||
   f.text.trim() !== "";
 
 export const sameFilter = (a: ViewFilter, b: ViewFilter): boolean =>
@@ -323,11 +393,16 @@ export const sameFilter = (a: ViewFilter, b: ViewFilter): boolean =>
   a.assignee === b.assignee &&
   a.project === b.project &&
   a.text.trim() === b.text.trim() &&
+  EXTRA_FILTERS.every((k) => (a[k] ?? null) === (b[k] ?? null)) &&
   a.statuses.length === b.statuses.length &&
   a.statuses.every((s) => b.statuses.includes(s));
 
 /** Narrows issues by the filter in force. "Unassigned" is the empty assignee. */
-export function applyFilter(issues: Issue[], f: ViewFilter): Issue[] {
+export function applyFilter(
+  issues: Issue[],
+  f: ViewFilter,
+  today = Math.floor(Date.now() / 86400000),
+): Issue[] {
   const text = f.text.trim().toLowerCase();
   return issues.filter((i) => {
     if (f.statuses.length > 0 && !f.statuses.some((s) => sameStatus(s, i.status))) return false;
@@ -335,6 +410,11 @@ export function applyFilter(issues: Issue[], f: ViewFilter): Issue[] {
     if (f.assignee === "Unassigned" ? i.assignee !== null : f.assignee !== null && i.assignee !== f.assignee)
       return false;
     if (f.project && i.project !== f.project) return false;
+    if (f.priority && i.priority !== f.priority) return false;
+    if (f.creator && i.creator !== f.creator) return false;
+    if (f.due && !inDueWindow(i.due, f.due, today)) return false;
+    if (f.created && today - i.created > AGE_DAYS[f.created]) return false;
+    if (f.updated && today - i.updated > AGE_DAYS[f.updated]) return false;
     if (text) {
       const haystack = `${i.number} ${i.title} ${i.description}`.toLowerCase();
       if (!haystack.includes(text)) return false;
@@ -695,6 +775,12 @@ export function visibleIssues(store: Store): Issue[] {
   return store.issues.filter((i) => !i.deleted && !hidden.has(i.project));
 }
 
+/** What lists and boards show: an issue still waiting in triage has not been
+ *  accepted yet, so it appears only on the Triage screen (search still finds it). */
+export function listedIssues(store: Store): Issue[] {
+  return visibleIssues(store).filter((i) => !i.triage);
+}
+
 /** An issue and every sub-issue under it, at any depth: what deleting or
  *  restoring the issue takes with it. */
 export function issueTree(issues: readonly Issue[], number: number): Set<number> {
@@ -747,7 +833,16 @@ export function issueNeighbours(
 /** The issues a saved view shows: its status and label filters, its project
  *  and, when it is mine, only what is assigned to the current person. */
 export function issuesForSavedView(all: Issue[], view: SavedView, me: string): Issue[] {
-  return all.filter((i) => {
+  const extra = filterFromView(view);
+  const narrowed = applyFilter(all, {
+    ...emptyFilter(),
+    priority: extra.priority,
+    creator: extra.creator,
+    due: extra.due,
+    created: extra.created,
+    updated: extra.updated,
+  });
+  return narrowed.filter((i) => {
     if (view.filter_status.length > 0 && !view.filter_status.some((s) => sameStatus(s, i.status))) {
       return false;
     }
@@ -780,6 +875,11 @@ export function describeView(view: SavedView): string {
   if (view.filter_label) parts.push(`Label: ${view.filter_label}`);
   if (view.filter_assignee) parts.push(view.filter_assignee);
   if (view.filter_text) parts.push(`"${view.filter_text}"`);
+  if (view.filter_priority) parts.push(PRIORITY_LABEL[view.filter_priority as Priority]);
+  if (view.filter_creator) parts.push(`Created by ${view.filter_creator}`);
+  if (view.filter_due) parts.push(view.filter_due);
+  if (view.filter_created) parts.push(`Created: ${view.filter_created}`);
+  if (view.filter_updated) parts.push(`Updated: ${view.filter_updated}`);
   if (view.mine) parts.push("Assigned to me");
   return parts.length > 0 ? parts.join(" · ") : "All issues";
 }
@@ -891,9 +991,42 @@ export function reviewEntries(
   return out;
 }
 
-/** Issues waiting in triage, newest first. */
-export function triageIssues(issues: Issue[]): Issue[] {
-  return issues.filter((i) => i.triage && !i.deleted).sort((a, b) => b.number - a.number);
+/** The cycles a repeating schedule still has to add: one covering today once
+ *  the last has ended, and `ahead` of them that have not started. */
+export function cyclesToSchedule(
+  cycles: readonly { name: string; start: number; end: number }[],
+  weeks: number,
+  today: number,
+  ahead = 2,
+): { name: string; start: number; end: number }[] {
+  if (weeks <= 0) return [];
+  const all = [...cycles];
+  const added: { name: string; start: number; end: number }[] = [];
+  let lastEnd = all.reduce((top, c) => Math.max(top, c.end), today - 1);
+  let number = all.length + 1;
+  while (lastEnd < today || all.filter((c) => c.start > today).length < ahead) {
+    while (all.some((c) => c.name === `Cycle ${number}`)) number += 1;
+    const next = { name: `Cycle ${number}`, start: lastEnd + 1, end: lastEnd + weeks * 7 };
+    all.push(next);
+    added.push(next);
+    lastEnd = next.end;
+  }
+  return added;
+}
+
+/** Whether a notification is still put off past today. */
+export function isSnoozed(
+  n: { snoozed_until?: number | null },
+  today = Math.floor(Date.now() / 86400000),
+): boolean {
+  return (n.snoozed_until ?? today) > today;
+}
+
+/** Issues waiting in triage, newest first. A snoozed one is away until its day. */
+export function triageIssues(issues: Issue[], today = Math.floor(Date.now() / 86400000)): Issue[] {
+  return issues
+    .filter((i) => i.triage && !i.deleted && (i.snoozed_until ?? today) <= today)
+    .sort((a, b) => b.number - a.number);
 }
 
 /** The people a team's home counts: everyone assigned work in it, plus its
