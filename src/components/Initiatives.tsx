@@ -8,6 +8,8 @@ import { IconClose, IconPlus, IconTarget } from "./Icons";
 
 /** The initiatives screen: every group of projects, its progress and the
  *  projects inside it, with a form to start a new one. */
+const TABS = ["Active", "Planned", "All"] as const;
+
 export function InitiativesScreen() {
   const snap = useApp((s) => s.snap)!;
   const run = useApp((s) => s.run);
@@ -21,6 +23,8 @@ export function InitiativesScreen() {
 
   const initiatives = [...store.initiatives].sort((a, b) => a.name.localeCompare(b.name));
 
+  const [tab, setTab] = useState<(typeof TABS)[number]>("All");
+  const shown = tab === "All" ? initiatives : initiatives.filter((i) => i.status === tab);
   const projectsOf = (ini: Initiative) =>
     store.projects.filter((p) => p.initiative === ini.name && !p.archived);
   const progressOf = (ini: Initiative) => {
@@ -48,6 +52,20 @@ export function InitiativesScreen() {
           <IconPlus size={13} color={PALETTE.white} />
           New initiative
         </button>
+      </div>
+
+      <div className="initiative-tabs" role="tablist">
+        {TABS.map((name) => (
+          <button
+            key={name}
+            role="tab"
+            aria-selected={tab === name}
+            className={tab === name ? "viewtab on" : "viewtab"}
+            onClick={() => setTab(name)}
+          >
+            {name}
+          </button>
+        ))}
       </div>
 
       {creating ? (
@@ -87,6 +105,9 @@ export function InitiativesScreen() {
         </div>
       ) : null}
 
+      {initiatives.length > 0 && shown.length === 0 ? (
+        <p className="initiative-none">No {tab.toLowerCase()} initiatives.</p>
+      ) : null}
       {initiatives.length === 0 ? (
         <div className="empty-state">
           <div className="empty-art" />
@@ -95,7 +116,7 @@ export function InitiativesScreen() {
         </div>
       ) : (
         <div className="initiative-list">
-          {initiatives.map((ini) => {
+          {shown.map((ini) => {
             const projects = projectsOf(ini);
             const progress = progressOf(ini);
             const pct =

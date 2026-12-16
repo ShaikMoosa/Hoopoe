@@ -1060,3 +1060,24 @@
 .doc-version {
   align-self: stretch;
 }
+
+.people-search {
+  align-self: flex-start;
+  width: 260px;
+  height: 30px;
+  margin-bottom: 8px;
+  padding: 0 10px;
+  border: 1px solid var(--line-strong);
+  border-radius: 6px;
+  background: none;
+  color: var(--text-default);
+}
+.initiative-tabs {
+  display: flex;
+  gap: 6px;
+  padding: 0 16px 10px;
+}
+.initiative-none {
+  padding: 0 16px;
+  color: var(--text-muted);
+}

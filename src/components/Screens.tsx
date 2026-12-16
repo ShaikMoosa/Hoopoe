@@ -2,11 +2,12 @@ import { useEffect, useRef, useState } from "react";
 import { arrowMenuKeys } from "../menus";
 import { PALETTE } from "../palette";
 import { useApp } from "../store";
-import { askConfirm } from "../feedback";
+import { askConfirm, showToast } from "../feedback";
 import {
   describeView,
   issuesForSavedView,
   isClosedStatus,
+  isSnoozed,
   issueKey,
   orderedStates,
   statusFlavor,
@@ -681,7 +682,7 @@ export function InboxScreen({ onOpenIssue }: { onOpenIssue: (issue: Issue) => vo
   // recipient counts as the current person's. Archived ones leave the inbox.
   const mine = (n: { to: string; archived: boolean }) => (n.to === "" || n.to === store.me) && !n.archived;
   const live = [...store.notifications]
-    .filter((n) => mine(n))
+    .filter((n) => mine(n) && !isSnoozed(n))
     .filter((n) => {
       const issue = store.issues.find((i) => i.number === n.issue);
       return !issue || !issue.deleted;
@@ -786,6 +787,21 @@ export function InboxScreen({ onOpenIssue }: { onOpenIssue: (issue: Issue) => vo
                 </span>
                 <span className="inbox-when">{daysAgo(n.day)}</span>
               </span>
+              <button
+                className="inbox-archive"
+                title="Snooze until tomorrow"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  const until = Math.floor(Date.now() / 86400000) + 1;
+                  void run({ type: "SnoozeNotification", id: n.id, until });
+                  showToast("Snoozed until tomorrow", {
+                    label: "Undo",
+                    run: () => void run({ type: "SnoozeNotification", id: n.id, until: null }),
+                  });
+                }}
+              >
+                Snooze
+              </button>
               <button
                 className="inbox-archive"
                 title="Archive"

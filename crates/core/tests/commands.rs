@@ -961,6 +961,8 @@ fn set_notification_read_marks_one_as_read() {
             to: "Avery Quinn".into(),
             read: false,
             archived: false,
+
+            snoozed_until: None,
         },
         Notification {
             id: 2,
@@ -972,6 +974,8 @@ fn set_notification_read_marks_one_as_read() {
             to: "Avery Quinn".into(),
             read: false,
             archived: false,
+
+            snoozed_until: None,
         },
     ];
     run(&mut w, json!({ "type": "SetNotificationRead", "id": 2 }));
@@ -993,6 +997,8 @@ fn mark_notifications_read_marks_them_all_and_stamps_the_inbox() {
             to: "Avery Quinn".into(),
             read: false,
             archived: false,
+
+            snoozed_until: None,
         },
         Notification {
             id: 2,
@@ -1004,6 +1010,8 @@ fn mark_notifications_read_marks_them_all_and_stamps_the_inbox() {
             to: "Avery Quinn".into(),
             read: false,
             archived: false,
+
+            snoozed_until: None,
         },
     ];
     run(&mut w, json!({ "type": "MarkNotificationsRead" }));
@@ -2141,6 +2149,8 @@ fn notifications_are_archived_one_at_a_time_and_in_bulk() {
             to: me.clone(),
             read: true,
             archived: false,
+
+            snoozed_until: None,
         },
         Notification {
             id: 2,
@@ -2152,6 +2162,8 @@ fn notifications_are_archived_one_at_a_time_and_in_bulk() {
             to: me.clone(),
             read: false,
             archived: false,
+
+            snoozed_until: None,
         },
     ];
 

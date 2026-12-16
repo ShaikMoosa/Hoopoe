@@ -1532,6 +1532,12 @@ export function fixtureBackend() {
           break;
         }
 
+        case "SnoozeNotification": {
+          const n = store.notifications.find((x) => x.id === command.id);
+          if (n) n.snoozed_until = command.until;
+          break;
+        }
+
         case "ArchiveNotification": {
           const n = store.notifications.find((x) => x.id === command.id);
           if (n) n.archived = command.archived;

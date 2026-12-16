@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { isSnoozed } from "../selectors";
 import { arrowMenuKeys } from "../menus";
 import { PALETTE } from "../palette";
 import logo from "../../assets/logo.png";
@@ -219,6 +220,7 @@ function Sidebar() {
     ? snap.store.notifications.filter(
         (n) =>
           !n.read &&
+          !isSnoozed(n) &&
           (n.to === "" || n.to === snap.store.me) &&
           snap.store.issues.some((i) => i.number === n.issue && !i.deleted),
       ).length

@@ -483,6 +483,9 @@ pub enum NotificationKind {
 
 #[derive(Serialize, Deserialize, Clone, Debug)]
 pub struct Notification {
+    /// The day a snoozed notification comes back to the inbox.
+    #[serde(default)]
+    pub snoozed_until: Option<i64>,
     pub id: u32,
     pub kind: NotificationKind,
     pub issue: u32,
@@ -1159,6 +1162,7 @@ impl Store {
             resources: Vec::new(),
             updates: Vec::new(),
             archived: false,
+
             labels: Vec::new(),
             initiative: None,
         });

@@ -1014,6 +1014,14 @@ export function cyclesToSchedule(
   return added;
 }
 
+/** Whether a notification is still put off past today. */
+export function isSnoozed(
+  n: { snoozed_until?: number | null },
+  today = Math.floor(Date.now() / 86400000),
+): boolean {
+  return (n.snoozed_until ?? today) > today;
+}
+
 /** Issues waiting in triage, newest first. A snoozed one is away until its day. */
 export function triageIssues(issues: Issue[], today = Math.floor(Date.now() / 86400000)): Issue[] {
   return issues

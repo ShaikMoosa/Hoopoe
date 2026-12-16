@@ -326,6 +326,8 @@ export interface Notification {
   to: string;
   read: boolean;
   archived: boolean;
+  /** The day a snoozed notification comes back. */
+  snoozed_until?: number | null;
 }
 
 export interface Store {
@@ -489,6 +491,7 @@ export type Command =
       attachment?: Attachment | null;
     }
   | { type: "DeleteIssue"; number: number }
+  | { type: "SnoozeNotification"; id: number; until: number | null }
   | { type: "AddDocumentComment"; id: number; body: string; quote: string }
   | { type: "ResolveDocumentComment"; id: number; index: number; resolved: boolean }
   | { type: "RestoreDocumentVersion"; id: number; index: number }

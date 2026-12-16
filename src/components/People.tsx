@@ -14,6 +14,10 @@ export function MembersScreen() {
   const { store } = snap;
   const [name, setName] = useState("");
   const [handle, setHandle] = useState("");
+  const [find, setFind] = useState("");
+  const found = store.members.filter((m) =>
+    `${m.name} ${m.handle}`.toLowerCase().includes(find.trim().toLowerCase()),
+  );
   const taken = store.members.some((m) => m.name === name.trim());
 
   const add = () => {
@@ -57,12 +61,23 @@ export function MembersScreen() {
         </button>
         {taken ? <span className="people-note">That name is already in the workspace.</span> : null}
       </div>
+      <input
+        className="people-search"
+        aria-label="Find members"
+        placeholder="Find members..."
+        value={find}
+        onChange={(e) => setFind(e.target.value)}
+      />
       <div className="people-list">
-        {store.members.map((m) => (
+        {found.length === 0 ? <p className="people-note">No member matches that.</p> : null}
+        {found.map((m) => (
           <div className="people-row" key={m.name}>
             <Avatar initials={m.initials} rgb={m.rgb} size={24} />
             <span className="people-name">{m.name}</span>
             <span className="people-handle">{m.handle}</span>
+            <span className="people-meta">
+              {store.issues.filter((i) => i.assignee === m.name && !i.deleted).length} assigned
+            </span>
             <button
               className="people-remove"
               disabled={m.name === store.me}
@@ -85,6 +100,10 @@ export function TeamsScreen({ onOpenTeam }: { onOpenTeam: (name: string) => void
   const { store } = snap;
   const [name, setName] = useState("");
   const [key, setKey] = useState("");
+  const [find, setFind] = useState("");
+  const found = store.teams.filter((t) =>
+    `${t.name} ${t.key}`.toLowerCase().includes(find.trim().toLowerCase()),
+  );
   const taken = store.teams.some(
     (t) => t.name === name.trim() || t.key === key.trim().toUpperCase(),
   );
@@ -130,8 +149,16 @@ export function TeamsScreen({ onOpenTeam }: { onOpenTeam: (name: string) => void
         </button>
         {taken ? <span className="people-note">That name or key is already in use.</span> : null}
       </div>
+      <input
+        className="people-search"
+        aria-label="Find teams"
+        placeholder="Find teams..."
+        value={find}
+        onChange={(e) => setFind(e.target.value)}
+      />
       <div className="people-list">
-        {store.teams.map((t) => {
+        {found.length === 0 ? <p className="people-note">No team matches that.</p> : null}
+        {found.map((t) => {
           const members = teamMembers(store, t.name).length;
           const issues = store.issues.filter((i) => i.team === t.name && !i.deleted).length;
           return (

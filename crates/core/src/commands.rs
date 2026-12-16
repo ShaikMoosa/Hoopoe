@@ -895,6 +895,10 @@ pub enum Command {
         archived: bool,
     },
     ArchiveReadNotifications,
+    SnoozeNotification {
+        id: u32,
+        until: Option<i64>,
+    },
     EditComment {
         number: u32,
         index: u32,
@@ -990,6 +994,8 @@ fn notify(
             to: person.clone(),
             read: false,
             archived: false,
+
+            snoozed_until: None,
         });
     }
 }
@@ -2435,6 +2441,11 @@ pub fn apply(store: &mut Store, ui: &mut UiState, command: Command) {
                 n.read = true;
             }
         }
+        Command::SnoozeNotification { id, until } => {
+            if let Some(n) = store.notifications.iter_mut().find(|n| n.id == id) {
+                n.snoozed_until = until;
+            }
+        }
         Command::ArchiveNotification { id, archived } => {
             if let Some(n) = store.notifications.iter_mut().find(|n| n.id == id) {
                 n.archived = archived;
@@ -2699,6 +2710,8 @@ fn fire_due_reminders(store: &mut Store) {
             to: me.clone(),
             read: false,
             archived: false,
+
+            snoozed_until: None,
         });
     }
 }
