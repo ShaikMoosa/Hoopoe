@@ -1,3 +1,27 @@
+# Hoopoe 0.12.0
+
+The gaps a side-by-side comparison with Linear turned up.
+
+Right-click an issue in a list or on a board for its actions. Filters narrow by
+priority, creator and due, created or updated date, and F opens them. Drag
+issues between groups, and under Manual ordering they stay where you drop
+them. / opens a search page with tabs for issues, projects, documents and
+reviews.
+
+Triage issues stay out of lists and boards until accepted, and can be marked
+duplicate or snoozed, with 1, 2, 3 and H. Cycles can repeat every few weeks,
+and closing one offers to carry unfinished issues into the next. The new issue
+window has Create more and a file attachment. The Projects screen has New
+project, filters and ordering.
+
+The document editor has a formatting toolbar, a / menu for headings, lists and
+code, comments, and earlier versions you can restore. Initiatives have Active,
+Planned and All tabs, members and teams can be searched, and an inbox item can
+be snoozed until tomorrow.
+
+Project progress counts canceled and duplicate issues as closed on every
+screen.
+
 # Hoopoe 0.11.0
 
 Two QA passes of fixes: navigation, feedback, split view and small windows.
