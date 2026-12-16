@@ -4,7 +4,7 @@
   min-width: 210px;
   padding: 4px;
   background: var(--bg-popover);
-  border: 1px solid var(--bg-menu-hover);
+  border: 1px solid var(--line-strong);
   border-radius: 8px;
   box-shadow: var(--shadow-popover);
 }

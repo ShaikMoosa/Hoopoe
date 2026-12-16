@@ -784,6 +784,17 @@ pub struct SavedView {
     pub filter_assignee: Option<String>,
     #[serde(default)]
     pub filter_text: String,
+    /// Priority, creator and date windows, kept like the other filters.
+    #[serde(default)]
+    pub filter_priority: Option<String>,
+    #[serde(default)]
+    pub filter_creator: Option<String>,
+    #[serde(default)]
+    pub filter_due: Option<String>,
+    #[serde(default)]
+    pub filter_created: Option<String>,
+    #[serde(default)]
+    pub filter_updated: Option<String>,
 }
 
 /// A time box the team commits issues into, e.g. a two week sprint. Cycles are

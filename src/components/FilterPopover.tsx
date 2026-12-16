@@ -1,7 +1,17 @@
 import { useEffect, useRef, useState } from "react";
 import type { JSX } from "react";
 import { useApp } from "../store";
-import { emptyFilter, filterActive, orderedStates, sameStatus, statusFlavor } from "../selectors";
+import {
+  AGE_WINDOWS,
+  DUE_WINDOWS,
+  PRIORITY_LABEL,
+  PRIORITY_ORDER,
+  emptyFilter,
+  filterActive,
+  orderedStates,
+  sameStatus,
+  statusFlavor,
+} from "../selectors";
 import type { ViewFilter } from "../backend/types";
 import { StatusIcon } from "./Icons";
 import "../styles/filter.css";
@@ -184,6 +194,32 @@ export function FilterPopover({
             ))}
         </div>
       </div>
+
+      {(
+        [
+          ["priority", "Priority", PRIORITY_ORDER.map((p) => [p, PRIORITY_LABEL[p]])],
+          ["creator", "Creator", store.members.map((m) => [m.name, m.name])],
+          ["due", "Due date", DUE_WINDOWS.map((w) => [w, w])],
+          ["created", "Created", AGE_WINDOWS.map((w) => [w, w])],
+          ["updated", "Updated", AGE_WINDOWS.map((w) => [w, w])],
+        ] as const
+      ).map(([field, heading, choices]) => (
+        <div className="fp-group" key={field}>
+          <div className="fp-heading">{heading}</div>
+          <div className="fp-chips">
+            {choices.map(([value, label]) => (
+              <button
+                key={value}
+                className={`fp-chip${filter[field] === value ? " on" : ""}`}
+                aria-pressed={filter[field] === value}
+                onClick={() => onChange({ ...filter, [field]: filter[field] === value ? null : value })}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+        </div>
+      ))}
 
       <div className="fp-group">
         <div className="fp-heading">Contains text</div>

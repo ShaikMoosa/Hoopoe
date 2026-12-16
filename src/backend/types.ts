@@ -268,6 +268,11 @@ export interface SavedView {
   mine: boolean;
   filter_assignee?: string | null;
   filter_text?: string;
+  filter_priority?: string | null;
+  filter_creator?: string | null;
+  filter_due?: string | null;
+  filter_created?: string | null;
+  filter_updated?: string | null;
 }
 
 /** What a view narrows its issues by; an empty field shows everything. */
@@ -277,6 +282,13 @@ export interface ViewFilter {
   assignee: string | null;
   project: string | null;
   text: string;
+  priority?: string | null;
+  creator?: string | null;
+  /** One of DUE_WINDOWS. */
+  due?: string | null;
+  /** One of AGE_WINDOWS. */
+  created?: string | null;
+  updated?: string | null;
 }
 
 export type NotificationKind =

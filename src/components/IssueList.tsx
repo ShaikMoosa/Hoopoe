@@ -501,6 +501,11 @@ export function IssueList({
     // "Unassigned" is a real choice the view keeps, like any assignee name.
     filter_assignee: filter.assignee,
     filter_text: filter.text.trim(),
+    filter_priority: filter.priority ?? null,
+    filter_creator: filter.creator ?? null,
+    filter_due: filter.due ?? null,
+    filter_created: filter.created ?? null,
+    filter_updated: filter.updated ?? null,
   });
   const saveAsView = () => {
     const name = saveName.trim();
@@ -674,6 +679,24 @@ export function IssueList({
                   </button>
                 </span>
               ) : null}
+              {(["priority", "creator", "due", "created", "updated"] as const).map((field) => {
+                const value = filter[field];
+                if (!value) return null;
+                const shownValue = field === "priority" ? PRIORITY_LABEL[value as Priority] : value;
+                const name = field === "created" || field === "updated" ? `${field}: ${shownValue}` : shownValue;
+                return (
+                  <span className="fchip" key={field}>
+                    {name}
+                    <button
+                      className="fchip-clear"
+                      title={`Remove ${name}`}
+                      onClick={() => setFilter({ ...filter, [field]: null })}
+                    >
+                      ×
+                    </button>
+                  </span>
+                );
+              })}
               {filter.text.trim() ? (
                 <span className="fchip">
                   “{filter.text.trim()}”

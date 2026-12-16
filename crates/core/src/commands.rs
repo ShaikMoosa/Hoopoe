@@ -63,6 +63,17 @@ pub struct ViewFilter {
     pub project: Option<String>,
     #[serde(default)]
     pub text: String,
+    /// A priority name, a creator, and the date windows the window offers.
+    #[serde(default)]
+    pub priority: Option<String>,
+    #[serde(default)]
+    pub creator: Option<String>,
+    #[serde(default)]
+    pub due: Option<String>,
+    #[serde(default)]
+    pub created: Option<String>,
+    #[serde(default)]
+    pub updated: Option<String>,
 }
 
 fn views_tab() -> String {

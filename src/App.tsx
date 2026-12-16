@@ -82,6 +82,7 @@ const GLOBAL_SHORTCUTS = new Set([
   "help",
   "shortcuts",
   "display-options",
+  "filter",
   "toggle-left-sidebar",
   "toggle-right-sidebar",
   "new-issue",
@@ -461,6 +462,8 @@ export function App() {
       }
       case "toggle-left-sidebar":
         return state.setUi({ sidebarOpen: !state.snap?.ui.sidebarOpen });
+      case "filter":
+        return setFilterOpen(true);
       case "display-options":
         return setDisplayOpen((v) => !v);
       case "toggle-right-sidebar":

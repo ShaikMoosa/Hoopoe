@@ -309,13 +309,32 @@ export const filterFromView = (view: SavedView, me?: string): ViewFilter => ({
   assignee: view.filter_assignee ?? (view.mine && me ? me : null),
   project: view.project,
   text: view.filter_text ?? "",
+  priority: view.filter_priority ?? null,
+  creator: view.filter_creator ?? null,
+  due: view.filter_due ?? null,
+  created: view.filter_created ?? null,
+  updated: view.filter_updated ?? null,
 });
+
+export const DUE_WINDOWS = ["Overdue", "Due today", "Next 7 days", "No due date"];
+export const AGE_WINDOWS = ["Today", "Past week", "Past month"];
+const AGE_DAYS: Record<string, number> = { Today: 0, "Past week": 7, "Past month": 30 };
+const EXTRA_FILTERS = ["priority", "creator", "due", "created", "updated"] as const;
+
+function inDueWindow(due: number | null, window: string, today: number): boolean {
+  if (window === "No due date") return due === null;
+  if (due === null) return false;
+  if (window === "Overdue") return due < today;
+  if (window === "Due today") return due === today;
+  return due >= today && due <= today + 7;
+}
 
 export const filterActive = (f: ViewFilter): boolean =>
   f.label !== null ||
   f.statuses.length > 0 ||
   f.assignee !== null ||
   f.project !== null ||
+  EXTRA_FILTERS.some((k) => Boolean(f[k])) ||
   f.text.trim() !== "";
 
 export const sameFilter = (a: ViewFilter, b: ViewFilter): boolean =>
@@ -323,11 +342,16 @@ export const sameFilter = (a: ViewFilter, b: ViewFilter): boolean =>
   a.assignee === b.assignee &&
   a.project === b.project &&
   a.text.trim() === b.text.trim() &&
+  EXTRA_FILTERS.every((k) => (a[k] ?? null) === (b[k] ?? null)) &&
   a.statuses.length === b.statuses.length &&
   a.statuses.every((s) => b.statuses.includes(s));
 
 /** Narrows issues by the filter in force. "Unassigned" is the empty assignee. */
-export function applyFilter(issues: Issue[], f: ViewFilter): Issue[] {
+export function applyFilter(
+  issues: Issue[],
+  f: ViewFilter,
+  today = Math.floor(Date.now() / 86400000),
+): Issue[] {
   const text = f.text.trim().toLowerCase();
   return issues.filter((i) => {
     if (f.statuses.length > 0 && !f.statuses.some((s) => sameStatus(s, i.status))) return false;
@@ -335,6 +359,11 @@ export function applyFilter(issues: Issue[], f: ViewFilter): Issue[] {
     if (f.assignee === "Unassigned" ? i.assignee !== null : f.assignee !== null && i.assignee !== f.assignee)
       return false;
     if (f.project && i.project !== f.project) return false;
+    if (f.priority && i.priority !== f.priority) return false;
+    if (f.creator && i.creator !== f.creator) return false;
+    if (f.due && !inDueWindow(i.due, f.due, today)) return false;
+    if (f.created && today - i.created > AGE_DAYS[f.created]) return false;
+    if (f.updated && today - i.updated > AGE_DAYS[f.updated]) return false;
     if (text) {
       const haystack = `${i.number} ${i.title} ${i.description}`.toLowerCase();
       if (!haystack.includes(text)) return false;
@@ -753,7 +782,16 @@ export function issueNeighbours(
 /** The issues a saved view shows: its status and label filters, its project
  *  and, when it is mine, only what is assigned to the current person. */
 export function issuesForSavedView(all: Issue[], view: SavedView, me: string): Issue[] {
-  return all.filter((i) => {
+  const extra = filterFromView(view);
+  const narrowed = applyFilter(all, {
+    ...emptyFilter(),
+    priority: extra.priority,
+    creator: extra.creator,
+    due: extra.due,
+    created: extra.created,
+    updated: extra.updated,
+  });
+  return narrowed.filter((i) => {
     if (view.filter_status.length > 0 && !view.filter_status.some((s) => sameStatus(s, i.status))) {
       return false;
     }
@@ -786,6 +824,11 @@ export function describeView(view: SavedView): string {
   if (view.filter_label) parts.push(`Label: ${view.filter_label}`);
   if (view.filter_assignee) parts.push(view.filter_assignee);
   if (view.filter_text) parts.push(`"${view.filter_text}"`);
+  if (view.filter_priority) parts.push(PRIORITY_LABEL[view.filter_priority as Priority]);
+  if (view.filter_creator) parts.push(`Created by ${view.filter_creator}`);
+  if (view.filter_due) parts.push(view.filter_due);
+  if (view.filter_created) parts.push(`Created: ${view.filter_created}`);
+  if (view.filter_updated) parts.push(`Updated: ${view.filter_updated}`);
   if (view.mine) parts.push("Assigned to me");
   return parts.length > 0 ? parts.join(" · ") : "All issues";
 }
