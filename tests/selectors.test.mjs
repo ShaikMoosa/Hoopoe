@@ -16,6 +16,7 @@ import {
   groupDocumentsByMonth,
   groupIssues,
   isClosedStatus,
+  listedIssues,
   issuesForView,
   issuesForSavedView,
   issueMarkdown,
@@ -608,4 +609,13 @@ test("isClosedStatus counts Done, Canceled, Duplicate and custom closed states",
   assert.equal(isClosedStatus(states, "Shipped"), true);
   assert.equal(isClosedStatus(states, "Parked"), true);
   assert.equal(isClosedStatus(states, "Doing"), false);
+});
+
+test("listedIssues leaves out triage, trashed and archived-project issues", () => {
+  const issue = (number, extra) => ({ number, project: "A", deleted: false, triage: false, ...extra });
+  const store = {
+    projects: [{ name: "A", archived: false }, { name: "Old", archived: true }],
+    issues: [issue(1), issue(2, { triage: true }), issue(3, { deleted: true }), issue(4, { project: "Old" })],
+  };
+  assert.deepEqual(listedIssues(store).map((i) => i.number), [1]);
 });

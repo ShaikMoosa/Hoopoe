@@ -15,7 +15,7 @@ import {
   orderedStates,
   sameFilter,
   statusName,
-  visibleIssues,
+  listedIssues,
 } from "../selectors";
 import { Board } from "./Board";
 import { GroupIcon } from "./GroupIcon";
@@ -248,7 +248,7 @@ export function IssueList({
   const { store } = snap;
   const key = viewKey ?? (cycle ? `cycle:${cycle}` : `issues:${team}:${view ?? "all"}`);
   const options = optionsProp ?? displayFor(snap, key);
-  const shown = useMemo(() => visibleIssues(store), [store]);
+  const shown = useMemo(() => listedIssues(store), [store]);
   // A saved view's own filters are the filter bar's starting point, so they
   // are not applied twice: the filter below is the one that narrows.
   const scoped = cycle

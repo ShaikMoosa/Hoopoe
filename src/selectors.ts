@@ -695,6 +695,12 @@ export function visibleIssues(store: Store): Issue[] {
   return store.issues.filter((i) => !i.deleted && !hidden.has(i.project));
 }
 
+/** What lists and boards show: an issue still waiting in triage has not been
+ *  accepted yet, so it appears only on the Triage screen (search still finds it). */
+export function listedIssues(store: Store): Issue[] {
+  return visibleIssues(store).filter((i) => !i.triage);
+}
+
 /** An issue and every sub-issue under it, at any depth: what deleting or
  *  restoring the issue takes with it. */
 export function issueTree(issues: readonly Issue[], number: number): Set<number> {

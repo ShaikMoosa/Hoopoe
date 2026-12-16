@@ -10,7 +10,7 @@ import {
   issueKey,
   orderedStates,
   statusFlavor,
-  visibleIssues,
+  listedIssues,
   PRIORITY_ORDER,
 } from "../selectors";
 import "../styles/screens.css";
@@ -480,7 +480,7 @@ export function ViewsScreen({
         ) : (
           <div className="views-list">
             {views.map((v) => {
-              const count = issuesForSavedView(visibleIssues(store), v, me).length;
+              const count = issuesForSavedView(listedIssues(store), v, me).length;
               const isDefault = v.name === defaultName;
               const starred = store.favourite_views.includes(v.name);
               return (
