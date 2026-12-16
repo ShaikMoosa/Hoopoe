@@ -379,6 +379,7 @@ export type ScreenKind =
   | "dashboards"
   | "customers"
   | "triage"
+  | "search"
   | "drafts"
   | "members"
   | "teams"

@@ -87,6 +87,7 @@ function tabIcon(tab: Tab, snap: Snapshot | null) {
       return <IconDocuments size={14} />;
     case "reviews":
       return <IconReviews size={14} />;
+    case "search":
     case "triage":
     case "drafts":
       return <IconInbox size={14} />;

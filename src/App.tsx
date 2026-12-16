@@ -4,6 +4,7 @@ import { activeTab, openerOf, useApp } from "./store";
 import { PaneContext } from "./pane";
 import { Header, Shell } from "./components/Shell";
 import { IssueList } from "./components/IssueList";
+import { SearchScreen } from "./components/Search";
 import { IssueContextMenu, useIssueMenu } from "./components/IssueContextMenu";
 import { IssueDetail, IssueHeader } from "./components/IssueDetail";
 import { ProjectHeader, ProjectPage } from "./components/ProjectPage";
@@ -521,8 +522,9 @@ export function App() {
           title: "Settings › Overview",
         });
       case "command-menu":
-      case "search":
         return setCommandOpen(true);
+      case "search":
+        return openAt("search", null, null, "Search");
       case "advanced-search":
         return setAdvanced({ open: true, query: "" });
       case "back":
@@ -1126,6 +1128,32 @@ export function App() {
           onNewIssue={() => setComposer({ open: true, fullscreen: false, preset: null })}
         />
         <TriageScreen onOpenIssue={openIssueByNumber} />
+      </>
+    );
+  } else if (tab.kind === "search") {
+    return (
+      <>
+        <Header
+          title="Search"
+          context={null}
+          onNewIssue={() => setComposer({ open: true, fullscreen: false, preset: null })}
+        />
+        <SearchScreen
+          onOpen={(hit) => {
+            if (hit.kind === "Documents") openDocument(Number(hit.target));
+            else if (hit.kind === "Projects") {
+              const found = useApp.getState().snap!.store.projects.find((p) => p.name === hit.target);
+              openTab({
+                id: `project:${hit.target}`,
+                kind: "project",
+                team: found?.team ?? null,
+                target: String(hit.target),
+                view: null,
+                title: String(hit.target),
+              });
+            } else openIssueByNumber(Number(hit.target));
+          }}
+        />
       </>
     );
   } else if (tab.kind === "drafts") {
