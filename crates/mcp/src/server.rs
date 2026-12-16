@@ -460,6 +460,7 @@ impl HoopoeServer {
                 .map(|v| resolve_issue(store, v).map(|i| i.number))
                 .transpose()?;
             workspace.apply(Command::CreateIssue {
+                attachment: None,
                 title,
                 description: args.description.unwrap_or_default(),
                 project,

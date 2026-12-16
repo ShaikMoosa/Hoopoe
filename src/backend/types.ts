@@ -466,6 +466,8 @@ export type Command =
       parent: number | null;
       assignee: string | null;
       triage?: boolean;
+      /** Kept as the new issue's first comment. */
+      attachment?: Attachment | null;
     }
   | { type: "DeleteIssue"; number: number }
   | { type: "RestoreIssue"; number: number }

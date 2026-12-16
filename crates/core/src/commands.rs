@@ -520,6 +520,10 @@ pub enum Command {
         assignee: Option<String>,
         #[serde(default)]
         triage: bool,
+        /// A file picked in the composer: its name and size, kept as the
+        /// issue's first comment.
+        #[serde(default)]
+        attachment: Option<model::Attachment>,
     },
     DeleteIssue {
         number: u32,
@@ -1202,6 +1206,7 @@ pub fn apply(store: &mut Store, ui: &mut UiState, command: Command) {
             parent,
             assignee,
             triage,
+            attachment,
         } => {
             let number = store.take_number();
             let created_seq = store.take_seq();
@@ -1249,6 +1254,17 @@ pub fn apply(store: &mut Store, ui: &mut UiState, command: Command) {
                     deleted: false,
                 },
             );
+            if let Some(attachment) = attachment {
+                let seq = store.take_seq();
+                store.issues[0].comments.push(model::Comment {
+                    author: me.clone(),
+                    body: String::new(),
+                    day: today,
+                    seq,
+                    attachment: Some(attachment),
+                    reactions: Vec::new(),
+                });
+            }
         }
         Command::DeleteIssue { number } => {
             if store.mark_deleted_tree(number) > 0 {

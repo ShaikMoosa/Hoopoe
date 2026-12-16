@@ -535,6 +535,16 @@ export function fixtureBackend() {
             ],
             deleted: false,
           };
+          if (command.attachment) {
+            issue.comments.push({
+              author: store.me,
+              body: "",
+              day: now,
+              seq: takeSeq(store),
+              attachment: command.attachment,
+              reactions: [],
+            });
+          }
           store.issues.unshift(issue);
           break;
         }
