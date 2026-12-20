@@ -31,6 +31,6 @@
     "esbuild": "^0.28.2",
     "playwright": "^1.66.0",
     "typescript": "^7.0.2",
-    "vite": "^8.4.2"
+    "vite": "^8.4.4"
   }
 }
